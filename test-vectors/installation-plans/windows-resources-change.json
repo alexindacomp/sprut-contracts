@@ -85,6 +85,7 @@
     "consented_image_references": [],
     "privileged_step_ids": [],
     "windows_elevated_steps": [],
+    "privilege_batches": [],
     "required_licence_ids": [],
     "required_acknowledgements": []
   }

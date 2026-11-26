@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/elevation-batch-vector.schema.json",
+  "title": "Elevation batch test vectors",
+  "description": "Format of test-vectors/elevation-batches/cases.json (docs/installation-plan.md section 9.1). Each case gives the steps of a plan in order, reduced to the members batch formation reads (id, privileged, requires_reboot), and the batches every implementation must compute: lists of step ids, in plan order. The valid InstallationPlan vectors carry the same result for whole plans as derived.privilege_batches.",
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "steps", "batches"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "privileged", "requires_reboot"],
+              "additionalProperties": false,
+              "properties": {
+                "id": {"type": "string", "minLength": 1},
+                "privileged": {"type": "boolean"},
+                "requires_reboot": {"type": "boolean"}
+              }
+            }
+          },
+          "batches": {
+            "type": "array",
+            "items": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+          }
+        }
+      }
+    }
+  }
+}

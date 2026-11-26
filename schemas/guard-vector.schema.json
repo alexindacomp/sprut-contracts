@@ -28,17 +28,35 @@
               "plan_id": {"type": "string"},
               "consented_plan_id": {"type": ["string", "null"]},
               "plan_action_count": {"type": "integer", "minimum": 0},
-              "step": {
-                "type": "object",
-                "required": ["id", "in_consented_plan", "privileged"],
-                "additionalProperties": false,
-                "properties": {
-                  "id": {"type": "string", "minLength": 1},
-                  "in_consented_plan": {"type": "boolean"},
-                  "privileged": {"type": "boolean"}
+              "batch": {
+                "description": "The batch that requests privileges, in plan order (docs/installation-plan.md section 9.1).",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "in_consented_plan", "privileged"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {"type": "string", "minLength": 1},
+                    "in_consented_plan": {"type": "boolean"},
+                    "privileged": {"type": "boolean"}
+                  }
                 }
               },
+              "elevation_grant": {
+                "description": "Result of check_elevation_grant (docs/installation-plan.md section 9.2).",
+                "type": "object",
+                "required": ["valid"],
+                "additionalProperties": false,
+                "properties": {
+                  "valid": {"type": "boolean"},
+                  "reason_code": {"enum": ["ELEVATION_GRANT_INVALID", "ELEVATION_GRANT_EXPIRED"]}
+                },
+                "if": {"properties": {"valid": {"const": false}}},
+                "then": {"required": ["reason_code"]},
+                "else": {"not": {"required": ["reason_code"]}}
+              },
               "privilege_granted": {"type": "boolean"},
+              "elevation_declined": {"type": "boolean"},
               "image_reference": {"type": "string"},
               "engine_endpoint": {"type": "string"},
               "engine_tcp_listener": {"type": "boolean"},

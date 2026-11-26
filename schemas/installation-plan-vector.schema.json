@@ -22,7 +22,7 @@
     "derived": {
       "type": "object",
       "required": ["plan_id", "plan_action_count", "consented_image_references", "privileged_step_ids", "windows_elevated_steps",
-                   "required_licence_ids", "required_acknowledgements"],
+                   "privilege_batches", "required_licence_ids", "required_acknowledgements"],
       "additionalProperties": false,
       "properties": {
         "plan_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
@@ -33,6 +33,11 @@
           "items": {"type": "string", "pattern": "^[^@]+@sha256:[0-9a-f]{64}$"}
         },
         "privileged_step_ids": {"type": "array", "items": {"type": "string"}},
+        "privilege_batches": {
+          "description": "The batches of consecutive privileged steps, each a list of step ids in plan order (docs/installation-plan.md section 9.1): one privilege request (Windows: one helper start, one UAC prompt) per batch.",
+          "type": "array",
+          "items": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+        },
         "required_licence_ids": {
           "description": "ids of licences[] in document order: guard input required_licence_ids of the consent effect.",
           "type": "array", "items": {"type": "string"}

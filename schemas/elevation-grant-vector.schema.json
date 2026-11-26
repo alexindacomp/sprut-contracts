@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/elevation-grant-vector.schema.json",
+  "title": "Elevation grant test vectors",
+  "description": "Format of test-vectors/elevation-grants/cases.json (docs/installation-plan.md section 9.2). `plan` names a valid vector of test-vectors/installation-plans/ whose document is the consented plan. `grant` follows schemas/elevation-grant.schema.json. `context` is what the client knows when it checks the grant right before the helper start: now_ms on the same monotonic clock as issued_at_ms, the boot identity read now, and the events that happened since the grant was issued (invalidated_by; empty when none). expected=valid: the grant may be used; expected=refused: it is refused with reason_code, no prompt is shown and the operation ends FAILED with an error event (guard elevation_grant_valid).",
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "plan", "grant", "context", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "plan": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "grant": {"description": "Validated against schemas/elevation-grant.schema.json by the checker.", "type": "object"},
+          "context": {
+            "type": "object",
+            "required": ["now_ms", "boot_id", "invalidated_by"],
+            "additionalProperties": false,
+            "properties": {
+              "now_ms": {"type": "integer", "minimum": 0},
+              "boot_id": {"description": "Boot identity read at the check; null when it could not be read (fail closed: ELEVATION_GRANT_EXPIRED).", "type": ["string", "null"], "minLength": 1},
+              "invalidated_by": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {"enum": ["helper_started", "reboot", "resume", "app_restart", "consent_changed"]}
+              }
+            }
+          },
+          "expected": {"enum": ["valid", "refused"]},
+          "reason_code": {"enum": ["ELEVATION_GRANT_INVALID", "ELEVATION_GRANT_EXPIRED"]}
+        },
+        "if": {"properties": {"expected": {"const": "refused"}}, "required": ["expected"]},
+        "then": {"required": ["reason_code"]},
+        "else": {"not": {"required": ["reason_code"]}}
+      }
+    }
+  }
+}

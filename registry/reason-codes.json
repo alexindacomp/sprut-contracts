@@ -844,8 +844,8 @@
     {
       "code": "ELEVATED_STEP_FAILED",
       "description": {
-        "ru": "Помощник с правами администратора запустился, но шаг плана завершился с ошибкой. Это не отсутствие прав (PRIVILEGE_REQUIRED) и не отказ пользователя (CANCELLED).",
-        "en": "The elevated helper ran, but the plan step failed. This is neither missing privileges (PRIVILEGE_REQUIRED) nor a decline by the user (CANCELLED)."
+        "ru": "Помощник с правами администратора запустился, но шаг плана завершился с ошибкой или не сообщил корректный результат. Это не отсутствие прав (PRIVILEGE_REQUIRED) и не отказ пользователя (ELEVATION_DECLINED).",
+        "en": "The elevated helper ran, but a plan step failed or the helper reported no valid result. This is neither missing privileges (PRIVILEGE_REQUIRED) nor a decline by the user (ELEVATION_DECLINED)."
       },
       "next_action": {
         "ru": "Повторите подготовку окружения: она начнётся с новой проверки состояния. Если ошибка повторяется, выгрузите диагностику и сообщите о проблеме.",
@@ -870,6 +870,51 @@
       "cli_exit_code": 1,
       "platforms": ["windows"],
       "spec_refs": ["CW03", "SPRUT-CLIENT-SPECIFICATION 4.3", "sprut-contracts docs/installation-plan.md"]
+    },
+    {
+      "code": "ELEVATION_DECLINED",
+      "description": {
+        "ru": "Пользователь отклонил запрос прав администратора: запрос UAC Windows или собственный запрос помощника Sprut. Ни один шаг группы не выполнялся, подготовка отменена.",
+        "en": "The user declined the administrator prompt: the Windows UAC prompt or the Sprut helper's own prompt. No step of the batch was run; setup was cancelled."
+      },
+      "next_action": {
+        "ru": "Чтобы продолжить, запустите подготовку снова и подтвердите запрос Windows для шагов, которым нужны права администратора.",
+        "en": "To continue, start setup again and approve the Windows prompt for the steps that need administrator rights."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows"],
+      "spec_refs": ["TC31", "TC43", "CW03", "SPRUT-CLIENT-SPECIFICATION 6.3", "sprut-contracts docs/installation-plan.md"]
+    },
+    {
+      "code": "ELEVATION_GRANT_INVALID",
+      "description": {
+        "ru": "Разрешение на повышение прав не соответствует согласованному плану: другой план, шаги не образуют группу этого плана (другой порядок, пропуск, лишний шаг или не все шаги группы) или не совпадает хеш шагов. Запрос прав не показывался, ничего не выполнялось.",
+        "en": "The elevation grant does not match the consented plan: another plan, steps that are not a batch of this plan (another order, a gap, an extra step or part of a batch) or a different steps hash. No privilege prompt was shown and nothing was run."
+      },
+      "next_action": {
+        "ru": "Запустите подготовку снова: план будет перепроверен и понадобится новое согласие. Если ошибка повторяется, экспортируйте диагностику и сообщите о ней.",
+        "en": "Start setup again: the plan is re-checked and needs a new consent. If the error repeats, export diagnostics and report it."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["CF13", "CW03", "SPRUT-CLIENT-SPECIFICATION 6.3", "sprut-contracts docs/installation-plan.md"]
+    },
+    {
+      "code": "ELEVATION_GRANT_EXPIRED",
+      "description": {
+        "ru": "Разрешение на повышение прав больше не действует: оно уже использовано, с момента выдачи прошло больше 30 секунд или после выдачи были перезагрузка, возобновление, перезапуск приложения либо новое согласие. Запрос прав не показывался, ничего не выполнялось.",
+        "en": "The elevation grant is no longer valid: it was already used, more than 30 seconds passed since it was issued, or a reboot, resume, application restart or new consent happened after it was issued. No privilege prompt was shown and nothing was run."
+      },
+      "next_action": {
+        "ru": "Запустите подготовку снова: план будет перепроверен и понадобится новое согласие.",
+        "en": "Start setup again: the plan is re-checked and needs a new consent."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["CF13", "CF15", "CW03", "SPRUT-CLIENT-SPECIFICATION 6.3", "sprut-contracts docs/installation-plan.md"]
     },
     {
       "code": "SECRET_STORE_FAILED",

@@ -225,6 +225,15 @@
         "elevated_step": "INSTALL_WSL"
       }
     ],
+    "privilege_batches": [
+      [
+        "enable-wsl-features",
+        "enable-vm-platform"
+      ],
+      [
+        "install-wsl"
+      ]
+    ],
     "required_licence_ids": [
       "ubuntu"
     ],

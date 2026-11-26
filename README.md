@@ -19,9 +19,9 @@ them by conformance tests in its own CI.
 | `registry/plan-step-kinds.json` | Closed vocabulary of InstallationPlan step kinds: platforms, privilege per platform, Windows elevated-helper operation, acknowledgements, licence requirement, required/allowed members, flag rules, official source prefixes and redirect hosts, execution preconditions, fixed command templates, title templates; supported Ubuntu releases |
 | `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class; the classes of every step kind and state per platform |
 | `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options of the diagnostic container; worker and inference are not defined yet |
-| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.3.0, so every image is refused (fail closed) |
+| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.4.0, so every image is refused (fail closed) |
 | `registry/ownership.json` | Ownership label namespace, labels, charset and rules for Sprut containers, volumes and networks |
-| `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json` and the vector file formats |
+| `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json`, `elevation-grant.schema.json` and `elevated-helper-result.schema.json` (privilege batches, docs/installation-plan.md section 9) and the vector file formats |
 | `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`. gRPC services follow at S1 |
 | `buf.yaml` | buf lint/breaking configuration for `proto/` |
 | `docs/canonical-json.md` | Canonical JSON (RFC 8785 / JCS, restricted), hash rule (CF03) and the JSON Schema number semantics both clients follow |
@@ -35,6 +35,9 @@ them by conformance tests in its own CI.
 | `test-vectors/effects/` | Effect preconditions: consent is set only when every licence and acknowledgement was given |
 | `test-vectors/step-preconditions/` | Plan step + facts observed before it runs → allowed, or rejected with a reason code and next state |
 | `test-vectors/step-failures/` | Step kind or bootstrap state + failure class → reason code, next state and event, or not applicable; kind of command + how it ended → failure class |
+| `test-vectors/elevation-batches/` | Plan steps (id, privileged, requires_reboot) → the privilege batches |
+| `test-vectors/elevation-grants/` | Consented plan + elevation grant + time and events since issue → valid, or refused with a reason code |
+| `test-vectors/elevated-helper-results/` | Start of the elevated helper for one batch + what it reported → next state, reason code, event and completed steps |
 | `test-vectors/download-redirects/` | Requested URL + redirect targets + response size → download allowed or refused |
 | `test-vectors/run-profiles/` | `docker run` options → conforming to the run profile or not |
 | `test-vectors/operation-events/` | `OperationEvent` instances with the expected producer and consumer verdicts |
@@ -87,7 +90,10 @@ or restarts Docker Engine, the `engine_restart` acknowledgement for the
 latter on Linux, and `--terminate` before `--resize`; the fixed form of
 `apt-get update`; the diagnostic run profile (every hardening option present
 exactly once, closed option set, nothing after the image); and that an
-allowlisted image has a normative run profile with fixed limits.
+allowlisted image has a normative run profile with fixed limits. From 0.4.0:
+the privilege batches of every valid plan, the elevation grant check (binding
+to the plan and one batch, single use, time-to-live) and the outcome of a
+helper result for one batch.
 
 `--self-test` applies a list of known-bad changes in memory and fails if any is
 not detected. Examples: `PLAN_READY->READY`, `ACTION_REQUIRED->INSTALLING`, an
@@ -104,8 +110,8 @@ Clients add this repository as a git submodule pinned to a release tag:
 
 ```sh
 git submodule add https://github.com/alexindacomp/sprut-contracts.git contracts
-git -C contracts checkout v0.3.0
-git add contracts && git commit -m "Pin sprut-contracts v0.3.0"
+git -C contracts checkout v0.4.0
+git add contracts && git commit -m "Pin sprut-contracts v0.4.0"
 ```
 
 Then, in each implementation:
@@ -220,16 +226,19 @@ exact `plan_id`:
   needs the rootfs of the following import already downloaded and verified.
 - Before INSTALLING, the plan is rebuilt from the current host and its
   `plan_id` must equal the consented one (`PLAN_STALE` otherwise). Only steps of
-  that plan carrying the privilege flag may be elevated. IMAGE_PULL requires the
+  that plan carrying the privilege flag may be elevated, one batch of
+  consecutive privileged steps at a time, under a single-use elevation grant
+  bound to the plan and the batch (one UAC prompt per batch on Windows;
+  `docs/installation-plan.md` section 9). IMAGE_PULL requires the
   digest to be both allowlisted and listed in the consented plan. These rules
   are the `guards` of the bootstrap machine, tested by `test-vectors/guards/`.
 - User consent sets `consented_plan_id` to the `object_hash` recomputed from the
   exact plan displayed to the user (effect `set_consented_plan_id`).
 - Every step executed in INSTALLING, privileged or not, must be a step of the
   plan document whose `object_hash` equals `consented_plan_id`. For an elevation
-  request, `in_consented_plan` and `privileged` are computed by looking up
-  `step.id` in that document; they are never supplied by the caller (UI, helper,
-  arguments).
+  request, `in_consented_plan` and `privileged` are computed for every step of
+  the batch by looking up its id in that document; they are never supplied by
+  the caller (UI, helper, arguments).
 - The smoke test and every worker run use an explicit no-pull mode (for example
   `--pull=never`), so no implicit download can bypass the IMAGE_PULL guard.
   Before SMOKE_TEST the image must be present locally by digest
@@ -246,8 +255,10 @@ exact `plan_id`:
   | WAITING_FOR_CONSENT → INSTALLING | CONSENT_REQUIRED | stay (CLI without TTY exits 4) | state |
   | WAITING_FOR_CONSENT → INSTALLING | PLAN_STALE | PROBING | state |
   | INSTALLING → WAITING_FOR_PRIVILEGE | CONSENT_REQUIRED, PLAN_STALE | FAILED | error |
+  | INSTALLING → WAITING_FOR_PRIVILEGE | ELEVATION_GRANT_INVALID, ELEVATION_GRANT_EXPIRED | FAILED | error |
   | WAITING_FOR_PRIVILEGE → INSTALLING | CONSENT_REQUIRED, PLAN_STALE | FAILED | error |
-  | WAITING_FOR_PRIVILEGE → INSTALLING | PRIVILEGE_REQUIRED | stay (an explicit decline uses → CANCELLED) | state |
+  | WAITING_FOR_PRIVILEGE → INSTALLING | ELEVATION_DECLINED (UAC or helper prompt declined) | CANCELLED | state |
+  | WAITING_FOR_PRIVILEGE → INSTALLING | PRIVILEGE_REQUIRED | stay | state |
   | ENGINE_CHECK → IMAGE_PULL | CONSENT_REQUIRED | PROBING | state |
   | ENGINE_CHECK → IMAGE_PULL | PLAN_STALE | FAILED | error |
   | ENGINE_CHECK / IMAGE_PULL → SMOKE_TEST | PLAN_STALE (image absent) | PROBING | state |
@@ -344,8 +355,10 @@ The exit code is chosen by the ordered `resolution.rules` in
    other failure or an unregistered code.
 
 `test-vectors/exit-codes/resolution.json` fixes the expected results.
-Cancellation has no reason code; it is expressed by the state CANCELLED and
-exit code 130.
+Cancellation is expressed by the state CANCELLED and exit code 130. It
+carries no reason code, except a declined UAC prompt or elevated-helper
+prompt, which carries ELEVATION_DECLINED so that the client can say so; the
+exit code stays 130 because the final state decides first.
 
 ## Versioning
 
@@ -376,6 +389,14 @@ release train so that the same operation yields the same states, reason codes
 and result shape on both platforms.
 
 ## Status
+
+`0.4.0` — one UAC prompt per batch of consecutive privileged plan steps
+(sprut-contracts#5) and a reason code for a declined prompt (#8): batch
+formation from the plan, the single-use elevation grant bound to the plan and
+the batch with a 30-second time-to-live, one privilege round per batch in the
+bootstrap machine, the helper's batch arguments, prompt and per-step result,
+ELEVATION_DECLINED, ELEVATION_GRANT_INVALID and ELEVATION_GRANT_EXPIRED. The
+InstallationPlan format and plan ids are unchanged.
 
 `0.3.0` — contract gaps found by the code and security reviews of the Windows
 C1 core (see `CHANGELOG.md`): reason codes and a failure table for step and

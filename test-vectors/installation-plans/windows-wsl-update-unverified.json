@@ -51,6 +51,11 @@
         "elevated_step": "UPDATE_WSL"
       }
     ],
+    "privilege_batches": [
+      [
+        "update-wsl"
+      ]
+    ],
     "required_licence_ids": [],
     "required_acknowledgements": []
   }

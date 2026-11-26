@@ -1,5 +1,167 @@
 # Changelog
 
+## 0.4.0 — one UAC prompt per batch of privileged steps
+
+Issues sprut-contracts#5 (owner decision of 2026-11-10, client specification
+6.3, 6.5, CW03) and #8 (design review DR-39). `schema_version` stays 1: the
+InstallationPlan and OperationEvent formats are unchanged, and so are all
+plan ids. The bootstrap registry changes incompatibly for a client that
+pinned 0.3.0 (the guard input `step` becomes `batch`); a client moving its
+pin must copy every item marked **Mirror**, in Java and in Go.
+
+### Added
+
+- **Privilege batches** (`docs/installation-plan.md` section 9.1). Walking
+  `steps[]` in order: a step with `privileged: false` ends the current batch;
+  a privileged step joins it, except that once a step of the batch has
+  `requires_reboot: true`, a following step with `requires_reboot: false`
+  starts a new batch (rule 11: no such step starts while a reboot is
+  pending). The clean Windows plan gives `[enable-wsl-features,
+  enable-vm-platform]` and `[install-wsl]`.
+  **Mirror** (Java planner/executor, Go planner/executor): implement
+  `privilege_batches` exactly; conformance: `test-vectors/elevation-batches/`
+  and the new `derived.privilege_batches` of every valid plan vector.
+- **Elevation grant** (`schemas/elevation-grant.schema.json`, section 9.2):
+  `{plan_id, step_ids, steps_hash, issued_at_ms, boot_id}`, held only in
+  memory. It protects the client against itself; it is no evidence of
+  consent for the helper.
+  `steps_hash` = `object_hash({"kind": "elevation_batch", "plan_id": ...,
+  "steps": [<the batch's step objects as in the plan, in order>]})`. The
+  guard evaluation of INSTALLING → WAITING_FOR_PRIVILEGE is the single
+  check and consumes the grant atomically (compare-and-clear under a lock);
+  the helper start (Windows) or sudo credential check (Linux) follows it.
+  Order: plan id = recomputed hash of the
+  consented plan, `step_ids` = exactly one batch, `steps_hash` recomputed
+  (else ELEVATION_GRANT_INVALID); not used or invalidated by a helper/sudo
+  start, reboot, resume, application restart or consent change, `boot_id`
+  equal to the boot identity at the check (exact string match), and at most
+  30 000 ms old
+  (else ELEVATION_GRANT_EXPIRED). `issued_at_ms` is process-relative: Java
+  `(System.nanoTime() - startNanos) / 1_000_000`, Go
+  `time.Since(processStart).Milliseconds()`.
+  **Mirror**: `check_elevation_grant`; vectors
+  `test-vectors/elevation-grants/cases.json` (28 cases, including another
+  boot, an unreadable or wrongly formatted boot identity and a concurrent
+  second use).
+- **Boot identity** (section 9.2, CR-9): one source per platform, exact
+  match, no tolerance. Windows: the `REG_DWORD` `BootId` under
+  `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters`
+  (incremented once per boot, constant while the machine is up), as an
+  unsigned decimal without leading zeros (`0`…`4294967295`); the current
+  time minus `GetTickCount64` and `LastBootUpTime` are not allowed (they
+  jitter and follow clock changes). Linux: `/proc/sys/kernel/random/boot_id`
+  (lowercase UUID, no newline). The schema allows only these two formats; a
+  `boot_id` in the other platform's format is ELEVATION_GRANT_INVALID.
+  Fail closed: unreadable when the grant would be issued → no grant, the
+  guard refuses with ELEVATION_GRANT_INVALID; unreadable at the check →
+  ELEVATION_GRANT_EXPIRED. **Mirror** (Java `platform-windows`: JNA
+  `Advapi32Util.registryGetIntValue` + `Integer.toUnsignedString`; Go
+  reads the Linux file).
+- **Helper result** (`schemas/elevated-helper-result.schema.json`, section
+  9.4 rule 10): `{plan_id, outcome, reason_code?, steps[{step_id, status,
+  reason_code?}], reboot_required}`, checked against the start
+  (`check_helper_result`) and mapped by `helper_outcome` to next state,
+  reason code, event and completed steps. Only exit code 0 with a valid
+  result counts; only `completed` steps of such a result are recorded as
+  done, everything else is re-probed. **Mirror** (Java helper and
+  `BootstrapExecutor`): vectors `test-vectors/elevated-helper-results/cases.json`
+  (28 cases; `exit_code` is required for `launch: exited`).
+- **Reason codes**, all with `cli_exit_code` 1 and `retryable` false:
+
+  | Code | Platforms | Outcome |
+  |---|---|---|
+  | `ELEVATION_DECLINED` | windows | WAITING_FOR_PRIVILEGE → CANCELLED, state event, exit 130 |
+  | `ELEVATION_GRANT_INVALID` | windows, linux | INSTALLING → FAILED, error event |
+  | `ELEVATION_GRANT_EXPIRED` | windows, linux | INSTALLING → FAILED, error event |
+
+  **Mirror**: Java `ReasonCodes`; the Desktop shows "you declined the
+  Windows prompt" for ELEVATION_DECLINED (DR-39).
+- Vectors: guard cases for batches, grants and the decline
+  (`test-vectors/guards/bootstrap.json`), an exit-code case
+  (`elevation-declined` → 130) and an event case
+  (`cancelled-elevation-declined`).
+
+### Changed
+
+- **Bootstrap machine** (`registry/state-machines.json`): one INSTALLING →
+  WAITING_FOR_PRIVILEGE → INSTALLING round per batch.
+  - guard context `step` is replaced by `batch` (list of `{id,
+    in_consented_plan, privileged}` in plan order); new inputs
+    `elevation_grant` (`{valid: true}` or `{valid: false, reason_code}`) and
+    `elevation_declined` (boolean, always false on Linux);
+  - `step_is_privileged_plan_step` reads `consented_plan_id` and `batch` and
+    holds only if the batch is not empty and every step is in the consented
+    plan and privileged;
+  - new predicate `elevation_grant_valid` on INSTALLING →
+    WAITING_FOR_PRIVILEGE, failing with ELEVATION_GRANT_INVALID (also when the
+    input is missing) or ELEVATION_GRANT_EXPIRED, both → FAILED / error;
+  - `privilege_granted` reads `privilege_granted` and `elevation_declined`:
+    declined → ELEVATION_DECLINED → CANCELLED / state; otherwise granted only
+    with `privilege_granted: true` and `elevation_declined: false`, else
+    PRIVILEGE_REQUIRED → stay (TC31, TC43 unchanged).
+  **Mirror**: Java and Go guard evaluation and the WAITING_FOR_PRIVILEGE
+  handling.
+- **Before the prompt** (section 9.3): the preconditions of every step of the
+  batch are evaluated before any prompt, including the WSL restart
+  confirmation for `install_wsl` / `update_wsl`; the first failure decides and
+  nothing runs. Exception on both platforms: `source_verified` of a
+  privileged step with a source is evaluated by the privileged principal
+  right before that step's commands (Windows: the helper's `verify_source`;
+  Linux: the root `verify_source` run through sudo as part of the step);
+  INTEGRITY_MISMATCH fails the step → FAILED and the later steps of the batch
+  do not run. Before the prompt the client checks such a source only by rule
+  9 (pinned url and sha256). **Mirror** (Go executor): run `verify_source` of
+  each sudo step of the batch right before its commands, stop the batch at
+  the first failure; (Java executor) the same for the helper's steps.
+- **Elevated helper** (section 9.4, was section 9): arguments are the plan
+  id, the ordered step ids of one batch and the plan path; it checks that
+  the ids are exactly one batch of the plan it read and validates every step
+  (kind, source constants) before its own prompt, which lists every step of
+  the batch (kind, URL, SHA-256, possible stop of WSL distributions, possible
+  reboot); it runs the steps in order and stops at the first failure, or when
+  a reboot is pending and the next step does not require one; one start per
+  batch. Security rules (section 9.4): the helper trusts no caller and its
+  own prompt is the only consent gate of an elevated change (rule 0), with
+  text that says so (rule 8); it snapshots the plan bytes read through its
+  one handle into its protected directory and uses only that snapshot
+  (rule 3; the client writes the plan to
+  `%LOCALAPPDATA%\Sprut\plans\<operation_id>\plan.json`); the client
+  starts it only from `%ProgramFiles%\Sprut\` with a valid Authenticode
+  signature of the expected publisher, else ELEVATION_UNAVAILABLE (rule 12);
+  the result comes only through
+  `%ProgramData%\Sprut\helper
+esults\<pid>.json` (protected DACL, owner
+  Administrators/SYSTEM), read after the process handle signalled exit and
+  only with exit code 0 (rule 13); an existing `helper` or `results` folder
+  with another owner or DACL, or a reparse point on any path component, is
+  refused, the client opens the result file once without following reparse
+  points and checks owner and DACL on that handle, and rejects a file
+  created before the helper process started (security review M1, M2). Only `ShellExecuteEx` ERROR_CANCELLED
+  (1223) or exit 0 with outcome `declined` is ELEVATION_DECLINED; any other
+  `ShellExecuteEx` error is ELEVATION_UNAVAILABLE, a started helper without a
+  valid result ELEVATED_STEP_FAILED. **Mirror** (Java `platform-windows`).
+- **Step failures** (section 8.2 rule 1): a declined UAC or helper prompt is
+  CANCELLED with ELEVATION_DECLINED (was: no reason code, CR-73); a helper
+  result that fails `check_helper_result` is ELEVATED_STEP_FAILED; Linux
+  establishes sudo credentials before the batch, not before each step.
+  `registry/step-failures.json` descriptions updated accordingly; classes and
+  outcomes are unchanged.
+
+### Validator
+
+- `privilege_batches`, `batch_steps_hash`, `check_elevation_grant`,
+  `check_helper_result`, `helper_outcome` and their vector checks; the
+  derived guard inputs include `privilege_batches`; required guards and
+  `on_reject` of the privilege transitions extended; 0.4.0 reason codes
+  required.
+- Self-test: 18 new mutations (another boot not detected, a boot identity
+  of the other platform accepted, a non-zero helper exit code ignored, batch rules switched off, batches derived
+  across the reboot, `steps_hash`, single use and time-to-live not checked,
+  `elevation_grant_valid` dropped or its EXPIRED going back to PROBING,
+  `step_is_privileged_plan_step` checking only the first step, a decline
+  waiting as PRIVILEGE_REQUIRED or going to FAILED, reason codes removed,
+  helper results for other steps or with steps left without a reboot).
+
 ## 0.3.0 — contract gaps found by the reviews of the Windows C1 core
 
 Findings CR-44d, CR-45, CR-49, CR-57, CR-58, CR-59.5, SEC-1, SEC-4, SEC-5,

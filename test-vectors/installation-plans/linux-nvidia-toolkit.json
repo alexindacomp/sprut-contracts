@@ -53,6 +53,11 @@
       "install-nvidia-toolkit"
     ],
     "windows_elevated_steps": [],
+    "privilege_batches": [
+      [
+        "install-nvidia-toolkit"
+      ]
+    ],
     "required_licence_ids": [],
     "required_acknowledgements": [
       "engine_restart"

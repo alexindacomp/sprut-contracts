@@ -113,6 +113,14 @@
       "start-engine"
     ],
     "windows_elevated_steps": [],
+    "privilege_batches": [
+      [
+        "apt-add-docker-repo",
+        "install-docker-engine",
+        "add-user-to-docker-group",
+        "start-engine"
+      ]
+    ],
     "required_licence_ids": [],
     "required_acknowledgements": [
       "docker_group"

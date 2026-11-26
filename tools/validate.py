@@ -28,7 +28,10 @@ Checks:
   * the step-failure registry (failure class -> reason code and next state, per
     step kind and platform) and its vectors; the download redirect rule
     (redirect_hosts) and the container run profiles with their vectors;
-  * guard predicate `reads` equal the inputs of the reference predicates.
+  * guard predicate `reads` equal the inputs of the reference predicates;
+  * privilege batches, the elevation grant check and the elevated helper
+    result for one batch (docs/installation-plan.md section 9) and their
+    vectors.
 
 Exits 0 when everything passes, 1 otherwise. Every failure is printed as
 "FAIL <file>: <message>".
@@ -80,6 +83,11 @@ P_STEP_FAILURE_VECTORS = "test-vectors/step-failures/cases.json"
 P_REDIRECT_VECTORS = "test-vectors/download-redirects/cases.json"
 P_RUN_PROFILES = "registry/run-profiles.json"
 P_RUN_PROFILE_VECTORS = "test-vectors/run-profiles/cases.json"
+P_GRANT_SCHEMA = "schemas/elevation-grant.schema.json"
+P_HELPER_RESULT_SCHEMA = "schemas/elevated-helper-result.schema.json"
+P_BATCH_VECTORS = "test-vectors/elevation-batches/cases.json"
+P_GRANT_VECTORS = "test-vectors/elevation-grants/cases.json"
+P_HELPER_RESULT_VECTORS = "test-vectors/elevated-helper-results/cases.json"
 # Files parsed under the hashing restrictions of docs/canonical-json.md section 3 (hashed or
 # hash-parsed documents and the vectors that carry them).
 HASHABLE_PREFIXES = (D_CANONICAL, D_PLANS, P_ALLOWLIST, P_ALLOWLIST_VECTORS)
@@ -114,6 +122,8 @@ CONTRACT_REASON_CODES = ["FOREIGN_RESOURCE", "PLAN_INVALID", "ENGINE_TCP_EXPOSED
 CONTRACT_REASON_CODES_0_3 = ["STEP_FAILED", "WSL_COMMAND_FAILED", "ENGINE_COMMAND_FAILED", "ELEVATED_STEP_FAILED",
                              "ELEVATION_UNAVAILABLE", "SECRET_STORE_FAILED", "PACKAGE_INSTALL_FAILED", "PROBE_FAILED",
                              "LOCAL_STORAGE_FAILED", "ENGINE_DOCKER_DESKTOP"]
+# sprut-contracts 0.4.0 (issues #5, #8): batch elevation grant and a declined elevation prompt.
+CONTRACT_REASON_CODES_0_4 = ["ELEVATION_DECLINED", "ELEVATION_GRANT_INVALID", "ELEVATION_GRANT_EXPIRED"]
 RAW_INVISIBLE = re.compile("[\u0000-\u001f\u007f-\u009f​-‏ -‮⁦-⁩﻿]")
 # Plan and ownership rules that --self-test switches off to prove the vectors notice.
 RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_replaced": True,
@@ -121,7 +131,11 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  "redirect_host_check": True, "redirect_every_hop": True, "redirect_https_hops": True,
                  "redirect_prefix_on_requested_only": True, "requested_url_strict": True, "download_size_cap": True,
                  "run_profile_closed": True, "run_profile_exactly_once": True, "run_profile_nothing_after_image": True,
-                 "wsl_exit_range": True, "probe_failure_is_not_evidence": True, "docker_desktop_wins": True}
+                 "wsl_exit_range": True, "probe_failure_is_not_evidence": True, "docker_desktop_wins": True,
+                 "batch_ends_at_unprivileged": True, "batch_ends_after_reboot": True, "grant_steps_hash": True,
+                 "grant_single_use": True, "grant_ttl": True, "helper_result_matches_start": True,
+                 "helper_steps_left_need_reboot": True, "grant_boot_id": True, "helper_exit_code_zero": True,
+                 "grant_boot_id_format": True}
 _RULE_SWITCHES_DEFAULT = dict(RULE_SWITCHES)
 
 # InstallationPlan step kinds (docs/installation-plan.md, registry/plan-step-kinds.json): the closed
@@ -301,7 +315,8 @@ SPEC_MACHINES = {
         "required_guards": {
             ("PLAN_READY", "ENGINE_CHECK"): {"plan_has_no_actions"},
             ("WAITING_FOR_CONSENT", "INSTALLING"): {"consent_matches_plan"},
-            ("INSTALLING", "WAITING_FOR_PRIVILEGE"): {"consent_matches_plan", "step_is_privileged_plan_step"},
+            ("INSTALLING", "WAITING_FOR_PRIVILEGE"): {"consent_matches_plan", "step_is_privileged_plan_step",
+                                                      "elevation_grant_valid"},  # issue #5
             ("WAITING_FOR_PRIVILEGE", "INSTALLING"): {"consent_matches_plan", "step_is_privileged_plan_step",
                                                       "privilege_granted"},
             ("ENGINE_CHECK", "IMAGE_PULL"): {"engine_endpoint_local", "consent_matches_plan", "image_allowlisted",
@@ -316,9 +331,12 @@ SPEC_MACHINES = {
             ("WAITING_FOR_CONSENT", "INSTALLING"): {"CONSENT_REQUIRED": ("stay", "state"),
                                                     "PLAN_STALE": ("PROBING", "state")},
             ("INSTALLING", "WAITING_FOR_PRIVILEGE"): {"CONSENT_REQUIRED": ("FAILED", "error"),
-                                                      "PLAN_STALE": ("FAILED", "error")},
+                                                      "PLAN_STALE": ("FAILED", "error"),
+                                                      "ELEVATION_GRANT_INVALID": ("FAILED", "error"),
+                                                      "ELEVATION_GRANT_EXPIRED": ("FAILED", "error")},
             ("WAITING_FOR_PRIVILEGE", "INSTALLING"): {"CONSENT_REQUIRED": ("FAILED", "error"),
                                                       "PLAN_STALE": ("FAILED", "error"),
+                                                      "ELEVATION_DECLINED": ("CANCELLED", "state"),  # issue #8
                                                       "PRIVILEGE_REQUIRED": ("stay", "state")},
             ("ENGINE_CHECK", "IMAGE_PULL"): {"CONSENT_REQUIRED": ("PROBING", "state"),
                                              "PLAN_STALE": ("FAILED", "error"),
@@ -409,16 +427,33 @@ def _p_plan_has_no_actions(c: dict):
 
 
 def _p_step_is_privileged_plan_step(c: dict):
-    # CR-12: the step is looked up in the plan whose object_hash is consented_plan_id, so the
-    # predicate needs consent as well as the step flags.
-    step = c.get("step")
-    ok = (isinstance(c.get("consented_plan_id"), str) and isinstance(step, dict)
-          and step.get("in_consented_plan") is True and step.get("privileged") is True)
+    # CR-12: the steps are looked up in the plan whose object_hash is consented_plan_id, so the
+    # predicate needs consent as well as the step flags. Issue #5: it holds for a batch only if it
+    # holds for every step of the batch.
+    batch = c.get("batch")
+    ok = (isinstance(c.get("consented_plan_id"), str) and isinstance(batch, list) and len(batch) > 0
+          and all(isinstance(step, dict) and step.get("in_consented_plan") is True
+                  and step.get("privileged") is True for step in batch))
     return None if ok else "CONSENT_REQUIRED"
 
 
+def _p_elevation_grant_valid(c: dict):
+    # Issue #5: the result of check_elevation_grant made right before the transition; no result fails.
+    grant = c.get("elevation_grant")
+    if isinstance(grant, dict) and grant.get("valid") is True:
+        return None
+    if isinstance(grant, dict) and grant.get("reason_code") == "ELEVATION_GRANT_EXPIRED":
+        return "ELEVATION_GRANT_EXPIRED"
+    return "ELEVATION_GRANT_INVALID"
+
+
 def _p_privilege_granted(c: dict):
-    return None if c.get("privilege_granted") is True else "PRIVILEGE_REQUIRED"
+    # Issue #8: an explicit decline is CANCELLED with its own code; anything else that is not a grant
+    # (no interactive session, missing facts) is PRIVILEGE_REQUIRED and waits.
+    if c.get("elevation_declined") is True:
+        return "ELEVATION_DECLINED"
+    ok = c.get("privilege_granted") is True and c.get("elevation_declined") is False
+    return None if ok else "PRIVILEGE_REQUIRED"
 
 
 def _p_image_allowlisted(c: dict):
@@ -465,8 +500,9 @@ def _p_image_present_by_digest(c: dict):
 PREDICATES = {
     "consent_matches_plan": (_p_consent_matches_plan, True, {"consented_plan_id", "plan_id"}),
     "plan_has_no_actions": (_p_plan_has_no_actions, False, {"plan_action_count"}),
-    "step_is_privileged_plan_step": (_p_step_is_privileged_plan_step, True, {"consented_plan_id", "step"}),
-    "privilege_granted": (_p_privilege_granted, False, {"privilege_granted"}),
+    "step_is_privileged_plan_step": (_p_step_is_privileged_plan_step, True, {"consented_plan_id", "batch"}),
+    "elevation_grant_valid": (_p_elevation_grant_valid, False, {"elevation_grant"}),
+    "privilege_granted": (_p_privilege_granted, False, {"privilege_granted", "elevation_declined"}),
     "image_allowlisted": (_p_image_allowlisted, False, {"image_reference", "allowlist"}),
     "engine_endpoint_local": (_p_engine_endpoint_local, False, {"engine_endpoint", "engine_tcp_listener"}),
     "terms_accepted": (_p_terms_accepted, False, {"required_licence_ids", "accepted_licence_ids",
@@ -1084,7 +1120,8 @@ def check_reason_codes(ctx: dict, report: Report) -> dict:
     for source, codes in (("SPRUT-CLIENT-SPECIFICATION 8.3", SPEC_CLIENT_REASON_CODES),
                           ("03-CONTRACTS 7", SPEC_CONTRACT_REASON_CODES),
                           ("sprut-contracts 0.2.0", CONTRACT_REASON_CODES),
-                          ("sprut-contracts 0.3.0", CONTRACT_REASON_CODES_0_3)):
+                          ("sprut-contracts 0.3.0", CONTRACT_REASON_CODES_0_3),
+                          ("sprut-contracts 0.4.0", CONTRACT_REASON_CODES_0_4)):
         for rc in codes:
             if rc not in by_code:
                 report.error(name, f"{rc} from {source} is missing")
@@ -2230,6 +2267,7 @@ def validate_plan(value, ctx: dict) -> dict:
         raise ContractError("DISK_ESTIMATE_MISMATCH", f"sum of estimated_bytes {total} != {value['disk_estimate_bytes']}")
     return {"plan_id": plan_id, "plan_action_count": len(steps), "consented_image_references": pulled_refs,
             "privileged_step_ids": privileged, "windows_elevated_steps": elevated,
+            "privilege_batches": privilege_batches(steps),
             "required_licence_ids": [lic["id"] for lic in value["licences"]],
             "required_acknowledgements": acknowledgements}
 
@@ -2288,6 +2326,227 @@ def check_precondition_vectors(ctx: dict, report: Report) -> None:
                 report.error(P_PRECONDITION_VECTORS, f"no case where precondition {p['id']} fails with {rc}")
         if p["id"] not in passed:
             report.error(P_PRECONDITION_VECTORS, f"no allowed case for a step with precondition {p['id']}")
+
+
+# --------------------------------------------------------------------------
+# Elevation batches, grants and the helper result (issues #5, #8; docs/installation-plan.md section 9)
+# --------------------------------------------------------------------------
+
+# Section 9.2: time between issuing a grant and starting the helper (or the sudo check of the batch).
+ELEVATION_GRANT_TTL_MS = 30000
+GRANT_INVALIDATIONS = ("helper_started", "reboot", "resume", "app_restart", "consent_changed")
+# Section 8.2 rule 1: what the helper reports -> failure class (outcome from SPEC_FAILURE_CLASSES).
+HELPER_FAILURE_CLASSES = {"PLAN_INVALID": "plan_refused", "SOURCE_UNAVAILABLE": "source_unavailable",
+                          "ELEVATED_STEP_FAILED": "elevated_step_failed"}
+
+
+def privilege_batches(steps: list) -> list:
+    """Section 9.1: maximal runs of consecutive privileged steps in plan order. A step that is not
+    privileged ends a run. After a step whose requires_reboot is true, a reboot is pending, and the
+    run goes on only with steps whose requires_reboot is also true (section 9 rule 11: while a reboot
+    is pending no step whose own requires_reboot is false is started)."""
+    batches: list = []
+    current: list = []
+    reboot_pending = False
+    for step in steps:
+        if not step["privileged"]:
+            if current and RULE_SWITCHES["batch_ends_at_unprivileged"]:
+                batches.append(current)
+                current, reboot_pending = [], False
+            continue
+        if current and reboot_pending and not step["requires_reboot"] and RULE_SWITCHES["batch_ends_after_reboot"]:
+            batches.append(current)
+            current, reboot_pending = [], False
+        current.append(step["id"])
+        reboot_pending = reboot_pending or step["requires_reboot"]
+    if current:
+        batches.append(current)
+    return batches
+
+
+def batch_steps_hash(plan: dict, plan_id: str, step_ids: list) -> str:
+    """Section 9.2: object_hash of the batch's step objects, exactly as in the plan, in batch order."""
+    by_id = {s["id"]: s for s in plan["steps"]}
+    return sha256_hex(canonicalize({"kind": "elevation_batch", "plan_id": plan_id,
+                                    "steps": [by_id[i] for i in step_ids]}))
+
+
+# Section 9.2, CR-9: the boot identity per platform. Windows: the BootId REG_DWORD counter as an unsigned
+# decimal without leading zeros; Linux: /proc/sys/kernel/random/boot_id (lowercase UUID). Exact match only.
+_LINUX_BOOT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_WINDOWS_BOOT_ID = re.compile(r"0|[1-9][0-9]{0,9}")
+BOOT_ID_FORMATS = {
+    "windows": lambda v: _WINDOWS_BOOT_ID.fullmatch(v) is not None and int(v) <= 0xFFFFFFFF,
+    "linux": lambda v: _LINUX_BOOT_ID.fullmatch(v) is not None,
+}
+
+
+def check_elevation_grant(grant: dict, plan: dict, context: dict, ctx: dict):
+    """Reference grant check (section 9.2): the guard evaluation of INSTALLING -> WAITING_FOR_PRIVILEGE,
+    which consumes the grant atomically. None if the grant may be used, otherwise
+    ELEVATION_GRANT_INVALID (binding) or ELEVATION_GRANT_EXPIRED (use, events, boot, time).
+    `plan` is the consented plan document; it is valid (validate_plan) or the guards stopped earlier."""
+    errs = schema_errors(grant, ctx["schemas"][P_GRANT_SCHEMA], ctx["schemas"][P_GRANT_SCHEMA])
+    if errs:
+        return "ELEVATION_GRANT_INVALID"
+    if RULE_SWITCHES["grant_boot_id_format"] and not BOOT_ID_FORMATS[plan["platform"]](grant["boot_id"]):
+        return "ELEVATION_GRANT_INVALID"  # CR-9: the boot identity of another platform or source
+    plan_id = validate_plan(plan, ctx)["plan_id"]
+    if grant["plan_id"] != plan_id:
+        return "ELEVATION_GRANT_INVALID"
+    if grant["step_ids"] not in privilege_batches(plan["steps"]):
+        return "ELEVATION_GRANT_INVALID"
+    if RULE_SWITCHES["grant_steps_hash"] and grant["steps_hash"] != batch_steps_hash(plan, plan_id, grant["step_ids"]):
+        return "ELEVATION_GRANT_INVALID"
+    if RULE_SWITCHES["grant_single_use"] and context["invalidated_by"]:
+        return "ELEVATION_GRANT_EXPIRED"
+    if RULE_SWITCHES["grant_boot_id"] and grant["boot_id"] != context["boot_id"]:
+        return "ELEVATION_GRANT_EXPIRED"  # SR-8: a reboot the client did not observe
+    age = context["now_ms"] - grant["issued_at_ms"]
+    if RULE_SWITCHES["grant_ttl"] and not 0 <= age <= ELEVATION_GRANT_TTL_MS:
+        return "ELEVATION_GRANT_EXPIRED"
+    return None
+
+
+def check_helper_result(result, plan_id: str, step_ids: list, ctx: dict):
+    """Section 9 rule 10: None if the helper result is consistent with the start, otherwise why not."""
+    schema = ctx["schemas"][P_HELPER_RESULT_SCHEMA]
+    errs = schema_errors(result, schema, schema)
+    if errs:
+        return errs[0]
+    if RULE_SWITCHES["helper_result_matches_start"]:
+        if result["plan_id"] != plan_id:
+            return "plan_id differs from the started batch"
+        if [s["step_id"] for s in result["steps"]] != step_ids:
+            return "steps differ from the started step ids"
+    statuses = [s["status"] for s in result["steps"]]
+    done = 0
+    while done < len(statuses) and statuses[done] == "completed":
+        done += 1
+    rest = statuses[done:]
+    failed = rest[:1] == ["failed"]
+    if any(s != "not_started" for s in rest[1 if failed else 0:]):
+        return "steps must be completed, then at most one failed, then not_started"
+    outcome, reason = result["outcome"], result.get("reason_code")
+    if result["reboot_required"] and done == 0:
+        return "reboot_required without a completed step"
+    if outcome == "declined" and (done or failed or result["reboot_required"]):
+        return "declined, but something ran"
+    if outcome == "failed":
+        if failed and (result["steps"][done]["reason_code"] != reason or reason == "PLAN_INVALID"):
+            return "the failed step and the result must carry the same reason code, not PLAN_INVALID"
+        if not failed and (done or reason != "PLAN_INVALID"):
+            return "a failure before any step is a refusal of the plan (PLAN_INVALID)"
+    if outcome == "completed" and (failed or done == 0 or (
+            rest and not result["reboot_required"] and RULE_SWITCHES["helper_steps_left_need_reboot"])):
+        return "completed needs completed steps; steps are left only when a reboot is pending"
+    return None
+
+
+def helper_outcome(plan_id: str, step_ids: list, launch: str, result, has_result: bool, ctx: dict,
+                   exit_code=None):
+    """Section 8.2 rule 1 for one batch: (next state, reason code or None, event, completed step ids)."""
+    def failure(cls):
+        rc, to, event = SPEC_FAILURE_CLASSES[cls]
+        return to, rc, event
+    if launch == "unavailable":
+        return failure("elevation_unavailable") + ([],)
+    if launch == "uac_declined":
+        return "CANCELLED", "ELEVATION_DECLINED", "state", []
+    # SR-3, SR-6, SR-7: only exit code 0 with a valid result is a result; anything else is a failure
+    # with nothing recorded as done, never a decline.
+    if ((RULE_SWITCHES["helper_exit_code_zero"] and exit_code != 0) or not has_result
+            or check_helper_result(result, plan_id, step_ids, ctx) is not None):
+        return failure("elevated_step_failed") + ([],)
+    completed = [s["step_id"] for s in result["steps"] if s["status"] == "completed"]
+    if result["outcome"] == "declined":
+        return "CANCELLED", "ELEVATION_DECLINED", "state", []
+    if result["outcome"] == "failed":
+        if result["reason_code"] == "INTEGRITY_MISMATCH":  # precondition source_verified
+            return "FAILED", "INTEGRITY_MISMATCH", "error", completed
+        return failure(HELPER_FAILURE_CLASSES[result["reason_code"]]) + (completed,)
+    if result["reboot_required"]:
+        return "REBOOT_REQUIRED", "REBOOT_REQUIRED", "state", completed
+    return "INSTALLING", None, "state", completed
+
+
+def check_batch_vectors(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_BATCH_VECTORS)
+    if vec is None:
+        report.error(P_BATCH_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/elevation-batch-vector.schema.json", P_BATCH_VECTORS, ctx, report):
+        return
+    for i, case in enumerate(vec["cases"]):
+        got = privilege_batches(case["steps"])
+        if got != case["batches"]:
+            report.error(P_BATCH_VECTORS, f"cases[{i}] {case['name']}: expected {case['batches']}, computed {got}")
+        else:
+            report.ok()
+
+
+def check_grant_vectors(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_GRANT_VECTORS)
+    if vec is None or P_GRANT_SCHEMA not in ctx["schemas"]:
+        report.error(P_GRANT_VECTORS, "vectors or grant schema missing")
+        return
+    if not validate_against(vec, "schemas/elevation-grant-vector.schema.json", P_GRANT_VECTORS, ctx, report):
+        return
+    seen = set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        plan_vec = ctx["files"].get(D_PLANS + case["plan"] + ".json")
+        if not isinstance(plan_vec, dict) or plan_vec.get("expected") != "valid":
+            report.error(P_GRANT_VECTORS, f"{where}: {case['plan']} is not a valid plan vector")
+            continue
+        if schema_errors(case["grant"], ctx["schemas"][P_GRANT_SCHEMA], ctx["schemas"][P_GRANT_SCHEMA]):
+            report.error(P_GRANT_VECTORS, f"{where}: the grant does not match {P_GRANT_SCHEMA}")
+            continue
+        try:
+            got = check_elevation_grant(case["grant"], plan_vec["document"], case["context"], ctx)
+        except (ContractError, KeyError, TypeError) as exc:
+            report.error(P_GRANT_VECTORS, f"{where}: {exc!r}")
+            continue
+        want = case.get("reason_code")
+        if got != want:
+            report.error(P_GRANT_VECTORS, f"{where}: expected {want or 'valid'}, the check gives {got or 'valid'}")
+            continue
+        seen.add(got)
+        report.ok()
+    for need in (None, "ELEVATION_GRANT_INVALID", "ELEVATION_GRANT_EXPIRED"):
+        if need not in seen:
+            report.error(P_GRANT_VECTORS, f"no case with the result {need or 'valid'}")
+
+
+def check_helper_result_vectors(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_HELPER_RESULT_VECTORS)
+    if vec is None or P_HELPER_RESULT_SCHEMA not in ctx["schemas"]:
+        report.error(P_HELPER_RESULT_VECTORS, "vectors or helper result schema missing")
+        return
+    if not validate_against(vec, "schemas/elevated-helper-result-vector.schema.json", P_HELPER_RESULT_VECTORS,
+                            ctx, report):
+        return
+    pairs = ctx.get("machines", {}).get("bootstrap", {}).get("pairs", set())
+    reasons = set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        got = helper_outcome(case["plan_id"], case["step_ids"], case["launch"], case.get("result"),
+                             "result" in case, ctx, case.get("exit_code"))
+        exp = case["expected"]
+        want = (exp["next_state"], exp.get("reason_code"), exp["event"], exp["completed_step_ids"])
+        if got != want:
+            report.error(P_HELPER_RESULT_VECTORS, f"{where}: expected {want}, the rules give {got}")
+            continue
+        if got[0] not in ("INSTALLING",) and ("WAITING_FOR_PRIVILEGE", got[0]) not in pairs \
+                and ("INSTALLING", got[0]) not in pairs:
+            report.error(P_HELPER_RESULT_VECTORS, f"{where}: no transition to {got[0]}")
+            continue
+        reasons.add(got[1])
+        report.ok()
+    needed = {None, "REBOOT_REQUIRED", "ELEVATION_DECLINED", "ELEVATION_UNAVAILABLE", "ELEVATED_STEP_FAILED",
+              "PLAN_INVALID", "SOURCE_UNAVAILABLE", "INTEGRITY_MISMATCH"}
+    for rc in sorted(needed - reasons, key=str):
+        report.error(P_HELPER_RESULT_VECTORS, f"no case with the outcome {rc or 'continue in INSTALLING'}")
 
 
 def check_plan_vectors(ctx: dict, report: Report) -> None:
@@ -3082,6 +3341,9 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_step_failures(ctx, report)
     check_redirect_vectors(ctx, report)
     check_run_profiles(ctx, report)
+    check_batch_vectors(ctx, report)
+    check_grant_vectors(ctx, report)
+    check_helper_result_vectors(ctx, report)
 
 
 # --------------------------------------------------------------------------
@@ -3246,7 +3508,7 @@ def _plan_vector(ctx, name):
 def _reads_without_consent(ctx):
     for p in _machine(ctx, "bootstrap")["guard_predicates"]:
         if p["id"] == "step_is_privileged_plan_step":
-            p["reads"] = ["step"]
+            p["reads"] = ["batch"]
 
 
 def _uac_step_unprivileged(ctx):
@@ -3510,6 +3772,35 @@ def _object_hash_array_as_kind(ctx):
 
 
 # --- sprut-contracts 0.3.0 ---
+
+def _privileged_first_step_only(ctx):
+    def only_first(c):
+        batch = c.get("batch")
+        first = batch[0] if isinstance(batch, list) and batch else None
+        ok = (isinstance(c.get("consented_plan_id"), str) and isinstance(first, dict)
+              and first.get("in_consented_plan") is True and first.get("privileged") is True)
+        return None if ok else "CONSENT_REQUIRED"
+    PREDICATES["step_is_privileged_plan_step"] = (only_first, True, {"consented_plan_id", "batch"})
+
+
+def _decline_as_privilege_required(ctx):
+    PREDICATES["privilege_granted"] = (
+        lambda c: None if c.get("privilege_granted") is True else "PRIVILEGE_REQUIRED",
+        False, {"privilege_granted", "elevation_declined"})
+
+
+def _decline_to_failed(ctx):
+    _guard(ctx, "WAITING_FOR_PRIVILEGE", "INSTALLING")["on_reject"]["ELEVATION_DECLINED"] = {"to": "FAILED", "event": "error"}
+
+
+def _expired_grant_stays(ctx):
+    _guard(ctx, "INSTALLING", "WAITING_FOR_PRIVILEGE")["on_reject"]["ELEVATION_GRANT_EXPIRED"] = {"to": "PROBING", "event": "state"}
+
+
+def _batches_not_derived(ctx):
+    _plan_vector(ctx, "windows-fresh-install")["derived"]["privilege_batches"] = [
+        ["enable-wsl-features", "enable-vm-platform", "install-wsl"]]
+
 
 def _drop_reason_code(code):
     def apply(ctx):
@@ -4068,6 +4359,27 @@ SELF_TEST_MUTATIONS = [
     # CR-80: titles
     ("step kinds: update_wsl title without the stop disclosure", _wsl_title_without_disclosure, "all"),
     ("step kinds: resize title without the stop disclosure", _resize_title_without_disclosure, "all"),
+    # 0.4.0, issues #5 and #8: batch elevation grant, declined prompt
+    ("batches: a non-privileged step does not end a batch", _switch_off("batch_ends_at_unprivileged"), "all"),
+    ("batches: a pending reboot does not end a batch", _switch_off("batch_ends_after_reboot"), "all"),
+    ("plan vector: privilege_batches spans the reboot", _batches_not_derived, "all"),
+    ("grant: steps_hash not compared", _switch_off("grant_steps_hash"), "all"),
+    ("grant: used or invalidated grant accepted", _switch_off("grant_single_use"), "all"),
+    ("grant: time-to-live not checked", _switch_off("grant_ttl"), "all"),
+    _drop_check("bootstrap", "INSTALLING", "WAITING_FOR_PRIVILEGE", "elevation_grant_valid"),
+    ("grant: expired grant goes back to PROBING", _expired_grant_stays, "machines"),
+    ("step_is_privileged_plan_step checks only the first step of the batch", _privileged_first_step_only, "all"),
+    ("privilege_granted: a declined prompt waits as PRIVILEGE_REQUIRED", _decline_as_privilege_required, "all"),
+    ("on_reject: a declined prompt goes to FAILED", _decline_to_failed, "machines"),
+    ("reason codes: ELEVATION_DECLINED removed", _drop_reason_code("ELEVATION_DECLINED"), "all"),
+    ("reason codes: ELEVATION_GRANT_EXPIRED removed", _drop_reason_code("ELEVATION_GRANT_EXPIRED"), "all"),
+    ("helper result: a result for another plan or other steps accepted", _switch_off("helper_result_matches_start"), "all"),
+    ("helper result: steps left without a pending reboot accepted", _switch_off("helper_steps_left_need_reboot"), "all"),
+    # 0.4.0 rework: SR-6, SR-8
+    ("grant: another boot not detected", _switch_off("grant_boot_id"), "all"),
+    ("helper result: a non-zero exit code ignored", _switch_off("helper_exit_code_zero"), "all"),
+    # 0.4.0 rework: CR-9
+    ("grant: boot identity of another platform or source accepted", _switch_off("grant_boot_id_format"), "all"),
 ]
 
 

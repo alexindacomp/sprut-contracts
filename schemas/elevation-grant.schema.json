@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/elevation-grant.schema.json",
+  "title": "Elevation grant",
+  "description": "The client core's single-use permission to elevate one batch of consecutive privileged steps of the consented plan (docs/installation-plan.md section 9.2). It is held only in the memory of the client process: never written to the journal, a file, a log or the command line, and never passed to the elevated helper, which receives only the plan id, the ordered step ids and the plan path. It protects the client against itself and is no evidence of consent for the helper, which trusts no caller. It is checked (check_elevation_grant) exactly once, by the guard evaluation of INSTALLING -> WAITING_FOR_PRIVILEGE, which consumes it atomically (compare-and-clear); the helper start (Windows) or the sudo credential check of the batch (Linux) follows that transition. A grant is refused with ELEVATION_GRANT_INVALID when plan_id is not the object_hash of the consented plan document, step_ids is not exactly one batch of that plan (section 9.1) or steps_hash differs from the recomputed one, and with ELEVATION_GRANT_EXPIRED when it was used or invalidated (reboot, resume, application restart, new consent), when boot_id differs from the boot identity at the check, or when more than 30000 ms passed since issued_at_ms.",
+  "type": "object",
+  "required": ["plan_id", "step_ids", "steps_hash", "issued_at_ms", "boot_id"],
+  "additionalProperties": false,
+  "properties": {
+    "plan_id": {
+      "description": "object_hash of the consented plan document (= consented_plan_id).",
+      "$ref": "#/$defs/sha256"
+    },
+    "step_ids": {
+      "description": "The ids of the batch, in plan order.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9]*([_-][a-z0-9]+)*$"}
+    },
+    "steps_hash": {
+      "description": "object_hash of {\"kind\": \"elevation_batch\", \"plan_id\": <plan_id>, \"steps\": [<the step objects of step_ids, exactly as in the plan document, in that order>]} (docs/canonical-json.md section 2).",
+      "$ref": "#/$defs/sha256"
+    },
+    "issued_at_ms": {
+      "description": "Time of issue in milliseconds since the start of the client process on a monotonic clock: Java (System.nanoTime() - startNanos) / 1_000_000 with startNanos read once at process start (nanoTime itself may be negative); Go time.Since(processStart).Milliseconds(). Compared only with the same reading of the same process; never a wall-clock time and never persisted.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "boot_id": {
+      "description": "Identity of the current boot when the grant was issued (docs/installation-plan.md section 9.2), compared with the value read at the check by exact string match, never with a tolerance. Windows: the REG_DWORD BootId under HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters, which increments once per boot and does not change while the machine stays up, written as an unsigned decimal without leading zeros (0 to 4294967295); a value computed from the current time (now minus GetTickCount64, Win32_OperatingSystem.LastBootUpTime) is not allowed, it shifts with tick granularity, read skew and clock changes. Linux: /proc/sys/kernel/random/boot_id (lowercase UUID). The format must be the one of the plan's platform, otherwise ELEVATION_GRANT_INVALID. If the boot identity cannot be read when the grant would be issued, no grant is issued (the guard refuses with ELEVATION_GRANT_INVALID); if it cannot be read at the check, the grant is refused with ELEVATION_GRANT_EXPIRED. A different value at the check means a reboot happened.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,9}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}
