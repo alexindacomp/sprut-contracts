@@ -844,8 +844,8 @@
     {
       "code": "ELEVATED_STEP_FAILED",
       "description": {
-        "ru": "Помощник с правами администратора запустился, но шаг плана завершился с ошибкой или не сообщил корректный результат. Это не отсутствие прав (PRIVILEGE_REQUIRED) и не отказ пользователя (ELEVATION_DECLINED).",
-        "en": "The elevated helper ran, but a plan step failed or the helper reported no valid result. This is neither missing privileges (PRIVILEGE_REQUIRED) nor a decline by the user (ELEVATION_DECLINED)."
+        "ru": "Помощник с правами администратора запустился, но шаг плана завершился с ошибкой, помощник не сообщил корректный результат или не завершился за отведённое ему время (60 минут). Это не отсутствие прав (PRIVILEGE_REQUIRED) и не отказ пользователя (ELEVATION_DECLINED).",
+        "en": "The elevated helper ran, but a plan step failed, the helper reported no valid result, or it did not exit within its time limit (60 minutes). This is neither missing privileges (PRIVILEGE_REQUIRED) nor a decline by the user (ELEVATION_DECLINED)."
       },
       "next_action": {
         "ru": "Повторите подготовку окружения: она начнётся с новой проверки состояния. Если ошибка повторяется, выгрузите диагностику и сообщите о проблеме.",
@@ -889,8 +889,8 @@
     {
       "code": "ELEVATION_GRANT_INVALID",
       "description": {
-        "ru": "Разрешение на повышение прав не соответствует согласованному плану: другой план, шаги не образуют группу этого плана (другой порядок, пропуск, лишний шаг или не все шаги группы) или не совпадает хеш шагов. Запрос прав не показывался, ничего не выполнялось.",
-        "en": "The elevation grant does not match the consented plan: another plan, steps that are not a batch of this plan (another order, a gap, an extra step or part of a batch) or a different steps hash. No privilege prompt was shown and nothing was run."
+        "ru": "Разрешение на повышение прав не соответствует согласованному плану: другой план, шаги не образуют группу этого плана (другой порядок, пропуск, лишний шаг или не все шаги группы) или не совпадает хеш шагов; либо идентификатор текущей загрузки отсутствует или имеет неверный формат (на Windows не прочитаны ни значение BootId, ни его замена — volatile-ключ Sprut, поэтому разрешение не выдано). Запрос прав не показывался, ничего не выполнялось.",
+        "en": "The elevation grant does not match the consented plan: another plan, steps that are not a batch of this plan (another order, a gap, an extra step or part of a batch) or a different steps hash; or the identity of the current boot is missing or malformed (on Windows neither the BootId value nor its fallback, the volatile Sprut key, could be read, so no grant was issued). No privilege prompt was shown and nothing was run."
       },
       "next_action": {
         "ru": "Запустите подготовку снова: план будет перепроверен и понадобится новое согласие. Если ошибка повторяется, экспортируйте диагностику и сообщите о ней.",

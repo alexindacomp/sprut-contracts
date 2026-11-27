@@ -2,8 +2,11 @@
 
 Status: normative for `schema_version` 1, from sprut-contracts 0.2.0; execution
 rules extended in 0.3.0 (preconditions, redirects, step failures, elevated
-helper) and in 0.4.0 (privilege batches, elevation grant, helper result,
-ELEVATION_DECLINED; section 9); the plan document format is unchanged. Files:
+helper), in 0.4.0 (privilege batches, elevation grant, helper result,
+ELEVATION_DECLINED; section 9) and in 0.4.1 (re-ask from
+WAITING_FOR_PRIVILEGE, helper time limits, Windows boot identity fallback,
+helper arguments, signer thumbprint and result-file checks); the plan
+document format is unchanged. Files:
 `schemas/installation-plan.schema.json` (structure),
 `registry/plan-step-kinds.json` (closed step-kind vocabulary, preconditions and
 command templates, validated by `schemas/plan-step-kinds.schema.json`),
@@ -11,8 +14,8 @@ command templates, validated by `schemas/plan-step-kinds.schema.json`),
 `test-vectors/installation-plans/`, `test-vectors/step-preconditions/`,
 `test-vectors/step-failures/`, `test-vectors/download-redirects/`,
 `test-vectors/effects/`, `test-vectors/elevation-batches/`,
-`test-vectors/elevation-grants/`, `test-vectors/elevated-helper-results/`
-(conformance), `schemas/elevation-grant.schema.json`,
+`test-vectors/elevation-grants/`, `test-vectors/elevated-helper-results/`,
+`test-vectors/privilege-rounds/` (conformance), `schemas/elevation-grant.schema.json`,
 `schemas/elevated-helper-result.schema.json`, `tools/validate.py`
 (`validate_plan`, `evaluate_preconditions`, `download_allowed`,
 `failure_outcome`, `privilege_batches`, `check_elevation_grant`,
@@ -718,8 +721,8 @@ step that requires a reboot ends its batch after itself unless the next step
 requires one too. `requires_reboot` is the planner's forecast in the hashed
 document, not the helper's later report. On a clean Windows PC
 (`windows-fresh-install`) the batches are `[enable-wsl-features,
-enable-vm-platform]` and `[install-wsl]`; on Linux every `sudo` step before
-the image pull forms one batch. The reference is `privilege_batches` in
+enable-vm-platform]` and `[install-wsl]`; in `linux-fresh-install` every
+`sudo` step before the image pull forms one batch. The reference is `privilege_batches` in
 `tools/validate.py`; `test-vectors/elevation-batches/` and
 `derived.privilege_batches` of the valid plan vectors fix it.
 
@@ -752,6 +755,30 @@ match, never with a tolerance:
   synchronisation), and would refuse grants on a machine that never
   rebooted. The kernel's stored boot time is not used either, since Windows
   moves it when the system clock is set.
+  **Fallback (0.4.1), only when the `BootId` value is absent**
+  (`ERROR_FILE_NOT_FOUND` for the value or its key; seen on hosts where the
+  prefetcher is off, e.g. SysMain disabled or some Server and hardened
+  images): the volatile registry key `HKCU\Software\Sprut\BootIdentity`
+  (created with `REG_OPTION_VOLATILE`, so it exists only in memory and is
+  gone after every reboot, and also after the user's logoff), value `Nonce`
+  of type `REG_SZ`: 32 lowercase hex digits of 16 random bytes from the OS
+  random generator (Java `SecureRandom`). The boot identity is then
+  `volatile-` followed by those 32 digits. The client creates the key and
+  writes the nonce only when it issues a grant and the key does not exist
+  yet (`RegCreateKeyEx` reports `REG_CREATED_NEW_KEY`); otherwise, and at
+  every check, it only reads it. It is never created at the check: a key
+  missing there is a boot identity that cannot be read. A `BootId` value of
+  another type, a failed read other than "absent", or a nonce that is not
+  exactly 32 lowercase hex digits does not fall back: it is a boot identity
+  that cannot be read. Since the source is chosen at each reading, a grant
+  issued with `BootId` and checked with the fallback (or the reverse) never
+  matches and is refused (fail closed). The fallback protects against the
+  same thing as `BootId` — a restart the client did not observe — and, like
+  the grant itself, not against a process of the user that deletes or
+  rewrites the key: that only makes grants fail. It is provisional until the
+  S−1 check on a real Windows host with SysMain stopped (README, S−1
+  checks); until then a host where neither source can be read cannot
+  elevate: ELEVATION_GRANT_INVALID, with the text of that code.
 - **Linux:** `/proc/sys/kernel/random/boot_id`, a lowercase UUID, without
   the trailing newline.
 
@@ -811,7 +838,8 @@ no longer fresh. The limit is short enough to bound that and long enough not
 to fail on a slow disk or a busy antivirus scan.
 
 A refused grant shows no prompt and runs nothing; the operation goes
-INSTALLING → FAILED with an error event (guard `elevation_grant_valid`).
+INSTALLING → FAILED with an error event (guard `elevation_grant_valid`), or
+WAITING_FOR_PRIVILEGE → FAILED when privileges are asked for again (9.3).
 Retrying goes through PROBING and a new consent. Vectors:
 `test-vectors/elevation-grants/` (positive cases and the mutations
 reordered, gap, extra step, part of a batch, foreign plan, hash mismatch,
@@ -845,9 +873,9 @@ and:
    the batch; the guard checks `consent_matches_plan`,
    `step_is_privileged_plan_step` for every step of the batch (guard input
    `batch`) and `elevation_grant_valid`, which consumes the grant (9.2);
-3. starts the helper (Windows, rules 0, 12 and 13 of 9.4) or runs the sudo
-   credential check (Linux). The client stays in WAITING_FOR_PRIVILEGE until
-   the helper has exited;
+3. starts the helper (Windows, rules 0, 12, 13 and 14 of 9.4) or runs the
+   sudo credential check (Linux). The client stays in WAITING_FOR_PRIVILEGE
+   until the helper has exited or its time limit has passed (rule 14);
 4. takes WAITING_FOR_PRIVILEGE → INSTALLING once (`privilege_granted`), or:
    a declined prompt goes to CANCELLED with **ELEVATION_DECLINED** (state
    event; exit code 130 as for every cancelled bootstrap); privileges that
@@ -858,16 +886,66 @@ and:
    helper exited 0 with a valid result whose outcome is `declined`. Any other
    failure of `ShellExecuteEx` is ELEVATION_UNAVAILABLE; a helper that
    started and exits without a valid result, or with an exit code other than
-   0, is ELEVATED_STEP_FAILED, never ELEVATION_DECLINED;
+   0, or does not exit within its time limit (rule 14), is
+   ELEVATED_STEP_FAILED, never ELEVATION_DECLINED;
 5. on Windows applies the helper result (rule 10, section 8.2 rule 1): the
    first failure decides the outcome, and a pending reboot leads to
-   REBOOT_REQUIRED. **Fail closed:** only steps with status `completed` in a
-   valid result of a helper that exited 0 are recorded as done; every other
-   step — failed, not started, or any step of a batch without a valid
-   result — is treated as not done, and the next run re-probes it (CF15). On
-   Linux the steps of the batch run one after another through
-   `/usr/bin/sudo --`; the first failing step (including INTEGRITY_MISMATCH
-   of its `verify_source`) stops the batch.
+   REBOOT_REQUIRED. A reboot is pending when the result reports one
+   (`reboot_required`) **or** the plan's forecast `requires_reboot` of a
+   completed step is true (rule 11), so a result `completed` with
+   `reboot_required: false` after steps forecast to need a reboot still goes
+   to REBOOT_REQUIRED before any later step (CR-6). **Fail closed:** only
+   steps with status `completed` in a valid result of a helper that exited 0
+   within its time limit are recorded as done; every other step — failed,
+   not started, or any step of a batch without a valid result, including a
+   batch whose helper timed out — is treated as not done, and the next run
+   re-probes it (CF15). On Linux the steps of the batch run one after another
+   through `/usr/bin/sudo --`; the first failing step (including
+   INTEGRITY_MISMATCH of its `verify_source`) stops the batch.
+
+Vectors: `test-vectors/privilege-rounds/` (items 1 and 2, reference
+`privilege_round`: a precondition failing at a later step of the batch stops
+the batch before any prompt, CR-3; `source_verified` of a step with a source
+is not evaluated before the prompt) and `test-vectors/elevated-helper-results/`
+(items 4 and 5).
+
+**Asking again from WAITING_FOR_PRIVILEGE (0.4.1, owner decision of
+2026-11-27).** When privileges could not be asked for at all, the operation
+waits in WAITING_FOR_PRIVILEGE with PRIVILEGE_REQUIRED (TC31, TC43) and no
+helper was started. When the user asks again (Desktop "Continue",
+`sprut setup` again), the client runs the same round for the same batch,
+from WAITING_FOR_PRIVILEGE:
+
+1. it evaluates the preconditions of every step of the batch again on freshly
+   observed facts (item 1 above; a confirmation given before the wait does
+   not carry over). The first failing one decides by its `on_reject`, taken
+   from WAITING_FOR_PRIVILEGE (every target — FAILED, PROBING,
+   ACTION_REQUIRED — is a transition of that state); no grant is issued;
+2. it issues a **new** grant (any earlier grant was consumed by the check of
+   the first attempt) and evaluates the guard of INSTALLING →
+   WAITING_FOR_PRIVILEGE exactly as in item 2: `consent_matches_plan`,
+   `step_is_privileged_plan_step` for every step of the batch and
+   `elevation_grant_valid`, which consumes the new grant. A rejection follows
+   that guard's `on_reject` from WAITING_FOR_PRIVILEGE: **FAILED with an error
+   event** carrying the reason code (CONSENT_REQUIRED, PLAN_STALE,
+   ELEVATION_GRANT_INVALID, ELEVATION_GRANT_EXPIRED). It never keeps waiting
+   and never shows a prompt;
+3. if the guard holds, the operation stays in WAITING_FOR_PRIVILEGE.
+   WAITING_FOR_PRIVILEGE → WAITING_FOR_PRIVILEGE is not a state transition:
+   the re-ask writes **no state event** and no journal state record of its
+   own (and, as the batch's step event was written when the batch first
+   asked, no step event either). The client then goes on with items 3 to 5;
+   the next event is the one of their outcome (the state event of
+   WAITING_FOR_PRIVILEGE → INSTALLING, CANCELLED with ELEVATION_DECLINED, the
+   error event of a failure, or another PRIVILEGE_REQUIRED state event if
+   privileges still cannot be asked for).
+
+This matches the Windows client's `BootstrapRun.requestPrivilege` (the guard
+of INSTALLING → WAITING_FOR_PRIVILEGE evaluated in WAITING_FOR_PRIVILEGE, a
+rejection moved to its `on_reject` target), except that the client must not
+report the allowed re-ask as a state event (`BootstrapExecutor` today records
+one with no reason code). Vectors: the `reask-*` cases of
+`test-vectors/privilege-rounds/`.
 
 ### 9.4. Helper rules (Windows)
 
@@ -883,7 +961,27 @@ and:
    the plan (rule 3), and its text says so (rule 8).
 1. **Arguments.** Only the plan id, the ordered list of step ids of one batch
    and the path of the plan file. No URL, hash, kind, command or option comes
-   from the command line, the environment or the caller.
+   from the command line, the environment or the caller. **Format (0.4.1)**,
+   after the program name, as separate arguments in exactly this order:
+
+   ```
+   --plan-id <plan id> --step-id <id of step 1> [--step-id <id of step 2> ...] --plan <plan path>
+   ```
+
+   `<plan id>` is 64 lowercase hex digits; `--step-id` is repeated once per
+   step of the batch, in plan order (at least once), each value a step id of
+   the plan format (`^[a-z][a-z0-9]*([_-][a-z0-9]+)*$`, at most 64
+   characters); `--plan` comes last, once. Option name and value are always
+   two arguments (no `--name=value`, no abbreviations), and there is nothing
+   else: no other option, no repeated `--plan-id` or `--plan`, no duplicate
+   step id, no value missing. The client passes them to `ShellExecuteExW` in
+   `lpParameters`, each argument enclosed in double quotes and separated by
+   one space (no value contains `"`, and the plan path ends in `plan.json`,
+   never in `\`, so the quoting is exact); the helper reads its own command
+   line only through `CommandLineToArgvW(GetCommandLineW())` and ignores
+   `argv[0]`. A command line that does not have this form is refused before
+   anything is read: the helper exits with a non-zero code, without a
+   result and without any change (the client: ELEVATED_STEP_FAILED).
 2. **Plan path (CR-78).** The path is an absolute local path on a fixed
    drive (`X:\...`): not a UNC path, not a device-namespace path (`\\?\`,
    `\\.\`), not a relative path, not on a removable or network drive. The
@@ -895,6 +993,17 @@ and:
    The client writes the consented plan to
    `%LOCALAPPDATA%\Sprut\plans\<operation_id>\plan.json` of the signed-in
    user (folder from the known-folder API, never from the environment).
+   **Per start, never reused (0.4.1):** before each helper start the client
+   deletes `plans\<operation_id>\` if it exists (a crash or an earlier start
+   of the same operation, e.g. a re-ask) and creates it anew with a new
+   `plan.json` holding exactly the bytes of the consented plan document; an
+   existing file is never reused. After the process handle signalled exit,
+   or after the time limit of rule 14 passed, it deletes the folder; at
+   start-up it deletes the folders under `plans\` of operations that are not
+   running. The helper opens the plan path only for the one read of rule 3
+   and never again; it logs the plan id, never the plan bytes, and none of
+   its messages, log lines or result members echoes file content (a refusal
+   names the rule that failed, not the data).
 3. **One read, own snapshot (SR-2).** The helper reads the file into memory
    through that one handle, closes it, and writes those bytes as a snapshot
    into its protected directory (rule 6). Everything that follows — the
@@ -934,7 +1043,13 @@ and:
    elevated window every step of the batch, in order: the step kind and the
    URL and SHA-256 it will use (or that `wsl.exe` downloads without
    verification by Sprut); for INSTALL_WSL and UPDATE_WSL also that running
-   WSL distributions may be stopped; and that a reboot may be needed. The
+   WSL distributions may be stopped; and that a reboot may be needed. It also
+   shows the **plan id** (0.4.1): the `object_hash` it recomputed from its
+   snapshot (equal to `--plan-id`, rule 4), all 64 lowercase hex digits in
+   eight groups of eight separated by one space, labelled as the plan id of
+   Sprut setup. Sprut Desktop shows the same id in the same form while it
+   waits in WAITING_FOR_PRIVILEGE, and the helper's text asks the user to
+   decline if the two differ. The
    text states that these changes are made with administrator rights only if
    the user confirms here, and that the user should decline if they did not
    start Sprut setup themselves. It continues only after the user confirms
@@ -969,7 +1084,9 @@ and:
 11. **Reboot (CR-59.5).** `requires_reboot` of a plan step (`may` for the
     four elevated kinds) is the planner's forecast, shown to the user;
     `reboot_required` of the result is the fact. A reboot is pending when
-    either is true for a step that has run. While a reboot is pending, no
+    either is true for a step that has run: a forecast of `true` for a
+    completed step keeps the reboot pending even when the result says
+    `reboot_required: false` (CR-6). While a reboot is pending, no
     step whose own `requires_reboot` is false is started and the operation
     never goes on to ENGINE_CHECK: it moves INSTALLING → REBOOT_REQUIRED
     (exit code 5). The reboot is only offered (CF15); afterwards the
@@ -981,10 +1098,24 @@ and:
     Right before `ShellExecuteEx` with the verb `runas`, the client checks
     that the absolute helper path lies in that folder, that no component of
     it is a reparse point, and that the file has a valid Authenticode
-    signature whose publisher equals the publisher compiled into the client
-    build. If any check fails, the helper is not started:
-    ELEVATION_UNAVAILABLE. The UAC prompt additionally shows the verified
-    publisher to the user.
+    signature (`WinVerifyTrust`, `WINTRUST_ACTION_GENERIC_VERIFY_V2`) whose
+    signer is pinned by **certificate thumbprint (0.4.1)**: the SHA-256 of
+    the DER encoding of the leaf signing certificate of the helper's
+    signature (the signer certificate, not an intermediate or root, and not
+    a countersignature's), written as 64 **lowercase** hex digits without
+    separators, must equal one of the thumbprints compiled into the client
+    build (normally one; two only while a certificate is rotated). Subject,
+    issuer or publisher names are never compared: they are not unique. The
+    file is opened once without following reparse points, and the signature
+    and the thumbprint are checked on that handle (`WINTRUST_FILE_INFO` with
+    `hFile`); the path given to `ShellExecuteEx` is the path of that file.
+    **Until real certificates exist** the build carries no thumbprint or
+    only the reserved placeholder of 64 `0` digits; the launcher then fails
+    closed: it never matches (no certificate is accepted), the helper is not
+    started, ELEVATION_UNAVAILABLE. A build never accepts "any valid
+    signature" or an unsigned helper as a fallback. If any check fails, the
+    helper is not started: ELEVATION_UNAVAILABLE. The UAC prompt
+    additionally shows the verified publisher to the user.
 13. **Result channel (SR-3).** The client starts the helper with
     `SEE_MASK_NOCLOSEPROCESS` and keeps the process handle, which also keeps
     the process id from being reused. The helper first deletes and then
@@ -1005,3 +1136,80 @@ and:
     on that handle, not on the path. The client rejects a result file whose
     creation time is before the helper process start time. A result written
     by any other process can therefore never be taken as the helper's.
+    **On one handle (0.4.1).** The client opens the result file exactly once
+    (`CreateFileW` with `GENERIC_READ | READ_CONTROL`, `FILE_SHARE_READ`
+    only, `OPEN_EXISTING`, `FILE_FLAG_OPEN_REPARSE_POINT`) and makes every
+    check on that handle, in this order, before it reads a byte:
+    (a) `GetFileInformationByHandleEx(FileAttributeTagInfo)`: not a
+    directory, not a reparse point; `GetFileType` is `FILE_TYPE_DISK`;
+    (b) `GetSecurityInfo(handle, SE_FILE_OBJECT, OWNER | DACL)`: the owner
+    is `S-1-5-32-544` (Administrators) or `S-1-5-18` (SYSTEM); the DACL is
+    present (a NULL DACL fails) and no allow ACE for any other SID grants
+    any write-type right (`FILE_WRITE_DATA`, `FILE_APPEND_DATA`,
+    `FILE_WRITE_EA`, `FILE_WRITE_ATTRIBUTES`, `DELETE`, `WRITE_DAC`,
+    `WRITE_OWNER`, `GENERIC_WRITE`, `GENERIC_ALL`);
+    (c) `GetFileInformationByHandleEx(FileBasicInfo)` (or
+    `GetFileInformationByHandle`): its `CreationTime` is not before the
+    helper's creation time from `GetProcessTimes` on the kept process handle
+    (both UTC `FILETIME`, compared exactly, no tolerance). Because NTFS
+    file-name tunnelling can give a file re-created under a deleted name the
+    old creation time, the helper creates the result file with
+    `CREATE_NEW` and sets its `CreationTime` to the current system time
+    through `SetFileInformationByHandle(FileBasicInfo)` on its own handle
+    before it writes;
+    (d) `GetFileSizeEx`: at most 65 536 bytes.
+    Only then it reads the content through the same handle and closes it. A
+    check that fails or cannot be made means no valid result
+    (ELEVATED_STEP_FAILED). The path is never opened a second time.
+14. **Time limits (0.4.1, security).** Contract constants:
+
+    | Constant | Value | Who | Meaning |
+    |---|---|---|---|
+    | `HELPER_TOTAL_TIMEOUT_MS` | 3 600 000 (60 min) | client | from the return of `ShellExecuteEx` (the UAC prompt is before it and is not limited) until the process handle signals exit, on the monotonic clock of 9.2 |
+    | `HELPER_PROMPT_TIMEOUT_MS` | 600 000 (10 min) | helper | its own prompt (rule 8) unanswered for this long closes; that is not a decline |
+
+    Why 60 minutes: the limit must cover the helper's own prompt (10 min),
+    the longest download of a Windows elevated kind (`install_wsl` /
+    `update_wsl`: `download.timeout_seconds` 1800 in the registry) and the
+    `dism` / `msiexec` runs of the batch (20 min allowance:
+    `HELPER_RUN_ALLOWANCE_MS` = 1 200 000 in `tools/validate.py`, which fails
+    if the registry's longest elevated download no longer fits). A shorter
+    limit would kill a helper that is still downloading on a slow
+    connection; an unbounded wait would let a hung helper hold the
+    operation forever. A batch has at most one step with a download in every
+    plan the planners produce today (`install_wsl` and `update_wsl` are never
+    planned together).
+
+    **Client, when the limit passes:** it calls `TerminateProcess` on its
+    handle (exit code 1). The handle of an elevated process may lack
+    `PROCESS_TERMINATE`; a refused or failed call is logged and not retried by
+    other means. Either way the client stops waiting, **never reads a result
+    of that start** (even one that appears later), records **no step of the
+    batch as done** (fail closed, item 5 of 9.3), deletes the plan folder
+    (rule 2), closes the handle and goes WAITING_FOR_PRIVILEGE → FAILED with
+    an error event, reason code **ELEVATED_STEP_FAILED** (no new code). The
+    technical log gets one line `helper_timeout` with `operation_id`,
+    `plan_id`, the elapsed milliseconds and whether `TerminateProcess`
+    succeeded; the user sees the text and next action of
+    ELEVATED_STEP_FAILED. The next run starts with PROBING and re-probes every
+    step of the batch (CF15), so a change the helper still made after the
+    limit is found as a fact, never assumed.
+
+    **Helper:** it measures its own time on a monotonic clock from its own
+    start. When its prompt has been open for `HELPER_PROMPT_TIMEOUT_MS`, it
+    closes it and exits with a non-zero code, without a result and without
+    any change (the client: ELEVATED_STEP_FAILED, not ELEVATION_DECLINED:
+    nobody declined). Once `HELPER_TOTAL_TIMEOUT_MS` has passed since its
+    start it starts no further step and no download, and exits with a
+    non-zero code without a result: the client has stopped waiting by then
+    or is about to.
+
+    **One helper at a time.** Before it reads the plan, the helper opens
+    `%ProgramData%\Sprut\helper\lock` (in the protected folder of rule 13,
+    created there if missing) with no sharing and keeps it open until it
+    exits. If another helper holds it, it exits with a non-zero code, without
+    a result and without any change. So a helper that outlived its client's
+    limit can never run at the same time as the helper of a retry. A lock
+    in that admin-only folder cannot be held by an unprivileged process
+    (unlike a named mutex, whose name any user can take).
+    Vectors: `helper-timed-out` in `test-vectors/elevated-helper-results/`.

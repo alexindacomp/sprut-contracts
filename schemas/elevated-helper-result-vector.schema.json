@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/elevated-helper-result-vector.schema.json",
   "title": "Elevated helper result test vectors",
-  "description": "Format of test-vectors/elevated-helper-results/cases.json (docs/installation-plan.md section 9, rule 10, and section 8.2 rule 1). The client started the helper for plan_id and step_ids (one batch). launch: unavailable (the helper could not be started: wrong location or signature, or ShellExecuteEx failed with any error other than ERROR_CANCELLED), uac_declined (ShellExecuteEx failed with ERROR_CANCELLED, 1223), exited (the helper process ran and exited with exit_code; `result` is what the client read through the result channel, absent when there was none). Only exit_code 0 with a valid result counts as a result. `result` is checked against schemas/elevated-helper-result.schema.json and check_helper_result; a result that fails either is no result. expected: the state the operation is in after the batch, its reason code (absent when none), the event type and the steps the client records as completed (they are re-verified after any restart like every step).",
+  "description": "Format of test-vectors/elevated-helper-results/cases.json (docs/installation-plan.md section 9, rule 10, and section 8.2 rule 1). The client started the helper for plan_id and step_ids (one batch). forecast_requires_reboot: the plan's requires_reboot of each step of step_ids, in that order (section 9.4 rule 11: a reboot is pending when the result reports one or a completed step's forecast says so). launch: unavailable (the helper could not be started: wrong location or signature, or ShellExecuteEx failed with any error other than ERROR_CANCELLED), uac_declined (ShellExecuteEx failed with ERROR_CANCELLED, 1223), timed_out (the helper did not exit within HELPER_TOTAL_TIMEOUT_MS, rule 14: the client stops waiting and reads no result of that start), exited (the helper process ran and exited with exit_code; `result` is what the client read through the result channel, absent when there was none). Only exit_code 0 with a valid result counts as a result. `result` is checked against schemas/elevated-helper-result.schema.json and check_helper_result; a result that fails either is no result. expected: the state the operation is in after the batch, its reason code (absent when none), the event type and the steps the client records as completed (they are re-verified after any restart like every step).",
   "type": "object",
   "required": ["description", "cases"],
   "additionalProperties": false,
@@ -13,7 +13,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["name", "plan_id", "step_ids", "launch", "expected"],
+        "required": ["name", "plan_id", "step_ids", "forecast_requires_reboot", "launch", "expected"],
         "if": {"properties": {"launch": {"const": "exited"}}, "required": ["launch"]},
         "then": {"required": ["exit_code"]},
         "else": {"not": {"anyOf": [{"required": ["exit_code"]}, {"required": ["result"]}]}},
@@ -23,7 +23,8 @@
           "note": {"type": "string", "minLength": 1},
           "plan_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
           "step_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-          "launch": {"enum": ["unavailable", "uac_declined", "exited"]},
+          "forecast_requires_reboot": {"type": "array", "minItems": 1, "items": {"type": "boolean"}},
+          "launch": {"enum": ["unavailable", "uac_declined", "timed_out", "exited"]},
           "exit_code": {"description": "Exit code of the helper process; only with launch=exited, where it is required.", "type": "integer"},
           "result": {"description": "Any JSON value: the checker validates it.", "type": ["object", "array", "string", "number", "boolean", "null"]},
           "expected": {

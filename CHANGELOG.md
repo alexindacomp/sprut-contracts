@@ -1,5 +1,132 @@
 # Changelog
 
+## 0.4.1 — re-ask from WAITING_FOR_PRIVILEGE, helper time limit and hardening
+
+Issue sprut-contracts#10 and owner decisions of 2026-11-27 (review findings
+CR-3, CR-4, CR-6, CR-7, CR-8 of 0.4.0). `schema_version` stays 1: the
+InstallationPlan and OperationEvent formats, the plan ids, the reason codes
+and the state machine edges are unchanged. The grant schema widens (its
+`boot_id` accepts the Windows fallback); the helper-result vector format
+gains a required `forecast_requires_reboot` and the launch `timed_out`, so a
+conformance runner must read both; there is one new vector format. A client moving its pin from 0.4.0 must copy
+every item marked **Mirror**.
+
+Release note: this is a patch number by owner decision although it adds
+normative helper rules and changes vector formats, which README "Versioning"
+would put in a minor release. Treat 0.4.0 → 0.4.1 as a breaking pin move for
+conformance runners.
+
+### Added
+
+- **Re-ask from WAITING_FOR_PRIVILEGE** (section 9.3, owner decision): when
+  privileges are asked for again after PRIVILEGE_REQUIRED (TC31, TC43), the
+  preconditions of every step of the batch are evaluated again on fresh
+  facts, a new grant is issued and the guard of INSTALLING →
+  WAITING_FOR_PRIVILEGE (`consent_matches_plan`,
+  `step_is_privileged_plan_step` per step, `elevation_grant_valid` consuming
+  the grant) is re-evaluated. A rejection follows that guard's `on_reject`
+  from WAITING_FOR_PRIVILEGE: FAILED with an error event. An allowed re-ask
+  stays in WAITING_FOR_PRIVILEGE and writes **no state event** (WAITING →
+  WAITING is not a transition) and no journal state record; the next event
+  is the one of the helper's outcome. A failing precondition follows its own
+  `on_reject` from WAITING_FOR_PRIVILEGE. Decision recorded in
+  `registry/state-machines.json`. **Mirror** (Java `BootstrapExecutor`: today
+  `report(request.step())` writes a WAITING_FOR_PRIVILEGE state event with no
+  reason code for an allowed re-ask — drop it; `BootstrapRun.requestPrivilege`
+  already evaluates the guard as required; Go executor: the same).
+- **Privilege-round vectors** `test-vectors/privilege-rounds/cases.json`
+  (`schemas/privilege-round-vector.schema.json`, reference
+  `privilege_round`): 11 cases, among them CR-3 (the second step of a
+  two-step batch fails `wsl_restart_confirmed` → WSL_RESTART_REQUIRED /
+  ACTION_REQUIRED, no grant, nothing run), a Linux batch stopped at its third
+  step, `source_verified` left to the privileged principal, and the re-ask
+  cases (allowed without an event, refused grant → FAILED, no grant → FAILED,
+  plan changed → FAILED, precondition → ACTION_REQUIRED). **Mirror**
+  (Java and Go conformance tests).
+- **Helper time limits** (section 9.4 rule 14): `HELPER_TOTAL_TIMEOUT_MS` =
+  3 600 000 (client, from the return of `ShellExecuteEx`) and
+  `HELPER_PROMPT_TIMEOUT_MS` = 600 000 (the helper's own prompt). 60 minutes
+  cover the prompt, the longest elevated download (1800 s) and a 20-minute
+  run allowance; the validator fails if the registry outgrows it. On the
+  limit the client calls `TerminateProcess` (a refusal is logged), reads no
+  result of that start, records no step as done, deletes the plan folder and
+  goes WAITING_FOR_PRIVILEGE → FAILED with ELEVATED_STEP_FAILED (error
+  event, log line `helper_timeout`). The helper closes an unanswered prompt
+  after 10 minutes and starts no step after 60 minutes (both: non-zero exit,
+  no result), and holds `%ProgramData%\Sprut\helper\lock` with no sharing so
+  that two helpers never run at once. Vector `helper-timed-out` (launch
+  `timed_out`). **Mirror** (Java: `ProductionBackend.ELEVATION_TIMEOUT` is
+  30 minutes today — set 60; `platform-windows` launcher and helper).
+- **Windows boot identity fallback** (section 9.2): only when the `BootId`
+  value is absent, the boot identity is `volatile-` + 32 lowercase hex digits
+  of a random nonce in the volatile key `HKCU\Software\Sprut\BootIdentity`
+  (value `Nonce`, `REG_SZ`, created with `REG_OPTION_VOLATILE` only when a
+  grant is issued, never at the check). Another type or a failed read does
+  not fall back. A grant issued with one source and checked with the other
+  is refused. Provisional until the S−1 check with SysMain stopped.
+  `schemas/elevation-grant.schema.json` accepts the new form; four grant
+  vectors. **Mirror** (Java `platform-windows` boot identity).
+
+### Changed
+
+- **Rule 11 with the forecast (CR-6):** a reboot is pending after a batch
+  when the result reports one or the plan's `requires_reboot` of a completed
+  step is true; `helper_outcome` takes the forecast, and every helper-result
+  vector carries `forecast_requires_reboot` (required). New vector
+  `forecast-reboot-not-reported` → REBOOT_REQUIRED. **Mirror** (Java
+  `HelperOutcome` / conformance test: the Java executor already applies the
+  forecast through `rebootPending`).
+- **Helper arguments** (rule 1): exactly `--plan-id <id> --step-id <id>
+  [--step-id <id> ...] --plan <path>`, each name and value a separate
+  argument, `--step-id` once per step in plan order, nothing else; each
+  argument double-quoted in `lpParameters`; the helper parses only with
+  `CommandLineToArgvW`; anything else: non-zero exit, no result, no change.
+  **Mirror** (Java `HelperElevationLauncher.arguments` already produces this
+  order; the helper parser).
+- **Plan file per start** (rule 2): the client recreates
+  `plans\<operation_id>\` before each helper start, never reuses a file,
+  deletes the folder after exit or time-out and cleans leftovers at start-up;
+  the helper reads the plan path once, logs only the plan id and never echoes
+  file content. **Mirror** (Java launcher, helper).
+- **Plan id in the helper's prompt** (rule 8): all 64 hex digits in eight
+  groups of eight; Sprut Desktop shows the same in WAITING_FOR_PRIVILEGE.
+  **Mirror** (helper prompt; Desktop, visible change).
+- **Signer pinned by thumbprint** (rule 12): SHA-256 of the DER of the leaf
+  signing certificate, 64 lowercase hex digits, equal to one compiled-in
+  thumbprint (two during a rotation); names are never compared; with no
+  thumbprint or the all-zero placeholder the launcher fails closed
+  (ELEVATION_UNAVAILABLE). **Mirror** (Java `platform-windows`).
+- **Result file checks on one handle** (rule 13): open once with
+  `FILE_FLAG_OPEN_REPARSE_POINT`; attribute tag (no directory, no reparse
+  point), owner Administrators/SYSTEM and a DACL without write-type rights
+  for anyone else (`GetSecurityInfo` on the handle), creation time from
+  `GetFileInformationByHandleEx` not before `GetProcessTimes` of the kept
+  process handle, size at most 65 536 bytes; then read through the same
+  handle. The helper creates the file with `CREATE_NEW` and sets its
+  creation time on its handle (NTFS tunnelling). **Mirror** (Java launcher,
+  helper).
+- Texts: ELEVATION_GRANT_INVALID now names a missing or malformed boot
+  identity; ELEVATED_STEP_FAILED and the `elevated_step_failed` class name
+  the helper time limit; the WAITING_FOR_PRIVILEGE → FAILED note names the
+  re-ask and the helper failure. **Mirror**: texts only.
+- Docs: section 9.1 says `linux-fresh-install` instead of "on Linux" (CR-8);
+  the 0.4.0 entry below names the Go reason-code table (CR-7) and has its
+  broken `results` path repaired.
+
+### Validator
+
+- `privilege_round` and `check_round_vectors`, `check_helper_timeouts`,
+  `helper_outcome` with the forecast and `timed_out`; coverage: a timed-out
+  and a forecast-reboot helper case, and each kind of privilege round.
+- Self-test: 12 new mutations (grant `plan_id` and batch membership not
+  checked — CR-4, with the new vector
+  `foreign-plan-id-with-this-plans-steps-hash`; Windows fallback refused;
+  forecast reboot ignored; timeout reported as an unavailable helper; total
+  limit of 30 minutes; preconditions of the first step only; `source_verified`
+  before the prompt; re-ask without the guard, with a state event, or
+  waiting after a refused grant; WAITING_FOR_PRIVILEGE → ACTION_REQUIRED
+  removed).
+
 ## 0.4.0 — one UAC prompt per batch of privileged steps
 
 Issues sprut-contracts#5 (owner decision of 2026-11-10, client specification
@@ -74,8 +201,10 @@ pin must copy every item marked **Mirror**, in Java and in Go.
   | `ELEVATION_GRANT_INVALID` | windows, linux | INSTALLING → FAILED, error event |
   | `ELEVATION_GRANT_EXPIRED` | windows, linux | INSTALLING → FAILED, error event |
 
-  **Mirror**: Java `ReasonCodes`; the Desktop shows "you declined the
-  Windows prompt" for ELEVATION_DECLINED (DR-39).
+  **Mirror**: Java `ReasonCodes` and the Go reason-code table of
+  `sprut-client-linux` (ELEVATION_GRANT_INVALID and ELEVATION_GRANT_EXPIRED
+  apply on Linux too); the Desktop shows "you declined the Windows prompt"
+  for ELEVATION_DECLINED (DR-39).
 - Vectors: guard cases for batches, grants and the decline
   (`test-vectors/guards/bootstrap.json`), an exit-code case
   (`elevation-declined` → 130) and an event case
@@ -129,8 +258,7 @@ pin must copy every item marked **Mirror**, in Java and in Go.
   starts it only from `%ProgramFiles%\Sprut\` with a valid Authenticode
   signature of the expected publisher, else ELEVATION_UNAVAILABLE (rule 12);
   the result comes only through
-  `%ProgramData%\Sprut\helper
-esults\<pid>.json` (protected DACL, owner
+  `%ProgramData%\Sprut\helper\results\<pid>.json` (protected DACL, owner
   Administrators/SYSTEM), read after the process handle signalled exit and
   only with exit code 0 (rule 13); an existing `helper` or `results` folder
   with another owner or DACL, or a reparse point on any path component, is

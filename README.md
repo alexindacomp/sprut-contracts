@@ -19,7 +19,7 @@ them by conformance tests in its own CI.
 | `registry/plan-step-kinds.json` | Closed vocabulary of InstallationPlan step kinds: platforms, privilege per platform, Windows elevated-helper operation, acknowledgements, licence requirement, required/allowed members, flag rules, official source prefixes and redirect hosts, execution preconditions, fixed command templates, title templates; supported Ubuntu releases |
 | `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class; the classes of every step kind and state per platform |
 | `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options of the diagnostic container; worker and inference are not defined yet |
-| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.4.0, so every image is refused (fail closed) |
+| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.4.1, so every image is refused (fail closed) |
 | `registry/ownership.json` | Ownership label namespace, labels, charset and rules for Sprut containers, volumes and networks |
 | `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json`, `elevation-grant.schema.json` and `elevated-helper-result.schema.json` (privilege batches, docs/installation-plan.md section 9) and the vector file formats |
 | `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`. gRPC services follow at S1 |
@@ -93,7 +93,11 @@ exactly once, closed option set, nothing after the image); and that an
 allowlisted image has a normative run profile with fixed limits. From 0.4.0:
 the privilege batches of every valid plan, the elevation grant check (binding
 to the plan and one batch, single use, time-to-live) and the outcome of a
-helper result for one batch.
+helper result for one batch. From 0.4.1: the privilege round of a batch
+(preconditions of every step before the prompt, the re-ask from
+WAITING_FOR_PRIVILEGE without a state event), the forecast reboot, the helper
+time-out and that the helper time limit covers the longest elevated
+download.
 
 `--self-test` applies a list of known-bad changes in memory and fails if any is
 not detected. Examples: `PLAN_READY->READY`, `ACTION_REQUIRED->INSTALLING`, an
@@ -110,8 +114,8 @@ Clients add this repository as a git submodule pinned to a release tag:
 
 ```sh
 git submodule add https://github.com/alexindacomp/sprut-contracts.git contracts
-git -C contracts checkout v0.4.0
-git add contracts && git commit -m "Pin sprut-contracts v0.4.0"
+git -C contracts checkout v0.4.1
+git add contracts && git commit -m "Pin sprut-contracts v0.4.1"
 ```
 
 Then, in each implementation:
@@ -390,6 +394,14 @@ and result shape on both platforms.
 
 ## Status
 
+`0.4.1` — the re-ask from WAITING_FOR_PRIVILEGE (fresh preconditions, a new
+grant, the guard re-evaluated, no duplicate state event, refusal → FAILED),
+the helper time limits (60 min total, 10 min for its own prompt, fail
+closed), a Windows boot identity fallback when `BootId` is absent, the
+helper's argument format, the plan id in its prompt, the signer pinned by
+certificate thumbprint and the result-file checks on one handle
+(sprut-contracts#10).
+
 `0.4.0` — one UAC prompt per batch of consecutive privileged plan steps
 (sprut-contracts#5) and a reason code for a declined prompt (#8): batch
 formation from the plan, the single-use elevation grant bound to the plan and
@@ -458,7 +470,13 @@ has no such profile.
   `download`), including what `timeout_seconds` means (a stall timeout with
   a generous total, or resume); the source prefixes and supported Ubuntu releases; whether a
   configuration reload can replace `systemctl restart docker.service` in
-  `install_nvidia_toolkit`.
+  `install_nvidia_toolkit`; on a real Windows host with SysMain stopped (and
+  on a Server image), whether the `BootId` value under
+  `...\Memory Management\PrefetchParameters` is absent and the volatile
+  `HKCU\Software\Sprut\BootIdentity` fallback is used (docs/installation-plan.md
+  9.2), and that it changes across a reboot and a logoff; whether the
+  `ShellExecuteEx` process handle of the elevated helper allows
+  `TerminateProcess` (9.4 rule 14).
 - **Pinned artifact size in the plan.** Today an exact size, where the build
   pins one, is a client constant next to the SHA-256; showing it in
   `source` would be a new plan member and needs a new `schema_version`.

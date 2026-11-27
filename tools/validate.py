@@ -88,6 +88,7 @@ P_HELPER_RESULT_SCHEMA = "schemas/elevated-helper-result.schema.json"
 P_BATCH_VECTORS = "test-vectors/elevation-batches/cases.json"
 P_GRANT_VECTORS = "test-vectors/elevation-grants/cases.json"
 P_HELPER_RESULT_VECTORS = "test-vectors/elevated-helper-results/cases.json"
+P_ROUND_VECTORS = "test-vectors/privilege-rounds/cases.json"
 # Files parsed under the hashing restrictions of docs/canonical-json.md section 3 (hashed or
 # hash-parsed documents and the vectors that carry them).
 HASHABLE_PREFIXES = (D_CANONICAL, D_PLANS, P_ALLOWLIST, P_ALLOWLIST_VECTORS)
@@ -135,7 +136,12 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  "batch_ends_at_unprivileged": True, "batch_ends_after_reboot": True, "grant_steps_hash": True,
                  "grant_single_use": True, "grant_ttl": True, "helper_result_matches_start": True,
                  "helper_steps_left_need_reboot": True, "grant_boot_id": True, "helper_exit_code_zero": True,
-                 "grant_boot_id_format": True}
+                 "grant_boot_id_format": True,
+                 # 0.4.1
+                 "grant_plan_id": True, "grant_batch_membership": True, "helper_forecast_reboot": True,
+                 "helper_timeout_fails_closed": True, "batch_preconditions_every_step": True,
+                 "batch_source_verified_by_principal": True, "reask_guard": True, "reask_no_state_event": True,
+                 "reask_refusal_follows_on_reject": True, "windows_boot_id_fallback_format": True}
 _RULE_SWITCHES_DEFAULT = dict(RULE_SWITCHES)
 
 # InstallationPlan step kinds (docs/installation-plan.md, registry/plan-step-kinds.json): the closed
@@ -2272,9 +2278,11 @@ def validate_plan(value, ctx: dict) -> dict:
             "required_acknowledgements": acknowledgements}
 
 
-def evaluate_preconditions(step: dict, platform: str, observed: dict, ctx: dict, next_step=None):
+def evaluate_preconditions(step: dict, platform: str, observed: dict, ctx: dict, next_step=None, skip=()):
     """(allowed, reason_code, next_state, event, failing precondition) for the execution
-    preconditions of a step; next_step is the step that follows it in the consented plan."""
+    preconditions of a step; next_step is the step that follows it in the consented plan; the
+    preconditions in skip are evaluated elsewhere (section 9.3 item 1: source_verified of a
+    privileged step with a source, by the privileged principal)."""
     reg = ctx["step_registry"]
     rule = ctx["step_kinds"][step["kind"]]
     if platform not in rule["platforms"]:
@@ -2282,6 +2290,8 @@ def evaluate_preconditions(step: dict, platform: str, observed: dict, ctx: dict,
     catalog = {p["id"]: p for p in reg["preconditions"]}
     env = {"registry": reg, "platform": platform, "next_step": next_step}
     for pid in rule["preconditions"]:
+        if pid in skip:
+            continue
         reason = STEP_PRECONDITIONS[pid][0](step, rule, observed, env)
         if reason is not None:
             entry = catalog[pid]["on_reject"].get(reason, {})
@@ -2334,6 +2344,12 @@ def check_precondition_vectors(ctx: dict, report: Report) -> None:
 
 # Section 9.2: time between issuing a grant and starting the helper (or the sudo check of the batch).
 ELEVATION_GRANT_TTL_MS = 30000
+# Section 9.4 rule 14 (0.4.1): time limits of one helper start. HELPER_TOTAL_TIMEOUT_MS is measured by the
+# client from the return of ShellExecuteEx; it must cover the helper's own prompt, the longest download
+# of a Windows elevated kind (registry download.timeout_seconds) and the dism/msiexec runs of the batch.
+ELEVATION_LIMITS_MS = {"HELPER_TOTAL_TIMEOUT_MS": 3600000, "HELPER_PROMPT_TIMEOUT_MS": 600000,
+                       "HELPER_RUN_ALLOWANCE_MS": 1200000}
+_ELEVATION_LIMITS_DEFAULT = dict(ELEVATION_LIMITS_MS)
 GRANT_INVALIDATIONS = ("helper_started", "reboot", "resume", "app_restart", "consent_changed")
 # Section 8.2 rule 1: what the helper reports -> failure class (outcome from SPEC_FAILURE_CLASSES).
 HELPER_FAILURE_CLASSES = {"PLAN_INVALID": "plan_refused", "SOURCE_UNAVAILABLE": "source_unavailable",
@@ -2367,6 +2383,8 @@ def privilege_batches(steps: list) -> list:
 def batch_steps_hash(plan: dict, plan_id: str, step_ids: list) -> str:
     """Section 9.2: object_hash of the batch's step objects, exactly as in the plan, in batch order."""
     by_id = {s["id"]: s for s in plan["steps"]}
+    if any(i not in by_id for i in step_ids):
+        return ""  # an unknown step: no hash can match
     return sha256_hex(canonicalize({"kind": "elevation_batch", "plan_id": plan_id,
                                     "steps": [by_id[i] for i in step_ids]}))
 
@@ -2375,8 +2393,11 @@ def batch_steps_hash(plan: dict, plan_id: str, step_ids: list) -> str:
 # decimal without leading zeros; Linux: /proc/sys/kernel/random/boot_id (lowercase UUID). Exact match only.
 _LINUX_BOOT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _WINDOWS_BOOT_ID = re.compile(r"0|[1-9][0-9]{0,9}")
+# 0.4.1: the Windows fallback when the BootId value is absent: a random nonce in a volatile HKCU key.
+_WINDOWS_BOOT_NONCE = re.compile(r"volatile-[0-9a-f]{32}")
 BOOT_ID_FORMATS = {
-    "windows": lambda v: _WINDOWS_BOOT_ID.fullmatch(v) is not None and int(v) <= 0xFFFFFFFF,
+    "windows": lambda v: (_WINDOWS_BOOT_ID.fullmatch(v) is not None and int(v) <= 0xFFFFFFFF)
+    or (_WINDOWS_BOOT_NONCE.fullmatch(v) is not None and RULE_SWITCHES["windows_boot_id_fallback_format"]),
     "linux": lambda v: _LINUX_BOOT_ID.fullmatch(v) is not None,
 }
 
@@ -2392,9 +2413,9 @@ def check_elevation_grant(grant: dict, plan: dict, context: dict, ctx: dict):
     if RULE_SWITCHES["grant_boot_id_format"] and not BOOT_ID_FORMATS[plan["platform"]](grant["boot_id"]):
         return "ELEVATION_GRANT_INVALID"  # CR-9: the boot identity of another platform or source
     plan_id = validate_plan(plan, ctx)["plan_id"]
-    if grant["plan_id"] != plan_id:
+    if RULE_SWITCHES["grant_plan_id"] and grant["plan_id"] != plan_id:
         return "ELEVATION_GRANT_INVALID"
-    if grant["step_ids"] not in privilege_batches(plan["steps"]):
+    if RULE_SWITCHES["grant_batch_membership"] and grant["step_ids"] not in privilege_batches(plan["steps"]):
         return "ELEVATION_GRANT_INVALID"
     if RULE_SWITCHES["grant_steps_hash"] and grant["steps_hash"] != batch_steps_hash(plan, plan_id, grant["step_ids"]):
         return "ELEVATION_GRANT_INVALID"
@@ -2444,8 +2465,9 @@ def check_helper_result(result, plan_id: str, step_ids: list, ctx: dict):
 
 
 def helper_outcome(plan_id: str, step_ids: list, launch: str, result, has_result: bool, ctx: dict,
-                   exit_code=None):
-    """Section 8.2 rule 1 for one batch: (next state, reason code or None, event, completed step ids)."""
+                   exit_code=None, forecast=None):
+    """Section 8.2 rule 1 for one batch: (next state, reason code or None, event, completed step ids).
+    forecast is the plan's requires_reboot of each step of step_ids (section 9.4 rule 11)."""
     def failure(cls):
         rc, to, event = SPEC_FAILURE_CLASSES[cls]
         return to, rc, event
@@ -2453,6 +2475,11 @@ def helper_outcome(plan_id: str, step_ids: list, launch: str, result, has_result
         return failure("elevation_unavailable") + ([],)
     if launch == "uac_declined":
         return "CANCELLED", "ELEVATION_DECLINED", "state", []
+    if launch == "timed_out":
+        # Rule 14: the client stopped waiting and never reads a result of that start (fail closed).
+        if RULE_SWITCHES["helper_timeout_fails_closed"]:
+            return failure("elevated_step_failed") + ([],)
+        return failure("elevation_unavailable") + ([],)
     # SR-3, SR-6, SR-7: only exit code 0 with a valid result is a result; anything else is a failure
     # with nothing recorded as done, never a decline.
     if ((RULE_SWITCHES["helper_exit_code_zero"] and exit_code != 0) or not has_result
@@ -2465,9 +2492,40 @@ def helper_outcome(plan_id: str, step_ids: list, launch: str, result, has_result
         if result["reason_code"] == "INTEGRITY_MISMATCH":  # precondition source_verified
             return "FAILED", "INTEGRITY_MISMATCH", "error", completed
         return failure(HELPER_FAILURE_CLASSES[result["reason_code"]]) + (completed,)
-    if result["reboot_required"]:
+    # Rule 11: a reboot is pending when the result reports one or the forecast of a completed step says so.
+    forecast_pending = RULE_SWITCHES["helper_forecast_reboot"] and any(
+        f for sid, f in zip(step_ids, forecast or []) if sid in completed)
+    if result["reboot_required"] or forecast_pending:
         return "REBOOT_REQUIRED", "REBOOT_REQUIRED", "state", completed
     return "INSTALLING", None, "state", completed
+
+
+def privilege_round(platform: str, in_state: str, batch: list, guard_context: dict, ctx: dict):
+    """Section 9.3 items 1 and 2 for one batch, entered from INSTALLING or, for a re-ask, from
+    WAITING_FOR_PRIVILEGE: (next state, reason code or None, state/error events written,
+    preconditions held, privileges requested). batch: [{"step", "observed"}] in plan order."""
+    for i, entry in enumerate(batch if RULE_SWITCHES["batch_preconditions_every_step"] else batch[:1]):
+        step = entry["step"]
+        nxt = batch[i + 1]["step"] if i + 1 < len(batch) else None
+        skip = ("source_verified",) if "source" in step and RULE_SWITCHES["batch_source_verified_by_principal"] else ()
+        allowed, reason, to, event, _ = evaluate_preconditions(step, platform, entry["observed"], ctx, nxt, skip)
+        if not allowed:
+            return to, reason, [event], False, False
+    mdef = ctx["machines"]["bootstrap"]["def"]
+    guard = next(g for g in mdef["guards"] if (g["from"], g["to"]) == ("INSTALLING", "WAITING_FOR_PRIVILEGE"))
+    reask = in_state == "WAITING_FOR_PRIVILEGE"
+    if reask and not RULE_SWITCHES["reask_guard"]:
+        allowed, reason = True, None
+    else:
+        allowed, reason, _ = evaluate_guard(guard["checks"], guard_context)
+    if not allowed:
+        if reask and not RULE_SWITCHES["reask_refusal_follows_on_reject"]:
+            return in_state, "PRIVILEGE_REQUIRED", ["state"], True, False
+        entry = guard.get("on_reject", {}).get(reason, {})
+        return (in_state if entry.get("stay") else entry.get("to")), reason, [entry.get("event")], True, False
+    if reask and RULE_SWITCHES["reask_no_state_event"]:
+        return in_state, None, [], True, True  # WAITING -> WAITING is not a transition: no state event
+    return "WAITING_FOR_PRIVILEGE", None, ["state"], True, True
 
 
 def check_batch_vectors(ctx: dict, report: Report) -> None:
@@ -2527,11 +2585,14 @@ def check_helper_result_vectors(ctx: dict, report: Report) -> None:
                             ctx, report):
         return
     pairs = ctx.get("machines", {}).get("bootstrap", {}).get("pairs", set())
-    reasons = set()
+    reasons, launches = set(), set()
     for i, case in enumerate(vec["cases"]):
         where = f"cases[{i}] {case['name']}"
+        if len(case["forecast_requires_reboot"]) != len(case["step_ids"]):
+            report.error(P_HELPER_RESULT_VECTORS, f"{where}: forecast_requires_reboot needs one entry per step id")
+            continue
         got = helper_outcome(case["plan_id"], case["step_ids"], case["launch"], case.get("result"),
-                             "result" in case, ctx, case.get("exit_code"))
+                             "result" in case, ctx, case.get("exit_code"), case["forecast_requires_reboot"])
         exp = case["expected"]
         want = (exp["next_state"], exp.get("reason_code"), exp["event"], exp["completed_step_ids"])
         if got != want:
@@ -2542,11 +2603,75 @@ def check_helper_result_vectors(ctx: dict, report: Report) -> None:
             report.error(P_HELPER_RESULT_VECTORS, f"{where}: no transition to {got[0]}")
             continue
         reasons.add(got[1])
+        launches.add(case["launch"])
+        result = case.get("result")
+        if got[1] == "REBOOT_REQUIRED" and isinstance(result, dict) and result.get("reboot_required") is False:
+            launches.add("forecast_reboot")
         report.ok()
+    for need in ("timed_out", "forecast_reboot"):
+        if need not in launches:
+            report.error(P_HELPER_RESULT_VECTORS, f"no case for {need} (section 9.4 rules 11 and 14)")
     needed = {None, "REBOOT_REQUIRED", "ELEVATION_DECLINED", "ELEVATION_UNAVAILABLE", "ELEVATED_STEP_FAILED",
               "PLAN_INVALID", "SOURCE_UNAVAILABLE", "INTEGRITY_MISMATCH"}
     for rc in sorted(needed - reasons, key=str):
         report.error(P_HELPER_RESULT_VECTORS, f"no case with the outcome {rc or 'continue in INSTALLING'}")
+
+
+def check_round_vectors(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_ROUND_VECTORS)
+    if vec is None or "step_kinds" not in ctx or "bootstrap" not in ctx.get("machines", {}):
+        report.error(P_ROUND_VECTORS, "vectors, step-kind registry or bootstrap machine missing")
+        return
+    if not validate_against(vec, "schemas/privilege-round-vector.schema.json", P_ROUND_VECTORS, ctx, report):
+        return
+    pairs = ctx["machines"]["bootstrap"]["pairs"]
+    covered = set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        steps = [e["step"] for e in case["batch"]]
+        ids = [s["id"] for s in steps]
+        if privilege_batches(steps) != [ids] or [b["id"] for b in case["guard_context"].get("batch", [])] != ids:
+            report.error(P_ROUND_VECTORS, f"{where}: batch is not one privilege batch, or guard_context.batch differs")
+            continue
+        try:
+            got = privilege_round(case["platform"], case["in_state"], case["batch"], case["guard_context"], ctx)
+        except (ContractError, KeyError, TypeError, StopIteration) as exc:
+            report.error(P_ROUND_VECTORS, f"{where}: {exc!r}")
+            continue
+        exp = case["expected"]
+        want = (exp["next_state"], exp.get("reason_code"), exp["events"], exp["preconditions_held"],
+                exp["privileges_requested"])
+        if got != want:
+            report.error(P_ROUND_VECTORS, f"{where}: expected {want}, the rules give {got}")
+            continue
+        if got[0] != case["in_state"] and (case["in_state"], got[0]) not in pairs:
+            report.error(P_ROUND_VECTORS, f"{where}: {case['in_state']}->{got[0]} is not a transition")
+            continue
+        covered.add((case["in_state"] == "WAITING_FOR_PRIVILEGE",
+                     "requested" if got[4] else ("guard" if got[3] else "precondition")))
+        report.ok()
+    for need, text in (((False, "requested"), "an allowed first request"),
+                       ((True, "requested"), "an allowed re-ask (no state event)"),
+                       ((True, "guard"), "a re-ask refused by the guard"),
+                       ((False, "precondition"), "a batch stopped by a precondition before the prompt"),
+                       ((True, "precondition"), "a re-ask stopped by a precondition")):
+        if need not in covered:
+            report.error(P_ROUND_VECTORS, f"no case with {text}")
+
+
+def check_helper_timeouts(ctx: dict, report: Report) -> None:
+    """Section 9.4 rule 14: the helper's total limit covers its own prompt, the longest download of a
+    Windows elevated kind and the run allowance of the batch."""
+    kinds = ctx.get("step_kinds", {})
+    longest = max((k.get("download", {}).get("timeout_seconds", 0) * 1000
+                   for k in kinds.values() if k.get("windows_elevated_step")), default=0)
+    lim = ELEVATION_LIMITS_MS
+    need = lim["HELPER_PROMPT_TIMEOUT_MS"] + longest + lim["HELPER_RUN_ALLOWANCE_MS"]
+    if lim["HELPER_TOTAL_TIMEOUT_MS"] < need:
+        report.error(P_STEP_KINDS, f"HELPER_TOTAL_TIMEOUT_MS {lim['HELPER_TOTAL_TIMEOUT_MS']} is below prompt + "
+                                   f"longest elevated download + run allowance = {need}")
+    else:
+        report.ok()
 
 
 def check_plan_vectors(ctx: dict, report: Report) -> None:
@@ -3344,6 +3469,8 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_batch_vectors(ctx, report)
     check_grant_vectors(ctx, report)
     check_helper_result_vectors(ctx, report)
+    check_round_vectors(ctx, report)
+    check_helper_timeouts(ctx, report)
 
 
 # --------------------------------------------------------------------------
@@ -3800,6 +3927,19 @@ def _expired_grant_stays(ctx):
 def _batches_not_derived(ctx):
     _plan_vector(ctx, "windows-fresh-install")["derived"]["privilege_batches"] = [
         ["enable-wsl-features", "enable-vm-platform", "install-wsl"]]
+
+
+# --- sprut-contracts 0.4.1 ---
+
+def _helper_timeout_too_short(ctx):
+    ELEVATION_LIMITS_MS["HELPER_TOTAL_TIMEOUT_MS"] = 1800000
+
+
+def _without_edge(mid, f, t):
+    def apply(ctx):
+        m = _machine(ctx, mid)
+        m["transitions"] = [x for x in m["transitions"] if (x["from"], x["to"]) != (f, t)]
+    return apply
 
 
 def _drop_reason_code(code):
@@ -4380,6 +4520,22 @@ SELF_TEST_MUTATIONS = [
     ("helper result: a non-zero exit code ignored", _switch_off("helper_exit_code_zero"), "all"),
     # 0.4.0 rework: CR-9
     ("grant: boot identity of another platform or source accepted", _switch_off("grant_boot_id_format"), "all"),
+    # 0.4.1: sprut-contracts#10
+    ("grant: plan_id not compared (CR-4)", _switch_off("grant_plan_id"), "all"),
+    ("grant: batch membership not checked (CR-4)", _switch_off("grant_batch_membership"), "all"),
+    ("grant: Windows fallback boot identity refused", _switch_off("windows_boot_id_fallback_format"), "all"),
+    ("helper result: forecast reboot of a completed step ignored (CR-6)", _switch_off("helper_forecast_reboot"), "all"),
+    ("helper timeout: reported as an unavailable helper", _switch_off("helper_timeout_fails_closed"), "all"),
+    ("helper timeout: total limit below prompt + longest download + run allowance", _helper_timeout_too_short, "all"),
+    ("privilege round: only the first step's preconditions before the prompt (CR-3)",
+     _switch_off("batch_preconditions_every_step"), "all"),
+    ("privilege round: source_verified of a step with a source checked before the prompt",
+     _switch_off("batch_source_verified_by_principal"), "all"),
+    ("re-ask: guard of INSTALLING->WAITING_FOR_PRIVILEGE not re-evaluated", _switch_off("reask_guard"), "all"),
+    ("re-ask: a second WAITING_FOR_PRIVILEGE state event", _switch_off("reask_no_state_event"), "all"),
+    ("re-ask: a refused grant keeps waiting as PRIVILEGE_REQUIRED", _switch_off("reask_refusal_follows_on_reject"), "all"),
+    ("bootstrap: WAITING_FOR_PRIVILEGE->ACTION_REQUIRED removed (re-ask precondition)",
+     _without_edge("bootstrap", "WAITING_FOR_PRIVILEGE", "ACTION_REQUIRED"), "all"),
 ]
 
 
@@ -4418,6 +4574,7 @@ def self_test(base: dict) -> int:
             SORT_KEY = utf16_key
             SCHEMA_SEMANTICS.update(_SCHEMA_SEMANTICS_DEFAULT)
             RULE_SWITCHES.update(_RULE_SWITCHES_DEFAULT)
+            ELEVATION_LIMITS_MS.update(_ELEVATION_LIMITS_DEFAULT)
             PREDICATES.update(_PREDICATES_DEFAULT)
             STEP_PRECONDITIONS.update(_STEP_PRECONDITIONS_DEFAULT)
             _semver = _SEMVER_DEFAULT

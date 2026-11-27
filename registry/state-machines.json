@@ -46,6 +46,12 @@
           "date": "2026-11-26",
           "decided_by": "orchestrator",
           "text": "A declined UAC prompt or a declined prompt of the helper itself ends the operation WAITING_FOR_PRIVILEGE -> CANCELLED with the reason code ELEVATION_DECLINED (state event), so the client can say that the Windows prompt was declined. Privileges that cannot be asked for at all stay PRIVILEGE_REQUIRED in WAITING_FOR_PRIVILEGE (TC31, TC43). The exit code of a CANCELLED bootstrap stays 130."
+        },
+        {
+          "ref": "sprut-contracts#10",
+          "date": "2026-11-27",
+          "decided_by": "user",
+          "text": "Asking again for privileges while the operation waits in WAITING_FOR_PRIVILEGE (PRIVILEGE_REQUIRED, TC31, TC43) repeats the round of the batch: its preconditions on fresh facts, a new grant, and the guard of INSTALLING -> WAITING_FOR_PRIVILEGE re-evaluated (consent_matches_plan, step_is_privileged_plan_step for every step, elevation_grant_valid consuming the grant); a rejection follows the on_reject of that guard from WAITING_FOR_PRIVILEGE (FAILED, error event). An allowed re-ask stays in WAITING_FOR_PRIVILEGE and writes no state event, since WAITING_FOR_PRIVILEGE -> WAITING_FOR_PRIVILEGE is not a transition (docs/installation-plan.md section 9.3)."
         }
       ],
       "guard_context": [
@@ -182,7 +188,7 @@
         {"from": "WAITING_FOR_PRIVILEGE", "to": "INSTALLING", "note": "privilege granted for this batch; on Windows the helper result gives the outcome of each step"},
         {"from": "WAITING_FOR_PRIVILEGE", "to": "ACTION_REQUIRED", "note": "privilege cannot be obtained without a human"},
         {"from": "WAITING_FOR_PRIVILEGE", "to": "CANCELLED", "note": "UAC prompt or helper prompt declined: reason ELEVATION_DECLINED (TC31, TC43)"},
-        {"from": "WAITING_FOR_PRIVILEGE", "to": "FAILED", "note": "plan integrity lost while waiting for privileges (guard on_reject, CR-17); a refused elevation grant is INSTALLING -> FAILED"},
+        {"from": "WAITING_FOR_PRIVILEGE", "to": "FAILED", "note": "plan integrity lost while waiting for privileges (guard on_reject, CR-17); a refused elevation grant is INSTALLING -> FAILED, or WAITING_FOR_PRIVILEGE -> FAILED when privileges are asked for again after PRIVILEGE_REQUIRED (docs/installation-plan.md section 9.3); a helper that failed or timed out (ELEVATED_STEP_FAILED)"},
         {"from": "REBOOT_REQUIRED", "to": "PROBING", "note": "after reboot/re-login: re-verify the host before continuing (CF15)"},
         {"from": "REBOOT_REQUIRED", "to": "CANCELLED"},
         {"from": "ENGINE_CHECK", "to": "IMAGE_PULL", "note": "only with consent to a plan that lists this digest"},
