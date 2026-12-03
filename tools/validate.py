@@ -31,7 +31,11 @@ Checks:
   * guard predicate `reads` equal the inputs of the reference predicates;
   * privilege batches, the elevation grant check and the elevated helper
     result for one batch (docs/installation-plan.md section 9) and their
-    vectors.
+    vectors;
+  * the diagnostic image protocol (docs/diagnostic-protocol.md): its registry
+    against the diagnostic run profile, the result schema and the verdict of
+    each diagnostic run vector; warning reason codes and effective WSL
+    resources (0.5.0).
 
 Exits 0 when everything passes, 1 otherwise. Every failure is printed as
 "FAIL <file>: <message>".
@@ -89,6 +93,9 @@ P_BATCH_VECTORS = "test-vectors/elevation-batches/cases.json"
 P_GRANT_VECTORS = "test-vectors/elevation-grants/cases.json"
 P_HELPER_RESULT_VECTORS = "test-vectors/elevated-helper-results/cases.json"
 P_ROUND_VECTORS = "test-vectors/privilege-rounds/cases.json"
+P_DIAGNOSTIC_PROTOCOL = "registry/diagnostic-protocol.json"
+P_DIAGNOSTIC_RESULT_SCHEMA = "schemas/diagnostic-result.schema.json"
+P_DIAGNOSTIC_VECTORS = "test-vectors/diagnostic-runs/cases.json"
 # Files parsed under the hashing restrictions of docs/canonical-json.md section 3 (hashed or
 # hash-parsed documents and the vectors that carry them).
 HASHABLE_PREFIXES = (D_CANONICAL, D_PLANS, P_ALLOWLIST, P_ALLOWLIST_VECTORS)
@@ -144,7 +151,16 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  "reask_refusal_follows_on_reject": True, "windows_boot_id_fallback_format": True,
                  # 0.4.2
                  "helper_cancelled_needs_steps_left": True, "helper_cancelled_without_failure": True,
-                 "helper_cancel_reboot_wins": True, "helper_cancel_request_applied": True}
+                 "helper_cancel_reboot_wins": True, "helper_cancel_request_applied": True,
+                 # 0.5.0
+                 "effective_memory_tolerance": True, "warning_codes_only_in_progress": True,
+                 "diagnostic_value_checked": True, "diagnostic_stop_checked": True,
+                 "diagnostic_logs_checked": True, "diagnostic_single_line": True,
+                 "diagnostic_version_checked": True,
+                 # 0.5.0 rework round 1
+                 "diagnostic_name_bound": True, "diagnostic_running_after_stop": True,
+                 "diagnostic_image_checked": True, "diagnostic_identity_checked": True,
+                 "diagnostic_isolation_checked": True, "diagnostic_limits_checked": True}
 _RULE_SWITCHES_DEFAULT = dict(RULE_SWITCHES)
 
 # InstallationPlan step kinds (docs/installation-plan.md, registry/plan-step-kinds.json): the closed
@@ -232,25 +248,45 @@ SPEC_FAILURE_CLASSES = {
     "elevated_step_failed": ("ELEVATED_STEP_FAILED", "FAILED", "error"),
     "smoke_test_failed": ("SMOKE_TEST_FAILED", "FAILED", "error"),
     "engine_docker_desktop": ("ENGINE_DOCKER_DESKTOP", "ACTION_REQUIRED", "error"),  # CW06
+    # 0.5.0 (sprut-contracts#7): positive evidence of an engine condition in ENGINE_CHECK or SMOKE_TEST needs a human.
+    "engine_cli_missing": ("ENGINE_CLI_MISSING", "ACTION_REQUIRED", "error"),
+    "engine_daemon_stopped": ("ENGINE_DAEMON_STOPPED", "ACTION_REQUIRED", "error"),
+    "engine_permission_denied": ("ENGINE_PERMISSION_DENIED", "ACTION_REQUIRED", "error"),
+    "engine_wrong_mode": ("ENGINE_WRONG_MODE", "ACTION_REQUIRED", "error"),
     "engine_command_failed": ("ENGINE_COMMAND_FAILED", "FAILED", "error"),
     "probe_failed": ("PROBE_FAILED", "FAILED", "error"),  # CR-74: the catch-all of checks outside plan steps
 }
 DOCKER_DESKTOP = "Docker Desktop"
+# 0.5.0 (sprut-contracts#7): not failures in PROBING (they shape the plan), ACTION_REQUIRED after it.
+ENGINE_CONDITION_CLASSES = ["engine_cli_missing", "engine_daemon_stopped", "engine_permission_denied",
+                            "engine_wrong_mode"]
 # Bootstrap states whose work is not a plan step, and the failure classes of their checks.
 SPEC_STATE_FAILURES = {
     "PROBING": {"windows": ["wsl_command_failed", "engine_docker_desktop", "engine_command_failed", "probe_failed"],
                 "linux": ["engine_docker_desktop", "engine_command_failed", "probe_failed"]},
-    "ENGINE_CHECK": {"windows": ["wsl_command_failed", "engine_docker_desktop", "engine_command_failed", "probe_failed"],
-                     "linux": ["engine_docker_desktop", "engine_command_failed", "probe_failed"]},
+    "ENGINE_CHECK": {"windows": ["wsl_command_failed", "engine_docker_desktop", *ENGINE_CONDITION_CLASSES,
+                                 "engine_command_failed", "probe_failed"],
+                     "linux": ["engine_docker_desktop", *ENGINE_CONDITION_CLASSES, "engine_command_failed",
+                               "probe_failed"]},
     "SMOKE_TEST": {"windows": ["wsl_command_failed", "smoke_test_failed", "engine_docker_desktop",
-                               "engine_command_failed", "probe_failed"],
-                   "linux": ["smoke_test_failed", "engine_docker_desktop", "engine_command_failed", "probe_failed"]},
+                               *ENGINE_CONDITION_CLASSES, "engine_command_failed", "probe_failed"],
+                   "linux": ["smoke_test_failed", "engine_docker_desktop", *ENGINE_CONDITION_CLASSES,
+                             "engine_command_failed", "probe_failed"]},
 }
 # SEC-15: the diagnostic (smoke-test) container; other profiles need their own security review.
 SPEC_DIAGNOSTIC_OPTIONS = [["--pull=never"], ["--network", "none"], ["--cap-drop", "ALL"],
                            ["--security-opt", "no-new-privileges"], ["--read-only"],
-                           ["--pids-limit", "{pids_limit}"], ["--memory", "{memory_limit}"]]
-SPEC_DIAGNOSTIC_OTHER_OPTIONS = [["--detach"], ["--name", "{container_name}"], ["--label", "{label}"]]
+                           # 0.5.0 (CR-57, sprut-contracts#4): the diagnostic image protocol
+                           ["--user", "65532:65532"], ["--pids-limit", "{pids_limit}"], ["--memory", "{memory_limit}"],
+                           ["--memory-swap", "{memory_limit}"], ["--cpus", "{cpus}"], ["--stop-signal", "SIGTERM"],
+                           ["--log-driver", "json-file"], ["--log-opt", "max-size=1m"],
+                           # 0.5.0 rework (SR-6, CR-2)
+                           ["--ulimit", "core=0"], ["--ulimit", "nofile=1024"], ["--mount", "{state_mount}"],
+                           ["--name", "{container_name}"]]
+SPEC_DIAGNOSTIC_ARGUMENTS = [["write", "{nonce}"], ["read"]]
+SPEC_DIAGNOSTIC_RUN_PARAMETERS = ["state_mount", "container_name"]
+SPEC_DIAGNOSTIC_LIMITS = {"pids_limit": "64", "memory_limit": "256m", "cpus": "1"}
+SPEC_DIAGNOSTIC_OTHER_OPTIONS = [["--detach"], ["--label", "{label}"]]
 SPEC_RUN_PROFILES = {"diagnostic": "normative", "worker": "to_be_defined", "inference": "to_be_defined"}
 SPEC_PLACEHOLDERS = {"system32", "distro_name", "distro_base_path", "verified_file", "target_user", "codename",
                      "distro_disk_size"}
@@ -1088,6 +1124,22 @@ def check_exit_codes(ctx: dict, report: Report) -> dict:
     return by_code
 
 
+# 0.5.0 (CR05, sprut-contracts#7): codes with severity warning, and the only files that may use them.
+SPEC_WARNING_CODES = ["WSL_RESOURCES_MISMATCH"]
+WARNING_CODE_FILES = ("schemas/", P_EVENT_VECTORS, P_WSL_VECTORS)
+
+
+def _mentions(value, text: str) -> bool:
+    """True if `text` occurs as a string value or an object key anywhere in a JSON value."""
+    if isinstance(value, str):
+        return value == text
+    if isinstance(value, list):
+        return any(_mentions(v, text) for v in value)
+    if isinstance(value, dict):
+        return text in value or any(_mentions(v, text) for v in value.values())
+    return False
+
+
 def check_reason_codes(ctx: dict, report: Report) -> dict:
     name = P_REASON_CODES
     exit_codes = ctx.get("exit_codes", {})
@@ -1126,11 +1178,25 @@ def check_reason_codes(ctx: dict, report: Report) -> dict:
         if ec and not ec.get("reason_code_fallback") and rc not in ec.get("reason_codes", []):
             report.error(name, f"{rc} maps to exit code {entry['cli_exit_code']}, "
                                "which does not list it in reason_codes")
+    # 0.5.0: a warning changes no state and ends no command.
+    warnings = sorted(rc for rc, entry in by_code.items() if entry.get("severity") == "warning")
+    for rc in warnings:
+        if by_code[rc]["cli_exit_code"] != ctx.get("exit_fallback", 1):
+            report.error(name, f"{rc} is a warning: cli_exit_code must be the fallback exit code")
+    for fname, data in ctx["files"].items():
+        if fname == name or fname.startswith(WARNING_CODE_FILES):
+            continue
+        for rc in warnings:
+            if _mentions(data, rc):
+                report.error(fname, f"uses the warning {rc}; a warning is never a failure, rejection or state reason")
+    if set(warnings) != set(SPEC_WARNING_CODES):
+        report.error(name, f"the warning codes must be exactly {SPEC_WARNING_CODES}, found {warnings}")
     for source, codes in (("SPRUT-CLIENT-SPECIFICATION 8.3", SPEC_CLIENT_REASON_CODES),
                           ("03-CONTRACTS 7", SPEC_CONTRACT_REASON_CODES),
                           ("sprut-contracts 0.2.0", CONTRACT_REASON_CODES),
                           ("sprut-contracts 0.3.0", CONTRACT_REASON_CODES_0_3),
-                          ("sprut-contracts 0.4.0", CONTRACT_REASON_CODES_0_4)):
+                          ("sprut-contracts 0.4.0", CONTRACT_REASON_CODES_0_4),
+                          ("sprut-contracts 0.5.0", SPEC_WARNING_CODES)):
         for rc in codes:
             if rc not in by_code:
                 report.error(name, f"{rc} from {source} is missing")
@@ -1740,6 +1806,9 @@ def _event_semantic_errors(event, ctx: dict, producer: bool) -> list[str]:
         rc = event.get("reason_code")
         if isinstance(rc, str) and rc not in ctx.get("reason_codes", {}):
             errs.append(f"reason_code {rc} is not in {P_REASON_CODES}")
+        elif isinstance(rc, str) and ctx["reason_codes"][rc].get("severity") == "warning" \
+                and event.get("type") != "progress" and RULE_SWITCHES["warning_codes_only_in_progress"]:
+            errs.append(f"the warning {rc} is emitted only in a progress event")
         op = event.get("operation")
         if isinstance(op, str):
             mid = ctx.get("operation_kinds", {}).get(op)
@@ -2954,6 +3023,41 @@ def check_wsl_resources(ctx: dict, report: Report) -> None:
             report.error(P_WSL_VECTORS, f"current_value_cases[{i}] {case['name']}: expected {case['outcome']}, got {got}")
         else:
             report.ok()
+    seen = set()
+    for i, case in enumerate(vec["effective_resources_cases"]):
+        got = effective_resources_mismatch(case["configured"], case["observed"])
+        want = case["mismatched"]
+        outcome = "WSL_RESOURCES_MISMATCH" if got else "match"
+        seen.add(outcome)
+        if got != want or outcome != case["outcome"]:
+            report.error(P_WSL_VECTORS, f"effective_resources_cases[{i}] {case['name']}: expected {case['outcome']} "
+                                        f"{want}, rule 5 gives {outcome} {got}")
+        else:
+            report.ok()
+    if seen != {"match", "WSL_RESOURCES_MISMATCH"}:
+        report.error(P_WSL_VECTORS, "effective_resources_cases need both match and WSL_RESOURCES_MISMATCH cases")
+
+
+# CR05 (0.5.0): MemTotal inside the VM is below the configured memory by what the kernel reserves.
+EFFECTIVE_MEMORY_MIN_PERCENT = 85
+_MEMORY_UNITS = {"MB": 2 ** 20, "GB": 2 ** 30}
+
+
+def effective_resources_mismatch(configured: dict, observed: dict) -> list:
+    """Reference for docs/wsl-resources.md rule 5: the configured keys whose effective value differs.
+    memory: configured bytes B, MemTotal M (bytes); it matches when 85% of B <= M <= B.
+    processors: the online logical processors equal the configured number."""
+    out = []
+    if "memory" in configured:
+        text = configured["memory"]
+        want = int(text[:-2]) * _MEMORY_UNITS[text[-2:]]
+        got = observed["mem_total_kib"] * 1024
+        low = EFFECTIVE_MEMORY_MIN_PERCENT if RULE_SWITCHES["effective_memory_tolerance"] else 100
+        if got > want or got * 100 < want * low:
+            out.append("memory")
+    if "processors" in configured and observed["cpu_count"] != configured["processors"]:
+        out.append("processors")
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -3335,17 +3439,45 @@ def _option_group_matches(group: list, options: list, at: int, params: dict, lim
     return True
 
 
+def _group_count(options: list, group: list) -> int:
+    """How often an option group occurs in a vector's options. A group with a placeholder counts
+    by its flag (any value); a fixed group counts only as a whole."""
+    width = len(group)
+    count = 0
+    for at in range(len(options) - width + 1):
+        window = options[at:at + width]
+        if all(_PLACEHOLDER.fullmatch(g) or g == w for g, w in zip(group, window)):
+            count += 1
+    return count
+
+
 def run_conforms(reg: dict, profile_id: str, options: list, after_image=()) -> bool:
     """Reference for docs/images-and-ownership.md section 5: every option group of the profile
-    exactly once, everything else from other_options, placeholders matching their parameters,
-    and nothing after the image reference (CR-76)."""
+    exactly once, everything else from other_options, placeholders matching their parameters or
+    equal to their fixed limit, and after the image reference exactly one of the profile's
+    `arguments` (nothing when it has none; CR-76)."""
     profile = next((p for p in reg["profiles"] if p["id"] == profile_id), None)
     if profile is None or profile["status"] != "normative":
         return False  # to_be_defined: no container of that purpose is run
-    if after_image and RULE_SWITCHES["run_profile_nothing_after_image"]:
-        return False
     params = {p["name"]: p["pattern"] for p in reg["parameters"]}
     limits = profile.get("limits", {})
+    if RULE_SWITCHES["run_profile_nothing_after_image"]:
+        after = list(after_image)
+        forms = profile.get("arguments", [])
+        if forms and not any(len(f) == len(after) and _option_group_matches(f, after, 0, params, limits)
+                             for f in forms):
+            return False
+        if not forms and after:
+            return False
+    if profile_id == "diagnostic" and RULE_SWITCHES["diagnostic_name_bound"]:
+        # CR-2: the container name is sprut-diag-<volume hex>-<mode>, journaled before the create.
+        names = [options[i + 1] for i in range(len(options) - 1) if options[i] == "--name"]
+        mounts = [options[i + 1] for i in range(len(options) - 1) if options[i] == "--mount"]
+        suffix = re.fullmatch(r"type=volume,source=sprut-diag-([0-9a-f]{32}),target=/sprut/state", mounts[0]) \
+            if len(mounts) == 1 else None
+        if len(names) == 1 and suffix and after_image and \
+                names[0] != f"sprut-diag-{suffix.group(1)}-{after_image[0]}":
+            return False
     required, other = profile["docker_run_options"], profile["other_options"]
     seen = [0] * len(required)
     at = 0
@@ -3403,7 +3535,16 @@ def check_run_profiles(ctx: dict, report: Report) -> None:
                     used.add(pname)
                     if token != "{" + pname + "}" or pname not in params:
                         report.error(where, f"placeholder {{{pname}}} must be a whole token naming a declared parameter")
-        limit_names = {t[1:-1] for g in profile.get("docker_run_options", []) for t in g if _PLACEHOLDER.fullmatch(t)}
+        for form in profile.get("arguments", []):
+            for token in form:
+                for pname in _PLACEHOLDER.findall(token):
+                    if token != "{" + pname + "}" or pname not in params:
+                        report.error(where, f"placeholder {{{pname}}} must be a whole token naming a declared parameter")
+        option_names = {t[1:-1] for g in profile.get("docker_run_options", []) for t in g if _PLACEHOLDER.fullmatch(t)}
+        run_parameters = set(profile.get("run_parameters", []))
+        if not run_parameters <= option_names:
+            report.error(where, f"run_parameters {sorted(run_parameters - option_names)} are not used by docker_run_options")
+        limit_names = option_names - run_parameters
         limits = profile.get("limits")
         if limits is not None:
             if set(limits) != limit_names:
@@ -3429,9 +3570,18 @@ def check_run_profiles(ctx: dict, report: Report) -> None:
         report.error(name, f"the other options of the diagnostic profile must be exactly {SPEC_DIAGNOSTIC_OTHER_OPTIONS}")
     if diagnostic["removal"] != "always":
         report.error(name, "the diagnostic container is always removed")
+    # 0.5.0: the diagnostic image protocol fixes the arguments, the per-run state volume and the limits.
+    if diagnostic.get("arguments") != SPEC_DIAGNOSTIC_ARGUMENTS:
+        report.error(name, f"the diagnostic arguments must be exactly {SPEC_DIAGNOSTIC_ARGUMENTS}")
+    if diagnostic.get("run_parameters") != SPEC_DIAGNOSTIC_RUN_PARAMETERS:
+        report.error(name, f"the diagnostic run_parameters must be exactly {SPEC_DIAGNOSTIC_RUN_PARAMETERS}")
+    if diagnostic.get("limits") != SPEC_DIAGNOSTIC_LIMITS:
+        report.error(name, f"the diagnostic limits must be exactly {SPEC_DIAGNOSTIC_LIMITS} (docs/diagnostic-protocol.md)")
     # An image may be allowlisted only for a purpose whose run profile is defined, with fixed limits.
     for entry in (ctx["files"].get(P_ALLOWLIST) or {}).get("entries", []):
         profile = profiles.get(entry.get("purpose")) if isinstance(entry, dict) else None
+        if profile is not None and profile["id"] == "diagnostic" and P_DIAGNOSTIC_PROTOCOL not in ctx["files"]:
+            report.error(P_ALLOWLIST, f"a diagnostic image needs the diagnostic image protocol {P_DIAGNOSTIC_PROTOCOL} (CR-57)")
         if profile is None or profile["status"] != "normative" or "limits" not in profile:
             report.error(P_ALLOWLIST, f"an image with purpose {entry.get('purpose') if isinstance(entry, dict) else entry!r} "
                                       f"needs a normative run profile with fixed limits in {name} (SEC-15)")
@@ -3463,12 +3613,19 @@ def check_run_profiles(ctx: dict, report: Report) -> None:
         if not cases:
             report.error(P_RUN_PROFILE_VECTORS, f"no case for profile {pid}")
         for group in profile.get("docker_run_options", []):
-            if not any(c["expected"] == "non_conforming" and group[0] not in c["options"] for c in cases):
-                report.error(P_RUN_PROFILE_VECTORS, f"no non_conforming case of {pid} without {group[0]}")
-            if not any(c["expected"] == "non_conforming" and c["options"].count(group[0]) > 1 for c in cases):
-                report.error(P_RUN_PROFILE_VECTORS, f"no non_conforming case of {pid} with {group[0]} repeated (CR-76)")
-        if profile["status"] == "normative" and not any(c.get("after_image") for c in cases):
-            report.error(P_RUN_PROFILE_VECTORS, f"no case of {pid} with arguments after the image reference (CR-76)")
+            # Keyed on the whole group: two groups may share the flag (--ulimit core=0, --ulimit nofile=1024).
+            label = " ".join(group)
+            if not any(c["expected"] == "non_conforming" and _group_count(c["options"], group) == 0 for c in cases):
+                report.error(P_RUN_PROFILE_VECTORS, f"no non_conforming case of {pid} without {label}")
+            if not any(c["expected"] == "non_conforming" and _group_count(c["options"], group) > 1 for c in cases):
+                report.error(P_RUN_PROFILE_VECTORS, f"no non_conforming case of {pid} with {label} repeated (CR-76)")
+        if profile["status"] == "normative" and not any(c.get("after_image") and c["expected"] == "non_conforming"
+                                                        for c in cases):
+            report.error(P_RUN_PROFILE_VECTORS, f"no non_conforming case of {pid} with arguments after the image reference (CR-76)")
+        for form in profile.get("arguments", []):
+            if not any(c["expected"] == "conforming" and len(c.get("after_image", [])) == len(form)
+                       and c["after_image"][0] == form[0] for c in cases):
+                report.error(P_RUN_PROFILE_VECTORS, f"no conforming case of {pid} with the arguments {form}")
 
 
 def run_checks(ctx: dict, report: Report) -> None:
@@ -3498,6 +3655,257 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_helper_result_vectors(ctx, report)
     check_round_vectors(ctx, report)
     check_helper_timeouts(ctx, report)
+    check_diagnostic_protocol(ctx, report)
+
+
+# --------------------------------------------------------------------------
+# Diagnostic image protocol (CF16, CR-57, sprut-contracts#4; docs/diagnostic-protocol.md)
+# --------------------------------------------------------------------------
+
+SPEC_DIAGNOSTIC_PROTOCOL_VERSION = 1
+# Detail codes of SMOKE_TEST_FAILED in the order the verdict of one run checks them (section 5).
+SPEC_DIAGNOSTIC_DETAILS = [
+    "image_config_invalid", "container_config_mismatch", "oom_killed", "result_oversized", "result_missing", "result_malformed", "protocol_version_unsupported",
+    "result_schema_invalid", "result_mode_mismatch", "compute_failed", "state_write_failed", "state_read_failed",
+    "logs_failed", "compute_mismatch", "state_mismatch", "logs_missing", "exited_early", "stop_failed",
+]
+SPEC_DIAGNOSTIC_RUNS = [
+    {"mode": "write", "arguments": ["write", "{nonce}"], "checks": ["compute", "state_write", "logs"],
+     "verified_value": "compute"},
+    {"mode": "read", "arguments": ["read"], "checks": ["state_read", "logs"], "verified_value": "state_read"},
+]
+SPEC_DIAGNOSTIC_PROTOCOL_LIMITS = {"result_timeout_seconds": 60, "stop_timeout_seconds": 10, "stop_wait_seconds": 30,
+                                   "stdout_max_bytes": 4096, "stderr_max_bytes": 65536, "self_stop_seconds": 300}
+_VALUE_MISMATCH = {"compute": "compute_mismatch", "state_read": "state_mismatch"}
+_COMPUTE_CACHE: dict = {}
+
+
+def diagnostic_compute(prefix: str, nonce: str, rounds: int) -> str:
+    """Reference for docs/diagnostic-protocol.md section 4.1: h1 = SHA-256(UTF-8 of prefix + nonce),
+    h(k+1) = SHA-256(hk) over the 32 raw bytes, the value is hex(h_rounds) in lowercase."""
+    key = (prefix, nonce, rounds)
+    if key not in _COMPUTE_CACHE:
+        h = hashlib.sha256((prefix + nonce).encode("utf-8")).digest()
+        for _ in range(rounds - 1):
+            h = hashlib.sha256(h).digest()
+        _COMPUTE_CACHE[key] = h.hex()
+    return _COMPUTE_CACHE[key]
+
+
+def _observed_stdout(observed: dict) -> bytes:
+    if "stdout_base64" in observed:
+        return base64.b64decode(observed["stdout_base64"], validate=True)
+    return observed["stdout"].encode("utf-8")
+
+
+def _docker_bytes(text: str) -> int:
+    match = re.fullmatch(r"([0-9]+)([bkmg]?)", text)
+    if match is None:
+        return -1  # not a fixed size (a mutated or unresolved profile): never equal to an inspect value
+    return int(match.group(1)) * {"": 1, "b": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3}[match.group(2)]
+
+
+def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict) -> dict:
+    """Reference for docs/diagnostic-protocol.md section 2.1 (SR-1): what the container inspect after
+    the create must show, by check family, derived from the run profile, its limits and the journal."""
+    def value(flag):
+        token = next((g[1] for g in profile["docker_run_options"] if g[0] == flag and len(g) == 2), None)
+        if token is None:
+            return "="  # no such group: matches no inspect value
+        return profile.get("limits", {}).get(token[1:-1], token) if _PLACEHOLDER.fullmatch(token) else token
+    ulimits = []
+    for group in profile["docker_run_options"]:
+        if group[0] == "--ulimit":
+            uname, number = group[1].split("=", 1)
+            ulimits.append({"name": uname, "soft": int(number), "hard": int(number)})
+    return {
+        "identity": {"image": recorded["image_id"], "name": recorded["container_name"],
+                     "mounts": [{"type": "volume", "name": recorded["volume"], "driver": proto["state"]["volume_driver"],
+                                 "rw": True, "destination": proto["state"]["mount_target"]}]},
+        "isolation": {"privileged": False, "devices": [], "network_mode": value("--network"),
+                      "security_opt": [value("--security-opt")], "cap_add": [], "cap_drop": [value("--cap-drop")],
+                      "readonly_rootfs": True, "user": value("--user")},
+        "limits": {"memory": _docker_bytes(value("--memory")), "memory_swap": _docker_bytes(value("--memory-swap")),
+                   "nano_cpus": _docker_bytes(value("--cpus")) * 10 ** 9, "pids_limit": _docker_bytes(value("--pids-limit")),
+                   "ulimits": ulimits, "stop_signal": value("--stop-signal"), "log_type": value("--log-driver"),
+                   "log_max_size": value("--log-opt").split("=", 1)[1]},
+    }
+
+
+def _namespace_shared(mode: str) -> bool:
+    return mode == "host" or mode.startswith("container:")
+
+
+def diagnostic_config_verdict(proto: dict, profile: dict, recorded: dict, observed: dict):
+    """The checks before the start (SR-1): image_config_invalid, container_config_mismatch or None."""
+    image = observed["image"]
+    if RULE_SWITCHES["diagnostic_image_checked"] and \
+            (image["id"] != recorded["image_id"] or image["volumes"] or image["healthcheck"]):
+        return "image_config_invalid"
+    container = observed["container"]
+    for family, fields in diagnostic_expected_container(proto, profile, recorded).items():
+        if not RULE_SWITCHES[f"diagnostic_{family}_checked"]:
+            continue
+        for key, want in fields.items():
+            got = container[key]
+            if key == "ulimits":
+                got, want = sorted(got, key=lambda u: u["name"]), sorted(want, key=lambda u: u["name"])
+            if got != want:
+                return "container_config_mismatch"
+        if family == "isolation" and (_namespace_shared(container["pid_mode"]) or _namespace_shared(container["ipc_mode"])):
+            return "container_config_mismatch"
+    return None
+
+
+def diagnostic_run_verdict(proto: dict, result_schema: dict, profile: dict, case: dict):
+    """Reference for docs/diagnostic-protocol.md section 5: None when the run passes, otherwise the
+    detail code of SMOKE_TEST_FAILED (the first check that fails, in SPEC_DIAGNOSTIC_DETAILS order)."""
+    mode, nonce, observed = case["mode"], case["nonce"], case["observed"]
+    run = next(r for r in proto["runs"] if r["mode"] == mode)
+    limits = proto["limits"]
+    config = diagnostic_config_verdict(proto, profile, case["recorded"], observed)
+    if config is not None:
+        return config  # the container was never started: nothing else was observed
+    if observed["oom_killed"]:
+        return "oom_killed"
+    raw = _observed_stdout(observed)
+    if len(raw) > limits["stdout_max_bytes"]:
+        return "result_oversized"
+    if b"\n" not in raw:
+        return "result_missing"
+    line, rest = raw.split(b"\n", 1)
+    if rest and RULE_SWITCHES["diagnostic_single_line"]:
+        return "result_malformed"
+    try:
+        value = parse_hashable_bytes(line)
+    except CanonicalJsonError:
+        return "result_malformed"
+    if not isinstance(value, dict):
+        return "result_malformed"
+    version = value.get("protocol_version", proto["protocol_version"])
+    if RULE_SWITCHES["diagnostic_version_checked"] and \
+            (type(version) is not int or version != proto["protocol_version"]):
+        return "protocol_version_unsupported"
+    if schema_errors(value, result_schema, result_schema):
+        return "result_schema_invalid"
+    if value["mode"] != mode:
+        return "result_mode_mismatch"
+    for check in run["checks"]:
+        if value["checks"][check]["status"] == "fail":
+            return f"{check}_failed"
+    if RULE_SWITCHES["diagnostic_value_checked"]:
+        name = run["verified_value"]
+        want = diagnostic_compute(proto["compute"]["seed_prefix"], nonce, proto["compute"]["rounds"]) \
+            if name == "compute" else nonce
+        if value["checks"][name]["value"] != want:
+            return _VALUE_MISMATCH[name]
+    if RULE_SWITCHES["diagnostic_logs_checked"]:
+        stderr = observed["stderr"].encode("utf-8")[:limits["stderr_max_bytes"]]
+        complete = stderr.split(b"\n")[:-1]  # only lines that end with LF within the cap
+        if (proto["log_marker_prefix"] + mode).encode("utf-8") not in complete:
+            return "logs_missing"
+    if RULE_SWITCHES["diagnostic_stop_checked"]:
+        if observed["exited_before_stop"]:
+            return "exited_early"
+        if observed["running_after_stop"] and RULE_SWITCHES["diagnostic_running_after_stop"]:
+            return "stop_failed"  # CR-1: inspect shows ExitCode 0 while it runs, so the exit code proves nothing
+        if observed["exit_code"] != 0:
+            return "stop_failed"
+    return None
+
+
+def check_diagnostic_protocol(ctx: dict, report: Report) -> None:
+    name = P_DIAGNOSTIC_PROTOCOL
+    proto = ctx["files"].get(name)
+    result_schema = ctx["schemas"].get(P_DIAGNOSTIC_RESULT_SCHEMA)
+    profiles = ctx["files"].get(P_RUN_PROFILES)
+    if proto is None or result_schema is None or profiles is None:
+        report.error(name, "registry, result schema or run profiles missing")
+        return
+    if not validate_against(proto, "schemas/diagnostic-protocol.schema.json", name, ctx, report):
+        return
+    errors_before = len(report.errors)
+    profile = next((p for p in profiles["profiles"] if p["id"] == proto["run_profile"]), None)
+    params = {p["name"]: p["pattern"] for p in profiles["parameters"]}
+    if profile is None or profile["status"] != "normative":
+        report.error(name, f"run profile {proto['run_profile']} is not normative")
+        return
+    if proto["protocol_version"] != SPEC_DIAGNOSTIC_PROTOCOL_VERSION:
+        report.error(name, f"protocol_version must be {SPEC_DIAGNOSTIC_PROTOCOL_VERSION}")
+    if proto["runs"] != SPEC_DIAGNOSTIC_RUNS:
+        report.error(name, f"runs must be exactly {SPEC_DIAGNOSTIC_RUNS}")
+    if [r["arguments"] for r in proto["runs"]] != profile.get("arguments"):
+        report.error(name, f"the run arguments must equal the arguments of run profile {profile['id']}")
+    if ["--user", proto["image_user"]] not in profile.get("docker_run_options", []):
+        report.error(name, f"image_user must equal the --user of run profile {profile['id']}")
+    state = proto["state"]
+    mount = "^type=volume,source=" + state["volume_name_pattern"][1:-1] + ",target=" + state["mount_target"] + "$"
+    if params.get("state_mount") != mount:
+        report.error(name, f"the state volume must match the state_mount parameter: {mount}")
+    if not state["file"].startswith(state["mount_target"] + "/") or "/" in state["file"][len(state["mount_target"]) + 1:]:
+        report.error(name, "the state file must be directly inside the state mount")
+    if params.get("container_name") != state["container_name_pattern"] or \
+            state["container_name_pattern"] != state["volume_name_pattern"][:-1] + "-(write|read)$":
+        report.error(name, "container_name_pattern must be the volume name, - and the mode, and equal the "
+                           "container_name parameter of the run profiles (CR-2)")
+    if params.get("nonce") != proto["nonce_pattern"]:
+        report.error(name, "nonce_pattern must equal the nonce parameter of the run profiles")
+    if proto["limits"] != SPEC_DIAGNOSTIC_PROTOCOL_LIMITS:
+        report.error(name, f"limits must be exactly {SPEC_DIAGNOSTIC_PROTOCOL_LIMITS}")
+    if [d["id"] for d in proto["details"]] != SPEC_DIAGNOSTIC_DETAILS:
+        report.error(name, f"details must be exactly {SPEC_DIAGNOSTIC_DETAILS}, in this order")
+    for d in proto["details"]:
+        check_localized(d, "description", f"{name}: detail {d['id']}", report)
+    version = result_schema.get("properties", {}).get("protocol_version", {}).get("const")
+    if version != proto["protocol_version"]:
+        report.error(P_DIAGNOSTIC_RESULT_SCHEMA, "protocol_version const must equal the registry protocol_version")
+    result_checks = set(result_schema.get("properties", {}).get("checks", {}).get("properties", {}))
+    if result_checks != {c for r in proto["runs"] for c in r["checks"]}:
+        report.error(P_DIAGNOSTIC_RESULT_SCHEMA, "checks must be exactly the checks of the runs")
+    if len(report.errors) != errors_before:
+        return
+    report.ok()
+
+    vec = ctx["files"].get(P_DIAGNOSTIC_VECTORS)
+    if vec is None:
+        report.error(P_DIAGNOSTIC_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/diagnostic-run-vector.schema.json", P_DIAGNOSTIC_VECTORS, ctx, report):
+        return
+    names, details, passed = set(), set(), set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_DIAGNOSTIC_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        observed = case["observed"]
+        if ("stdout" in observed) == ("stdout_base64" in observed):
+            report.error(P_DIAGNOSTIC_VECTORS, f"{where}: exactly one of stdout and stdout_base64")
+            continue
+        recorded = case["recorded"]
+        if recorded["container_name"] != f"{recorded['volume']}-{case['mode']}":
+            report.error(P_DIAGNOSTIC_VECTORS, f"{where}: the recorded container name must be the volume name and the mode")
+            continue
+        got = diagnostic_run_verdict(proto, result_schema, profile, case)
+        want = case.get("detail")
+        if (case["expected"] == "pass") != (got is None) or got != want:
+            report.error(P_DIAGNOSTIC_VECTORS, f"{where}: expected {case['expected']} {want or ''}".rstrip()
+                                               + f", the protocol gives {got or 'pass'}")
+            continue
+        if got is None:
+            passed.add(case["mode"])
+        else:
+            details.add(got)
+            outcome = (case["reason_code"], case["expected_next_state"], case["expected_event"])
+            if outcome != SPEC_FAILURE_CLASSES["smoke_test_failed"]:
+                report.error(P_DIAGNOSTIC_VECTORS, f"{where}: a failed run is {SPEC_FAILURE_CLASSES['smoke_test_failed']}")
+                continue
+        report.ok()
+    for mode in sorted({r["mode"] for r in proto["runs"]} - passed):
+        report.error(P_DIAGNOSTIC_VECTORS, f"no passing case of the {mode} run")
+    for detail in SPEC_DIAGNOSTIC_DETAILS:
+        if detail not in details:
+            report.error(P_DIAGNOSTIC_VECTORS, f"no case with the detail {detail}")
 
 
 # --------------------------------------------------------------------------
@@ -4274,6 +4682,7 @@ def _docker_desktop_by_operating_system_only(ctx):
 
 def _allowlist_diagnostic_without_limits(ctx):
     ctx["codeowners"] = True
+    _run_profile(ctx, "diagnostic").pop("limits")
     ctx["files"][P_ALLOWLIST]["entries"].append(
         {"repository": "ghcr.io/alexindacomp/sprut-diagnostic", "digest": "sha256:" + "2" * 64, "purpose": "diagnostic",
          "platform": "linux/amd64", "min_client_version": "0.3.0"})
@@ -4284,6 +4693,78 @@ def _allowlist_diagnostic_without_limits(ctx):
 def _helper_cancelled_outcome_removed(ctx):
     outcome = ctx["files"][P_HELPER_RESULT_SCHEMA]["properties"]["outcome"]
     outcome["enum"] = [v for v in outcome["enum"] if v != "cancelled"]
+
+
+# --- sprut-contracts 0.5.0 (#7, #4) ---
+
+def _engine_condition_to_failed(ctx):
+    _failure_class(ctx, "engine_daemon_stopped")["to"] = "FAILED"
+
+
+def _engine_condition_dropped_from_smoke(ctx):
+    table = ctx["files"][P_STEP_FAILURES]["states"]["SMOKE_TEST"]["linux"]
+    table.remove("engine_permission_denied")
+
+
+def _engine_condition_in_probing(ctx):
+    ctx["files"][P_STEP_FAILURES]["states"]["PROBING"]["linux"].insert(1, "engine_daemon_stopped")
+
+
+def _warning_severity_dropped(ctx):
+    entry = next(e for e in ctx["files"][P_REASON_CODES]["reason_codes"] if e["code"] == "WSL_RESOURCES_MISMATCH")
+    entry.pop("severity")
+
+
+def _warning_as_guard_reason(ctx):
+    guard = _guard(ctx, "ENGINE_CHECK", "SMOKE_TEST")
+    guard["on_reject"]["WSL_RESOURCES_MISMATCH"] = {"to": "ACTION_REQUIRED", "event": "error"}
+
+
+def _diagnostic_result_open(ctx):
+    ctx["files"][P_DIAGNOSTIC_RESULT_SCHEMA]["additionalProperties"] = True
+
+
+def _diagnostic_check_detail_free_text(ctx):
+    ctx["files"][P_DIAGNOSTIC_RESULT_SCHEMA]["$defs"]["detail"]["pattern"] = "^.*$"
+
+
+def _diagnostic_read_gets_nonce(ctx):
+    _run_profile(ctx, "diagnostic")["arguments"].append(["read", "{nonce}"])
+
+
+def _diagnostic_compute_rounds_changed(ctx):
+    ctx["files"][P_DIAGNOSTIC_PROTOCOL]["compute"]["rounds"] = 1000
+
+
+def _diagnostic_memory_raised(ctx):
+    _run_profile(ctx, "diagnostic")["limits"]["memory_limit"] = "2g"
+
+
+def _diagnostic_details_reordered(ctx):
+    details = ctx["files"][P_DIAGNOSTIC_PROTOCOL]["details"]
+    details[0], details[1] = details[1], details[0]
+
+
+def _diagnostic_stdout_cap_raised(ctx):
+    ctx["files"][P_DIAGNOSTIC_PROTOCOL]["limits"]["stdout_max_bytes"] = 1048576
+
+
+def _diagnostic_core_dumps_allowed(ctx):
+    profile = _run_profile(ctx, "diagnostic")
+    profile["docker_run_options"] = [g for g in profile["docker_run_options"] if g != ["--ulimit", "core=0"]]
+
+
+def _diagnostic_name_free_form(ctx):
+    for p in ctx["files"][P_RUN_PROFILES]["parameters"]:
+        if p["name"] == "container_name":
+            p["pattern"] = "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+
+
+def _diagnostic_name_optional(ctx):
+    profile = _run_profile(ctx, "diagnostic")
+    profile["docker_run_options"] = [g for g in profile["docker_run_options"] if g[0] != "--name"]
+    profile["other_options"].append(["--name", "{container_name}"])
+    profile["run_parameters"].remove("container_name")
 
 
 SELF_TEST_MUTATIONS = [
@@ -4576,6 +5057,40 @@ SELF_TEST_MUTATIONS = [
     ("helper cancel: a pending reboot lost to the cancel", _switch_off("helper_cancel_reboot_wins"), "all"),
     ("helper cancel: a requested cancel ignored after a completed batch", _switch_off("helper_cancel_request_applied"), "all"),
     ("helper result schema: outcome cancelled removed", _helper_cancelled_outcome_removed, "all"),
+    # 0.5.0: sprut-contracts#7, engine conditions after PROBING, re-hash, the CR05 warning
+    ("step failures: a stopped daemon in ENGINE_CHECK goes to FAILED", _engine_condition_to_failed, "all"),
+    ("step failures: ENGINE_PERMISSION_DENIED not a class of SMOKE_TEST", _engine_condition_dropped_from_smoke, "all"),
+    ("step failures: a stopped daemon in PROBING is a failure, not a plan", _engine_condition_in_probing, "all"),
+    ("reason codes: WSL_RESOURCES_MISMATCH without severity warning", _warning_severity_dropped, "all"),
+    ("reason codes: a warning used as a guard rejection", _warning_as_guard_reason, "all"),
+    ("events: a warning code accepted in an error event", _switch_off("warning_codes_only_in_progress"), "all"),
+    ("WSL resources: MemTotal must equal the configured memory exactly", _switch_off("effective_memory_tolerance"), "all"),
+    # 0.5.0: sprut-contracts#4, the diagnostic image protocol
+    ("run profiles: diagnostic without --user", _diagnostic_drop_group("--user"), "all"),
+    ("run profiles: diagnostic without its state volume", _diagnostic_drop_group("--mount"), "all"),
+    ("run profiles: diagnostic without --memory-swap", _diagnostic_drop_group("--memory-swap"), "all"),
+    ("run profile: the read run gets the nonce", _diagnostic_read_gets_nonce, "all"),
+    ("run profile: diagnostic memory limit raised", _diagnostic_memory_raised, "all"),
+    ("diagnostic: compute value not compared", _switch_off("diagnostic_value_checked"), "all"),
+    ("diagnostic: graceful stop not checked", _switch_off("diagnostic_stop_checked"), "all"),
+    ("diagnostic: stderr marker not checked", _switch_off("diagnostic_logs_checked"), "all"),
+    ("diagnostic: data after the result line accepted", _switch_off("diagnostic_single_line"), "all"),
+    ("diagnostic: protocol version not checked before the schema", _switch_off("diagnostic_version_checked"), "all"),
+    ("diagnostic: result format open to extra members", _diagnostic_result_open, "all"),
+    ("diagnostic: free-text detail accepted", _diagnostic_check_detail_free_text, "all"),
+    ("diagnostic: compute rounds changed", _diagnostic_compute_rounds_changed, "all"),
+    ("diagnostic: detail order changed", _diagnostic_details_reordered, "all"),
+    ("diagnostic: stdout cap raised", _diagnostic_stdout_cap_raised, "all"),
+    # 0.5.0 rework round 1
+    ("run profiles: diagnostic without --ulimit core=0", _diagnostic_core_dumps_allowed, "all"),
+    ("run profiles: diagnostic name free-form", _diagnostic_name_free_form, "all"),
+    ("run profiles: diagnostic name optional", _diagnostic_name_optional, "all"),
+    ("run profile: name not bound to the volume and mode", _switch_off("diagnostic_name_bound"), "all"),
+    ("diagnostic: still running after the stop accepted", _switch_off("diagnostic_running_after_stop"), "all"),
+    ("diagnostic: image config not checked before the create", _switch_off("diagnostic_image_checked"), "all"),
+    ("diagnostic: container image, name or mounts not checked", _switch_off("diagnostic_identity_checked"), "all"),
+    ("diagnostic: container isolation not checked", _switch_off("diagnostic_isolation_checked"), "all"),
+    ("diagnostic: container limits not checked", _switch_off("diagnostic_limits_checked"), "all"),
 ]
 
 

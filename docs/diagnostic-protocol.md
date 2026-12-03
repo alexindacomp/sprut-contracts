@@ -1,0 +1,335 @@
+# Diagnostic image protocol (CF16, CR-57)
+
+Status: normative from sprut-contracts 0.5.0 (sprut-contracts#4). Files:
+`registry/diagnostic-protocol.json`, `schemas/diagnostic-protocol.schema.json`,
+`schemas/diagnostic-result.schema.json`, the `diagnostic` profile of
+`registry/run-profiles.json`, `test-vectors/diagnostic-runs/`,
+`test-vectors/run-profiles/`. Reference: `diagnostic_run_verdict` and
+`diagnostic_compute` in `tools/validate.py`.
+
+CF16 sets READY only after a diagnostic container checked compute, the write
+and read of persistent state, logs and stop. Before 0.5.0 the smoke test was
+"the image's default command exited 0". This document replaces that: READY
+needs both runs below to pass. The allowlist stays empty until a diagnostic
+image that implements this protocol is released through the trusted process
+(`docs/images-and-ownership.md` section 2, `SECURITY.md`); nothing here names
+a digest. GPU checks are not part of protocol version 1 (C1 needs none;
+CF16 lists none).
+
+## 1. Overview
+
+One smoke test is two runs of the allowlisted diagnostic image, each a new
+container, on one new Sprut-owned named volume:
+
+| Run | Arguments after the image | The image | The client verifies |
+|---|---|---|---|
+| 1 `write` | `write <nonce>` | computes, writes the nonce to the volume, writes a stderr marker, prints the result line, waits for SIGTERM | the result, the compute value, the marker, a graceful stop |
+| 2 `read` | `read` | reads the token from the volume, writes a stderr marker, prints the result line, waits for SIGTERM | the result, the value read equals the nonce, the marker, a graceful stop |
+
+Run 2 gets no nonce, so it can only report what is on the volume. A fresh
+random nonce per smoke test and a fresh volume prove that the state was
+written by run 1 and survived the removal of its container; the image cannot
+contain it and no earlier smoke test can have left it.
+
+## 2. Container start
+
+Every run is started with the `diagnostic` run profile of
+`registry/run-profiles.json` and nothing else (`docs/images-and-ownership.md`
+section 5): image by digest from the bundled allowlist (`--pull=never`), no
+network, `--cap-drop ALL`, `no-new-privileges`, read-only root filesystem,
+user `65532:65532` (never root), pids 64, memory 256 MiB with no swap
+(`--memory-swap` equal to `--memory`), 1 CPU, stop signal SIGTERM, the
+`json-file` log driver with `max-size=1m`, no core dumps (`--ulimit core=0`),
+at most 1024 open files (`--ulimit nofile=1024`), the mandatory name
+`sprut-diag-<32 hex>-<mode>` (section 3 rule 3) and exactly one mount: the
+state volume at `/sprut/state`. No other mount (no bind mount, no Docker
+socket, no tmpfs), no device, no `privileged`, no added capability, no
+environment, no entrypoint override. The labels are the ownership labels
+(`registry/ownership.json`). After the image reference exactly one of the
+profile's `arguments` follows (`write <nonce>` or `read`). The name ends with
+the volume's 32 hex digits and the mode of the run (the first argument), so
+`--name sprut-diag-<hex>-read` with `write <nonce>` does not conform.
+
+With the Engine API (Go SDK): `ContainerCreate` with the container name as
+its name argument; `Config` = {`Image`, `Labels`, `User: "65532:65532"`,
+`StopSignal: "SIGTERM"`, `Cmd`: the arguments} and nothing else;
+`HostConfig` = {`NetworkMode: "none"`, `CapDrop: ["ALL"]`,
+`SecurityOpt: ["no-new-privileges"]`, `ReadonlyRootfs: true`,
+`Resources.PidsLimit: 64`, `Resources.Memory` = `Resources.MemorySwap` =
+268435456, `Resources.NanoCPUs: 1000000000`,
+`Resources.Ulimits: [{Name: "core", Soft: 0, Hard: 0}, {Name: "nofile", Soft: 1024, Hard: 1024}]`,
+`LogConfig: {Type: "json-file", Config: {"max-size": "1m"}}`,
+`Mounts: [{Type: "volume", Source: <volume>, Target: "/sprut/state"}]`}, every
+other field at its zero value (no `ReadOnly`, `VolumeOptions`, `Binds`,
+`Tmpfs`, `Devices`, `Privileged`, `CapAdd`, `PortBindings`, `AutoRemove`:
+`--rm` is not used, the client removes the container itself).
+
+The endpoint, Docker Desktop and allowlist checks of
+`docs/images-and-ownership.md` section 5 rule 6 precede each run.
+
+### 2.1. Checks before the start (SR-1)
+
+The create request alone does not prove what the engine made of it (an image
+`VOLUME` adds an anonymous volume, an engine or plugin may add defaults).
+Reference: `diagnostic_config_verdict` in `tools/validate.py`.
+
+1. **Before the create**, inspect the image by the reference that was pulled:
+   its `Id` must equal the image id recorded in the journal at IMAGE_PULL
+   (`docs/images-and-ownership.md` section 4 rule 8; recorded after a pull and
+   when the image was already present),
+   `Config.Volumes` must be empty or absent, and `Config.Healthcheck` absent
+   (or `Test: ["NONE"]`). Otherwise `image_config_invalid`; no container is
+   created.
+2. **After the create and before the start**, inspect the container. It must
+   show, field by field (a null list counts as empty, a null `PidsLimit` or
+   `Ulimits` counts as unset, and the leading `/` that the engine puts on
+   `Name` is removed before the comparison):
+   - identity: `Image` = the recorded image id; `Name` = the recorded name;
+     `Mounts` exactly one entry {`Type: "volume"`, `Name`: the recorded
+     volume, `Driver: "local"`, `RW: true`, `Destination: "/sprut/state"`};
+   - isolation: `HostConfig.Privileged` false, `HostConfig.Devices` empty,
+     `PidMode` and `IpcMode` neither `host` nor `container:<id>` (the engine
+     defaults are accepted), `NetworkMode` `none`, `SecurityOpt` exactly
+     `["no-new-privileges"]`, `CapAdd` empty, `CapDrop` exactly `["ALL"]`,
+     `ReadonlyRootfs` true, `Config.User` `65532:65532`;
+   - limits: `Memory` and `MemorySwap` 268435456, `NanoCpus` 1000000000,
+     `PidsLimit` 64, `Ulimits` exactly core 0/0 and nofile 1024/1024 (any
+     order), `Config.StopSignal` `SIGTERM`, `LogConfig` `json-file` with
+     `max-size` `1m`.
+
+   Any difference: `container_config_mismatch`; the container is never
+   started and is removed (section 5 step 7).
+
+Both details are SMOKE_TEST_FAILED, like every other detail: it is the smoke
+test's own verification and the next action is the same (export diagnostics,
+check the engine, run setup again). MANIFEST_POLICY_VIOLATION is not used: it
+reports a user or task manifest that breaks policy, and no manifest is
+involved here.
+
+## 3. Nonce and state volume
+
+1. **Nonce.** 32 bytes from the operating system's cryptographic random
+   source, as 64 lowercase hex digits; a new one for every smoke test. It is
+   not a secret and may be logged.
+2. **Volume name.** `sprut-diag-` followed by 32 lowercase hex digits from
+   16 cryptographically random bytes; a new one for every smoke test.
+3. **Journal first.** The container names are derived from the volume name:
+   `sprut-diag-<32 hex>-write` and `sprut-diag-<32 hex>-read` (`--name` is
+   mandatory, `registry/run-profiles.json` parameter `container_name`). The
+   client records the volume name and both container names in the
+   BootstrapJournal (atomic write) before it creates the volume or any
+   container, and the container id after each create. A crash between a
+   create and the next journal write can still leave a resource behind, but
+   always one with a recorded name, which the next start finds by that name
+   (rule 6). A create that fails with a name conflict (HTTP 409) is
+   FOREIGN_RESOURCE (ACTION_REQUIRED): the client never creates a diagnostic
+   container under a name it did not record first, so a conflict on a fresh
+   name is not its own.
+4. **Create.** Inspect the name first: it must not exist; an existing volume
+   with that name is FOREIGN_RESOURCE (ACTION_REQUIRED) and is not touched.
+   Create it with the `local` driver, **no driver options** (a driver option
+   could bind a host path) and the ownership labels; inspect it again: driver
+   `local`, no options, labels as created, otherwise FOREIGN_RESOURCE. With
+   the Engine API: `VolumeCreate{Name, Driver: "local", Labels}`, empty
+   `DriverOpts`.
+5. **Ownership inside the volume.** The image contains the directory
+   `/sprut/state` owned by `65532:65532`, mode 0700. Mounting the new, empty
+   volume there copies that ownership into it (Docker's copy-up of a named
+   volume; therefore no `volume-nocopy`), so the non-root user can write.
+6. **Cleanup.** After the last run, and after any failure, timeout or
+   cancel, the client removes the containers and then the volume. The same
+   applies to a leftover recorded in the journal on the next start (the
+   journal is a hint; the engine is inspected again). Each resource is found
+   by its recorded name (a container also by its recorded id, if any):
+   - not found: nothing to do, the record is dropped;
+   - found without the ownership labels, or a container whose image is not
+     the recorded image id, or a volume with another driver or with driver
+     options: FOREIGN_RESOURCE (ACTION_REQUIRED), not touched;
+   - a Sprut container (labels match): force-removed, also when it is still
+     running (`ContainerRemove{Force: true, RemoveVolumes: true}`, `docker rm
+     -f -v`); `RemoveVolumes` removes no named volume, only an anonymous one
+     the image might have added despite section 2.1;
+   - the volume: removed by name once no container uses it. If containers
+     use it (`docker ps -a --filter volume=<name>`), those that are the
+     recorded Sprut containers of this smoke test are removed first as above;
+     any other container using it is FOREIGN_RESOURCE (ACTION_REQUIRED) and
+     neither it nor the volume is touched.
+
+   If a removal fails, the operation ends with ENGINE_COMMAND_FAILED and the
+   record stays in the journal.
+7. **Volume size (accepted risk).** The `local` driver has no quota, so the
+   state volume is not size-limited. The risk is accepted: the image is
+   trusted (allowlisted by digest), writes one 65-byte file, runs for at most
+   `result_timeout_seconds` + `stop_wait_seconds` per run, and the volume is
+   removed after the smoke test.
+
+## 4. The image
+
+The diagnostic image is a release artefact of the worker-image repository
+(multi-stage, base pinned by digest, locked dependencies, no build tools,
+credentials or model weights in the final stage). Normative behaviour, as the
+program set as the image's exec-form `ENTRYPOINT` (absolute path), running as
+`USER 65532:65532`:
+
+1. **Arguments.** Exactly `write <nonce>` (nonce matching
+   `^[0-9a-f]{64}$`) or `read`. Anything else: print nothing on stdout, exit
+   with status 2.
+2. **Signals.** Install a SIGTERM handler first (as PID 1 no default action
+   applies).
+3. **Marker.** Write the line `SPRUT_DIAGNOSTIC_LOG <mode>` and LF to
+   stderr and flush it. `logs` is `pass` when that write succeeded.
+4. **Write run.** `compute` (section 4.1). `state_write`: write
+   `<nonce>` and LF to `/sprut/state/diagnostic-token.tmp`, fsync, rename to
+   `/sprut/state/diagnostic-token`, fsync the directory, read the file back
+   and compare.
+5. **Read run.** `state_read`: read `/sprut/state/diagnostic-token`; it must
+   be exactly 64 lowercase hex digits and LF; `value` is the 64 digits.
+6. **Result.** Print the result line (section 4.2) and LF to stdout and flush
+   it. Print nothing else on stdout, ever. Keep stderr below 64 KiB.
+7. **Stop.** Wait for SIGTERM; on SIGTERM exit with status 0 within 2
+   seconds. If no SIGTERM arrives within `self_stop_seconds` (300) after the
+   result was printed, exit with status 3 (an orphaned container ends by
+   itself).
+8. Use no network; write to no path other than `/sprut/state`; read no
+   environment for behaviour. The root filesystem is read-only; Docker still
+   provides a writable `/dev/shm` (a 64 MiB tmpfs, charged to the memory
+   limit), which the image does not use. The image declares no `VOLUME` and
+   no `HEALTHCHECK` (section 2.1).
+
+### 4.1. Compute
+
+`h1 = SHA-256(UTF-8("sprut-diagnostic-compute:" + nonce))`,
+`h(k+1) = SHA-256(hk)` over the 32 raw bytes, for 100000 rounds in total;
+`value` is `h100000` as 64 lowercase hex digits. The client computes the same
+value itself (Java `MessageDigest`, Go `crypto/sha256`) and compares it. For
+the example nonce `5f0c7b2a…3e4f50` of the vectors the value is
+`40673cb19c8d1d1042ce9bebe1c8316a50d916f5b38f85d61291c010c18437d9`.
+
+### 4.2. Result line
+
+One JSON object, `schemas/diagnostic-result.schema.json`, for example (write
+run):
+
+```json
+{"kind":"sprut_diagnostic_result","protocol_version":1,"mode":"write","checks":{"compute":{"status":"pass","detail":"ok","value":"40673cb1…37d9"},"state_write":{"status":"pass","detail":"ok"},"logs":{"status":"pass","detail":"ok"}}}
+```
+
+- `kind` is `sprut_diagnostic_result`, `protocol_version` is 1, `mode` is
+  the run's mode.
+- Write run: exactly `compute`, `state_write`, `logs`. Read run: exactly
+  `state_read`, `logs`.
+- Each check: `status` `pass` or `fail`; `detail` `ok` for a pass, otherwise
+  a lower_snake code of at most 64 characters chosen by the image
+  (suggested: `compute_error`, `state_dir_missing`, `state_not_writable`,
+  `state_readback_mismatch`, `state_io_error`, `state_missing`,
+  `state_malformed`, `stderr_write_failed`). The client records and shows it
+  but never interprets it.
+- `compute.value` and `state_read.value` (64 lowercase hex digits) are
+  present exactly when the check passed.
+- **Extra fields: refused.** The format is closed at every level; a new
+  member or check needs a new `protocol_version`, and a client refuses any
+  version but its own (fail closed). A newer image is reported as
+  `protocol_version_unsupported`, not as a schema error.
+
+## 5. One run, step by step (client)
+
+Limits (`registry/diagnostic-protocol.json` `limits`):
+`result_timeout_seconds` 60, `stop_timeout_seconds` 10, `stop_wait_seconds`
+30, `stdout_max_bytes` 4096, `stderr_max_bytes` 65536.
+
+1. Inspect the image (section 2.1 rule 1). The container name is already in
+   the journal (section 3 rule 3). Create the container (section 2) under
+   that name, record its id, inspect it (section 2.1 rule 2). If either check
+   fails, go to step 7 without starting it.
+2. Start it. Read its stdout through the engine's log interface (follow, or
+   polling at most every 500 ms) until an LF arrived, `stdout_max_bytes`
+   bytes arrived without an LF, `result_timeout_seconds` passed since the
+   start, or the container ended.
+3. **Stop observation (CR-4).** Inspect the container immediately before the
+   stop request. `State.Running` false: it ended by itself
+   (`exited_before_stop` true) and no stop is requested. Otherwise request
+   the stop (SIGTERM, grace `stop_timeout_seconds`; `docker stop -t 10`,
+   `ContainerStop` with timeout 10) and wait for the end at most
+   `stop_wait_seconds` (`ContainerWait` with condition `not-running` and a
+   deadline).
+4. Inspect: `State.Running`, `State.ExitCode`, `State.OOMKilled`. Still
+   running after the wait (`running_after_stop` true; the engine reports
+   `ExitCode` 0 while a container runs, so the exit code proves nothing
+   then): the run fails with `stop_failed` at rule 14 below; for the
+   classification of the wait this is `diagnostic` / `wait_timed_out`,
+   container `running`. No answer from the engine: ENGINE_COMMAND_FAILED.
+5. Read the logs: stdout at most `stdout_max_bytes` + 1 bytes (the whole
+   stdout of the run), stderr at most `stderr_max_bytes` bytes; also when the
+   container is still running (the logs so far).
+6. **Untrusted output (SR-4).** The client only parses stdout and searches
+   stderr for the marker line. Neither is stored, shown or exported: not in
+   the journal, the technical log, the diagnostics export or any UI. Only the
+   verdict, the detail code and, for a result that passed the schema, its
+   validated fields (`mode`, the check statuses and `detail` codes, which
+   match `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, and the hex values) may be
+   recorded.
+7. Remove the container by its recorded name or id with force (a container
+   still running is killed and removed) and `RemoveVolumes: true`
+   (`docker rm -f -v`; section 3 rule 6).
+8. Decide (`diagnostic_run_verdict`); the first rule that applies gives the
+   detail code, in this order. Each rule only applies when all rules before
+   it passed; rules 1 and 2 end the run before the start, so nothing after
+   them is observed.
+
+| # | Condition | Detail |
+|---|---|---|
+| 1 | image id is not the one recorded at the pull, or the image declares `Volumes` or a `Healthcheck` (section 2.1 rule 1) | `image_config_invalid` |
+| 2 | the container inspect after the create differs from the profile (section 2.1 rule 2) | `container_config_mismatch` |
+| 3 | `State.OOMKilled` | `oom_killed` |
+| 4 | stdout longer than `stdout_max_bytes` | `result_oversized` |
+| 5 | no LF on stdout | `result_missing` |
+| 6 | data after the first LF; the line is not strict UTF-8 JSON (docs/canonical-json.md restrictions) or not an object | `result_malformed` |
+| 7 | `protocol_version` present and not the integer 1 (a JSON `true` or `1.0` is not the integer 1; `1.0` is already refused at rule 6) | `protocol_version_unsupported` |
+| 8 | fails `schemas/diagnostic-result.schema.json` (missing or extra member or check, wrong type or format; every pattern is a full match, `docs/canonical-json.md` section 3.2, so a trailing LF inside a string fails) | `result_schema_invalid` |
+| 9 | `mode` is not the run's mode | `result_mode_mismatch` |
+| 10 | a check of the run reports `fail`, in the run's check order | `compute_failed`, `state_write_failed`, `state_read_failed`, `logs_failed` |
+| 11 | write: `compute.value` differs from the client's value; read: `state_read.value` differs from the nonce | `compute_mismatch`, `state_mismatch` |
+| 12 | the line `SPRUT_DIAGNOSTIC_LOG <mode>` (exact bytes, LF-terminated) is not among the complete lines of the first `stderr_max_bytes` of stderr | `logs_missing` |
+| 13 | the container ended before the stop was requested (step 3) | `exited_early` |
+| 14 | still running `stop_wait_seconds` after the stop request (step 4); the exit code is not read | `stop_failed` |
+| 15 | exit status after the stop not 0 (137 after SIGKILL) | `stop_failed` |
+| – | none of these | pass |
+
+Rule 14 does not short-circuit the earlier rules: a container that is still
+running but printed a bad result or no marker is reported with that earlier
+detail (vector `write-still-running-after-stop-logs-missing`); either way it
+is force-removed in step 7.
+
+Garbage, oversized, missing output, a missing check, a failed check, a wrong
+protocol version, a timeout and extra fields each have a vector in
+`test-vectors/diagnostic-runs/cases.json`.
+
+## 6. The smoke test and its transitions
+
+1. Leftovers of an earlier smoke test recorded in the journal are removed
+   (section 3 rule 6).
+2. New nonce and volume (section 3); run 1 `write`; if it passes, run 2
+   `read` on the same volume in a new container; then cleanup.
+3. Both passed: SMOKE_TEST → READY with a state event.
+4. A run failed: SMOKE_TEST → FAILED, reason code SMOKE_TEST_FAILED, error
+   event; run 2 is not started after a failed run 1. The detail is recorded
+   as `smoke_test_detail` = `<mode>/<detail>` (for example
+   `read/state_mismatch`) in the BootstrapJournal, the technical log and the
+   diagnostics export; it is not a member of OperationEvent v1 (a client may
+   name it in the event's message). No new reason code: the next action is
+   the same for every detail (export diagnostics, check the engine, run
+   setup again), and spec 8.3 lists SMOKE_TEST_FAILED for exactly this.
+5. An engine command around the runs that fails (volume inspect or create,
+   container create, start, logs, stop, wait, inspect, remove) is
+   ENGINE_COMMAND_FAILED → FAILED; positive evidence of an engine condition
+   is its class → ACTION_REQUIRED (`docs/installation-plan.md` section 8.4);
+   a name collision (an existing volume name, HTTP 409 on a container
+   create) or a resource that is not Sprut's is FOREIGN_RESOURCE →
+   ACTION_REQUIRED (section 3 rules 3, 4 and 6).
+6. A user cancel stops and removes the running container (by its recorded
+   name, with force) and removes the volume, then CANCELLED.
+7. A process or computer restart resumes through PROBING; the smoke test
+   starts again from step 1 with a new nonce and volume.
+
+The worst case takes about 2 × (60 + 30) seconds plus engine time; no other
+smoke-test timeout applies.

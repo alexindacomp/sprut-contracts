@@ -1,6 +1,6 @@
 # WSL resources (Windows, CR01–CR07)
 
-Status: normative from sprut-contracts 0.2.0. Files:
+Status: normative from sprut-contracts 0.2.0; rule 5 made exact in 0.5.0. Files:
 `schemas/wsl-resources.schema.json`, `test-vectors/wsl-resources/cases.json`.
 Sprut Desktop only; the Linux client has no WSL.
 
@@ -68,6 +68,28 @@ again.
 5. **Verify** (CR05). After the restart the effective memory and CPU count are
    read inside the Sprut distribution and used as the budget (CF24); a
    difference from the configured values is a warning with a reason.
+   From 0.5.0 (sprut-contracts#7) the rule is exact:
+   - Every PROBING on Windows reads, inside the Sprut distribution,
+     `MemTotal` of `/proc/meminfo` (KiB) and the number of online logical
+     processors, and compares them with `memory` and `processors` as in
+     effect in the `[wsl2]` section of `.wslconfig`, whoever set them. A key
+     that is not set is not compared (WSL defaults are not predicted).
+   - `memory` (`<n>MB` = n·2^20 bytes, `<n>GB` = n·2^30 bytes) matches when
+     85% of it ≤ `MemTotal`·1024 ≤ it (the kernel reserves memory, so
+     `MemTotal` is a little lower; the 85% bound is provisional and is fixed
+     at S−1 with measurements). `processors` matches when it equals the
+     online logical processors (WSL caps it at the host's count).
+   - A difference is the warning WSL_RESOURCES_MISMATCH (severity `warning`
+     in `registry/reason-codes.json`): one OperationEvent of type
+     `progress` in PROBING with that reason code and a message that names the
+     keys and both values; nothing else changes. It is not a state, not a
+     guard or failure reason and ends no command; the bootstrap continues,
+     and the effective values are the budget.
+   - A probe that cannot read the values is `wsl_command_failed` as any other
+     probe through `wsl.exe` (`docs/installation-plan.md` section 8.2), never
+     this warning.
+   - Reference `effective_resources_mismatch` in `tools/validate.py`; vectors
+     `effective_resources_cases` in `test-vectors/wsl-resources/cases.json`.
 6. **Consistent limits** (CR06). Task and model limits never exceed the VM
    resources with a 20% reserve; lowering resources below current limits
    offers to lower the limits or cancel (WSL_RESOURCES_INSUFFICIENT).

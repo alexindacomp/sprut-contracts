@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/diagnostic-protocol.schema.json",
+  "title": "Diagnostic image protocol",
+  "description": "Format of registry/diagnostic-protocol.json (docs/diagnostic-protocol.md, CF16, CR-57, sprut-contracts 0.5.0). It fixes how the smoke test runs the allowlisted diagnostic image (two runs on one Sprut-owned state volume, through the run profile `run_profile`), what the image prints and how the client decides each run. tools/validate.py checks it against registry/run-profiles.json and schemas/diagnostic-result.schema.json.",
+  "type": "object",
+  "required": ["kind", "schema_version", "protocol_version", "run_profile", "image_user", "state", "nonce_pattern", "runs", "compute", "log_marker_prefix", "limits", "details"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "diagnostic_protocol"},
+    "schema_version": {"type": "integer", "const": 1},
+    "protocol_version": {
+      "description": "Version of the result format and of the image behaviour. A client accepts only this version (protocol_version_unsupported otherwise); a change of either is a new version.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "run_profile": {"const": "diagnostic"},
+    "image_user": {
+      "description": "uid:gid the container runs as (docker run --user); the image owns its state directory with it.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$"
+    },
+    "state": {
+      "type": "object",
+      "required": ["volume_name_pattern", "container_name_pattern", "volume_driver", "mount_target", "file"],
+      "additionalProperties": false,
+      "properties": {
+        "volume_name_pattern": {"description": "Anchored pattern of the name of the state volume of one smoke test.", "type": "string", "minLength": 3},
+        "container_name_pattern": {"description": "Anchored pattern of the name of a diagnostic container: the volume name, - and the mode of the run (0.5.0, CR-2). Equal to the container_name parameter of the run profiles.", "type": "string", "minLength": 3},
+        "volume_driver": {"description": "The volume is created with this driver and without driver options.", "const": "local"},
+        "mount_target": {"type": "string", "pattern": "^(/[a-z0-9_-]+)+$"},
+        "file": {"description": "The file the write run creates and the read run reads, directly inside mount_target.", "type": "string", "pattern": "^(/[a-z0-9_.-]+)+$"}
+      }
+    },
+    "nonce_pattern": {"type": "string", "minLength": 3},
+    "runs": {
+      "description": "The runs of one smoke test, in order; each a new container on the same state volume.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["mode", "arguments", "checks", "verified_value"],
+        "additionalProperties": false,
+        "properties": {
+          "mode": {"enum": ["write", "read"]},
+          "arguments": {"description": "Equal to one of the `arguments` of the run profile.", "type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+          "checks": {"description": "The checks the result of this run contains, in the order the verdict reads them.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["compute", "state_write", "state_read", "logs"]}},
+          "verified_value": {"description": "The check whose value the client compares with its own expectation.", "enum": ["compute", "state_read"]}
+        }
+      }
+    },
+    "compute": {
+      "type": "object",
+      "required": ["seed_prefix", "rounds"],
+      "additionalProperties": false,
+      "properties": {
+        "seed_prefix": {"type": "string", "minLength": 1},
+        "rounds": {"type": "integer", "minimum": 1, "maximum": 10000000}
+      }
+    },
+    "log_marker_prefix": {"description": "The image writes the line <prefix><mode> to stderr.", "type": "string", "minLength": 1},
+    "limits": {
+      "type": "object",
+      "required": ["result_timeout_seconds", "stop_timeout_seconds", "stop_wait_seconds", "stdout_max_bytes", "stderr_max_bytes", "self_stop_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "result_timeout_seconds": {"description": "From the start of the container until the result line has been read.", "type": "integer", "minimum": 1},
+        "stop_timeout_seconds": {"description": "Grace period of the stop request (docker stop -t; Engine API ContainerStop timeout) before SIGKILL.", "type": "integer", "minimum": 1},
+        "stop_wait_seconds": {"description": "How long the client waits for the container to end after it requested the stop.", "type": "integer", "minimum": 1},
+        "stdout_max_bytes": {"description": "The whole stdout of a run, the result line with its LF included.", "type": "integer", "minimum": 1},
+        "stderr_max_bytes": {"description": "The client reads at most this many bytes of stderr.", "type": "integer", "minimum": 1},
+        "self_stop_seconds": {"description": "The image exits by itself (status 3) when no stop came this long after it printed the result.", "type": "integer", "minimum": 1}
+      }
+    },
+    "details": {
+      "description": "Detail codes of SMOKE_TEST_FAILED, in the order the verdict checks them.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+          "description": {"$ref": "#/$defs/localized"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "localized": {
+      "type": "object",
+      "required": ["ru", "en"],
+      "additionalProperties": false,
+      "properties": {
+        "ru": {"type": "string", "minLength": 1},
+        "en": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

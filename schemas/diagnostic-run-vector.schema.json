@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/diagnostic-run-vector.schema.json",
+  "title": "Diagnostic run test vectors",
+  "description": "Format of test-vectors/diagnostic-runs/cases.json (docs/diagnostic-protocol.md section 5, registry/diagnostic-protocol.json). Each case is one run of the diagnostic container: its mode, the nonce of the smoke test, what the client recorded in the journal before the run (`recorded`: the image id at the pull, the state volume name and the container name), and what it observed: the image inspect before the create (`image`), the container inspect after the create and before the start (`container`, field by field the Engine API value), the whole stdout of the run (as text, or as base64 when it is not valid UTF-8), stderr as read through the container log, whether the container exited before the client requested the stop (State.Running false on the inspect immediately before the stop request), whether it was still running stop_wait_seconds after the stop request (then exit_code is not meaningful), its exit status after the stop, and State.OOMKilled. expected=pass: the run passes; expected=fail: the run fails with the detail code `detail`, the operation ends with SMOKE_TEST_FAILED, FAILED and an error event (a passed read run after a passed write run gives READY).",
+  "$defs": {
+    "image_id": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "container": {
+      "description": "Container inspect after the create and before the start (Engine API names in brackets): image [Image], name [Name without the leading /], mounts [Mounts: Type, Name, Driver, RW, Destination], privileged, devices [HostConfig.Devices], pid_mode, ipc_mode, network_mode, security_opt, cap_add, cap_drop, readonly_rootfs, user [Config.User], memory, memory_swap, nano_cpus, pids_limit, ulimits [HostConfig.Ulimits], stop_signal [Config.StopSignal], log_type and log_max_size [HostConfig.LogConfig]. A null list of the Engine API is an empty list here.",
+      "type": "object",
+      "required": ["image", "name", "mounts", "privileged", "devices", "pid_mode", "ipc_mode", "network_mode", "security_opt", "cap_add", "cap_drop", "readonly_rootfs", "user", "memory", "memory_swap", "nano_cpus", "pids_limit", "ulimits", "stop_signal", "log_type", "log_max_size"],
+      "additionalProperties": false,
+      "properties": {
+        "image": {"$ref": "#/$defs/image_id"},
+        "name": {"type": "string"},
+        "mounts": {"type": "array", "items": {
+          "type": "object",
+          "required": ["type", "name", "driver", "rw", "destination"],
+          "additionalProperties": false,
+          "properties": {"type": {"type": "string"}, "name": {"type": "string"}, "driver": {"type": "string"}, "rw": {"type": "boolean"}, "destination": {"type": "string"}}
+        }},
+        "privileged": {"type": "boolean"},
+        "devices": {"type": "array", "items": {"type": "string"}},
+        "pid_mode": {"type": "string"},
+        "ipc_mode": {"type": "string"},
+        "network_mode": {"type": "string"},
+        "security_opt": {"type": "array", "items": {"type": "string"}},
+        "cap_add": {"type": "array", "items": {"type": "string"}},
+        "cap_drop": {"type": "array", "items": {"type": "string"}},
+        "readonly_rootfs": {"type": "boolean"},
+        "user": {"type": "string"},
+        "memory": {"type": "integer"},
+        "memory_swap": {"type": "integer"},
+        "nano_cpus": {"type": "integer"},
+        "pids_limit": {"type": "integer"},
+        "ulimits": {"type": "array", "items": {
+          "type": "object",
+          "required": ["name", "soft", "hard"],
+          "additionalProperties": false,
+          "properties": {"name": {"type": "string"}, "soft": {"type": "integer"}, "hard": {"type": "integer"}}
+        }},
+        "stop_signal": {"type": "string"},
+        "log_type": {"type": "string"},
+        "log_max_size": {"type": "string"}
+      }
+    }
+  },
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "mode", "nonce", "recorded", "observed", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "mode": {"enum": ["write", "read"]},
+          "nonce": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "recorded": {
+            "type": "object",
+            "required": ["image_id", "volume", "container_name"],
+            "additionalProperties": false,
+            "properties": {
+              "image_id": {"$ref": "#/$defs/image_id"},
+              "volume": {"type": "string", "pattern": "^sprut-diag-[0-9a-f]{32}$"},
+              "container_name": {"type": "string", "pattern": "^sprut-diag-[0-9a-f]{32}-(write|read)$"}
+            }
+          },
+          "observed": {
+            "type": "object",
+            "required": ["image", "container", "stderr", "exited_before_stop", "running_after_stop", "exit_code", "oom_killed"],
+            "additionalProperties": false,
+            "if": {"properties": {"exited_before_stop": {"const": true}}, "required": ["exited_before_stop"]},
+            "then": {"properties": {"running_after_stop": {"const": false}}},
+            "properties": {
+              "image": {
+                "description": "Image inspect before the create: Id, whether Config.Volumes is non-empty, whether Config.Healthcheck is set (a Healthcheck of NONE counts as not set).",
+                "type": "object",
+                "required": ["id", "volumes", "healthcheck"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {"$ref": "#/$defs/image_id"},
+                  "volumes": {"type": "array", "items": {"type": "string"}},
+                  "healthcheck": {"type": "boolean"}
+                }
+              },
+              "container": {"$ref": "#/$defs/container"},
+              "stdout": {"type": "string"},
+              "stdout_base64": {"type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$"},
+              "stderr": {"type": "string"},
+              "exited_before_stop": {"type": "boolean"},
+              "running_after_stop": {"type": "boolean"},
+              "exit_code": {"type": "integer", "minimum": 0, "maximum": 255},
+              "oom_killed": {"type": "boolean"}
+            }
+          },
+          "expected": {"enum": ["pass", "fail"]},
+          "detail": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+          "reason_code": {"const": "SMOKE_TEST_FAILED"},
+          "expected_next_state": {"const": "FAILED"},
+          "expected_event": {"const": "error"}
+        },
+        "if": {"properties": {"expected": {"const": "fail"}}, "required": ["expected"]},
+        "then": {"required": ["detail", "reason_code", "expected_next_state", "expected_event"]},
+        "else": {"not": {"anyOf": [{"required": ["detail"]}, {"required": ["reason_code"]}, {"required": ["expected_next_state"]}, {"required": ["expected_event"]}]}}
+      }
+    }
+  }
+}

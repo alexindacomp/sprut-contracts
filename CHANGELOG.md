@@ -1,5 +1,167 @@
 # Changelog
 
+## 0.5.0 — diagnostic image protocol, engine conditions after PROBING, CR05 warning
+
+sprut-contracts#4 and #7. **Breaking for clients that move their pin:** the
+step-failure registry has four new failure classes, the reason-code registry
+a new member `severity` and a new code, the diagnostic run profile new
+options, arguments after the image and fixed limits, and the smoke test a new
+mandatory behaviour (READY only after the two protocol runs). A 0.4.x client
+reading these registries strictly refuses them, and its smoke test ("default
+command exits 0") does not conform any more. `schema_version` of every
+registry, the InstallationPlan and OperationEvent stays 1; the state machine
+edges and plan ids are unchanged. The image allowlist stays empty (fail
+closed). A client moving its pin from 0.4.2 must copy every item marked
+**Mirror**.
+
+### Added
+
+- **Engine conditions after PROBING** (#7, decision `sprut-contracts#7` in
+  `registry/state-machines.json`). Failure classes `engine_cli_missing`,
+  `engine_daemon_stopped`, `engine_permission_denied`, `engine_wrong_mode`
+  → ENGINE_CLI_MISSING / ENGINE_DAEMON_STOPPED / ENGINE_PERMISSION_DENIED /
+  ENGINE_WRONG_MODE, next state ACTION_REQUIRED, event `error` (exit 3).
+  Listed for ENGINE_CHECK and SMOKE_TEST on both platforms, after
+  `engine_docker_desktop` and before `engine_command_failed`; not in
+  PROBING, where the same evidence shapes the plan. Only on positive
+  evidence (class descriptions; `docs/installation-plan.md` 8.2 and 8.4):
+  `test -x /usr/bin/docker` answered 1–255; identity unread and
+  `systemctl is-active` not active; socket connect EACCES/EPERM as a typed
+  error (or `test -w <socket>` with the CLI), never from message text;
+  identity read and `OSType` ≠ `linux`. No automatic re-plan from
+  ENGINE_CHECK or SMOKE_TEST. Vectors: 16 mapped cases
+  `<platform>-engine-check-…` / `<platform>-smoke-test-…` and 4
+  not_applicable cases in `test-vectors/step-failures/cases.json`.
+  **Mirror** (Java): replace `BootstrapExecutor.conditionState` for these
+  four codes by the registry outcome (same result: ACTION_REQUIRED), and
+  read the new classes in `StepFailures`/`FailureReasons`. **Mirror** (Go):
+  add the four `FailureClass` constants to `implementedFailureClasses` and
+  route `executor.go` engine conditions through `failClass` instead of
+  `fail(stateActionRequired, …)`.
+- **Re-hash before use** (#7, `docs/installation-plan.md` section 2): the
+  re-hash of a verified copy right before the command that reads it
+  (`import_distro` before `wsl.exe --import`) is a second evaluation of
+  `source_verified`: another hash → INTEGRITY_MISMATCH → FAILED (error); a
+  copy that cannot be read → `local_storage_failed` (LOCAL_STORAGE_FAILED →
+  ACTION_REQUIRED). Vectors `rootfs-rehash-before-import-mismatch`
+  (step-preconditions) and `windows-import-distro-rehash-copy-unreadable`
+  (step-failures). **Mirror** (Java): `WslCli.importDistribution` maps an
+  I/O error of `reverify()` to `local_storage_failed`, only a hash
+  difference to INTEGRITY_MISMATCH. Go: nothing (no import on Linux).
+- **Warning reason codes and WSL_RESOURCES_MISMATCH** (#7, CR05).
+  `schemas/reason-code-registry.schema.json`: optional `severity`
+  (`error` default, `warning`). A warning is emitted only in an
+  OperationEvent of type `progress`, never as a failure, rejection or state
+  reason, and ends no command (`cli_exit_code` = fallback 1). New code
+  WSL_RESOURCES_MISMATCH (Windows, severity warning).
+  `docs/wsl-resources.md` rule 5: every PROBING compares `MemTotal` and the
+  online processors inside the Sprut distribution with `memory` and
+  `processors` in effect in `.wslconfig` (unset keys not compared); memory
+  matches when 85% ≤ MemTotal·1024 / configured ≤ 100% (provisional bound),
+  processors when equal. Reference `effective_resources_mismatch`; vectors
+  `effective_resources_cases` (new required member) in
+  `test-vectors/wsl-resources/cases.json`; event vectors
+  `progress-warning-wsl-resources-mismatch` (producer true),
+  `error-with-warning-code` and `state-with-warning-code` (producer false).
+  **Mirror** (Java): the comparison in HostProbe and the progress event;
+  registry readers accept `severity`. **Mirror** (Go): registry reader
+  accepts `severity`; the code is Windows-only.
+- **Diagnostic image protocol** (#4, CR-57, `docs/diagnostic-protocol.md`,
+  `registry/diagnostic-protocol.json`,
+  `schemas/diagnostic-protocol.schema.json`,
+  `schemas/diagnostic-result.schema.json`). One smoke test = run `write
+  <nonce>` then run `read` in a new container on the same new state volume
+  `sprut-diag-<32 hex>` (local driver, no driver options, ownership labels)
+  mounted at `/sprut/state`; containers named `sprut-diag-<32 hex>-write` /
+  `-read`. The volume name and both container names are journaled before
+  any create; a 409 name conflict on create is FOREIGN_RESOURCE; leftovers
+  are found by recorded name: not found → dropped, not Sprut's →
+  FOREIGN_RESOURCE, Sprut's → force-removed (`docker rm -f -v`,
+  `RemoveVolumes: true`), volume used by the recorded Sprut containers →
+  those first, by any other container → FOREIGN_RESOURCE (section 3 rule
+  6). Before the create the image inspect must show the id recorded at
+  IMAGE_PULL, no `Volumes`, no `Healthcheck` (`image_config_invalid`); after
+  the create and before the start the container inspect must match the
+  profile field by field: image, name, exactly the one named volume (local,
+  RW), not privileged, no devices, PidMode/IpcMode not host or
+  `container:`, NetworkMode none, SecurityOpt exactly
+  `[no-new-privileges]`, CapAdd empty, CapDrop `[ALL]`, read-only root,
+  user, memory/swap/CPUs/pids, Ulimits, stop signal, log config
+  (`container_config_mismatch`; never started, removed). Section 2.1. Nonce: 32 random
+  bytes as 64 hex. The image prints one closed JSON line
+  (`kind` `sprut_diagnostic_result`, `protocol_version` 1, `mode`,
+  `checks`: write `compute`, `state_write`, `logs`; read `state_read`,
+  `logs`; `status` pass/fail, `detail` `ok` or a lower_snake code, `value`
+  for passed `compute`/`state_read`), writes `SPRUT_DIAGNOSTIC_LOG <mode>`
+  to stderr and exits 0 on SIGTERM. The client checks the compute value
+  (SHA-256 chain, 100000 rounds over `sprut-diagnostic-compute:` + nonce),
+  that the read value equals the nonce, the marker, and a graceful stop:
+  inspect `State.Running` immediately before the stop request (false →
+  `exited_early`), `docker stop -t 10`, wait 30 s, inspect again: still
+  running → `stop_failed` (exit code not read; the container is
+  force-removed by name), otherwise exit 0. Limits: result 60 s, stop grace
+  10 s, stop wait 30 s, stdout 4096 bytes, stderr read 65536 bytes. stdout
+  and stderr are never stored, shown or exported; only the validated result
+  fields and the detail are recorded. All registry and schema patterns are
+  full-match (`docs/canonical-json.md` 3.2). Verdict order and 18 detail
+  codes (`image_config_invalid`, `container_config_mismatch`, `oom_killed`
+  … `exited_early`, `stop_failed`); every failure is
+  SMOKE_TEST_FAILED → FAILED (error) with `smoke_test_detail` =
+  `<mode>/<detail>` in the journal, log and diagnostics export (not in
+  OperationEvent v1); both runs passed → READY. No new reason code. GPU is
+  not part of version 1. Reference `diagnostic_run_verdict`,
+  `diagnostic_compute`, `diagnostic_config_verdict`,
+  `diagnostic_expected_container`; 91 vectors in
+  `test-vectors/diagnostic-runs/cases.json`
+  (`schemas/diagnostic-run-vector.schema.json`; each case has `recorded`
+  {image_id, volume, container_name} and `observed` {image, container,
+  stdout, stderr, exited_before_stop, running_after_stop, exit_code,
+  oom_killed}): pass cases for both runs,
+  bad JSON, invalid UTF-8, BOM, two lines, oversized, missing (timeout,
+  partial line), wrong and string protocol version, missing check, extra
+  members, failed checks, wrong values, missing or misplaced marker, early
+  exit, SIGKILL after stop, still running after the stop, OOM, image and
+  container config mismatches (one per field family), `protocol_version`
+  `true`, a trailing LF in `detail` and in `value`. **Mirror** (Java and
+  Go): replace the current smoke test (default command, exit 0,
+  `smokeTestTimeout`) by the two-run procedure of sections 2.1, 3, 5 and 6
+  (journal names first, image and container inspects before the start,
+  stop observation, forced removal by name) and run the vectors in the
+  conformance tests.
+
+### Changed
+
+- **Diagnostic run profile** (`registry/run-profiles.json`, schema,
+  `docs/images-and-ownership.md` section 5): new option groups
+  `--user 65532:65532`, `--memory-swap {memory_limit}`, `--cpus {cpus}`,
+  `--stop-signal SIGTERM`, `--log-driver json-file`,
+  `--log-opt max-size=1m`, `--ulimit core=0`, `--ulimit nofile=1024`
+  (`Resources.Ulimits`), `--mount {state_mount}`, `--name {container_name}`
+  (moved from `other_options`, now mandatory); new parameters `cpus`,
+  `state_mount`, `nonce`; `container_name` tightened to
+  `^sprut-diag-[0-9a-f]{32}-(write|read)$`, and its hex digits and mode must
+  equal the volume's and the first argument's; new profile members
+  `arguments` (`[["write","{nonce}"],["read"]]`, exactly one follows the
+  image; CR-76 relaxed to these) and `run_parameters`
+  (`["state_mount","container_name"]`); fixed
+  `limits` `{"pids_limit":"64","memory_limit":"256m","cpus":"1"}`. With
+  the Engine API `Config` = Image, Labels, User, StopSignal, Cmd.
+  `test-vectors/run-profiles/cases.json` regenerated (79 cases: every group
+  missing and repeated, altered values, other mounts, arguments, name not
+  bound to the volume or the mode). `registry/diagnostic-protocol.json`
+  `state.container_name_pattern`.
+  **Mirror** (Java and Go): the run-profile reader and option builder, the
+  Engine API mapping, the volume create/remove and journal records.
+- **SMOKE_TEST_FAILED class description** and `docs/installation-plan.md`
+  8.2/8.4: a run that does not pass the protocol, whatever its exit status;
+  exit status 0 alone is not a pass.
+- `docs/canonical-json.md` 3.2: the full-match rule covers the patterns in
+  `registry/` too.
+- `tools/validate.py`: checks for all of the above; the run-profile vector
+  coverage is keyed on the whole option group (two `--ulimit` groups);
+  `--self-test` has 272 mutations (31 new; the diagnostic-allowlist mutation
+  now also removes the fixed limits, which exist from this version).
+
 ## 0.4.2 — cancel while the elevated helper runs, result files per user
 
 Owner decisions of 2026-12-03 (sprut-client-windows#15). `schema_version`

@@ -17,9 +17,10 @@ them by conformance tests in its own CI.
 | `registry/exit-codes.json` | `sprut` CLI exit codes (spec 7.3), the ordered `resolution` rules that choose the exit code, and which reason codes map to them explicitly |
 | `registry/state-machines.json` | State machines: `bootstrap` (CF17), `node_status` (CF42), `wsl_availability` (CW01), generic `task` (long operations). A transition not listed is forbidden. `bootstrap` also has machine-readable guards (`guard_context`, `guard_predicates`, `guards` with `on_reject`, `effects` with their own `checks`) for consent and accepted terms, plan staleness, privilege, local engine endpoint, image allowlist and image presence. `operation_kinds` maps every operation kind to its machine |
 | `registry/plan-step-kinds.json` | Closed vocabulary of InstallationPlan step kinds: platforms, privilege per platform, Windows elevated-helper operation, acknowledgements, licence requirement, required/allowed members, flag rules, official source prefixes and redirect hosts, execution preconditions, fixed command templates, title templates; supported Ubuntu releases |
-| `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class; the classes of every step kind and state per platform |
-| `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options of the diagnostic container; worker and inference are not defined yet |
-| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.4.2, so every image is refused (fail closed) |
+| `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class, including the engine conditions after PROBING (0.5.0); the classes of every step kind and state per platform |
+| `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options, arguments and fixed limits of the diagnostic container; worker and inference are not defined yet |
+| `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED |
+| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.5.0, so every image is refused (fail closed) |
 | `registry/ownership.json` | Ownership label namespace, labels, charset and rules for Sprut containers, volumes and networks |
 | `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json`, `elevation-grant.schema.json` and `elevated-helper-result.schema.json` (privilege batches, docs/installation-plan.md section 9) and the vector file formats |
 | `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`. gRPC services follow at S1 |
@@ -27,7 +28,8 @@ them by conformance tests in its own CI.
 | `docs/canonical-json.md` | Canonical JSON (RFC 8785 / JCS, restricted), hash rule (CF03) and the JSON Schema number semantics both clients follow |
 | `docs/installation-plan.md` | InstallationPlan format and rules (CF12, CF13), guard inputs derived from a plan, error categories, execution preconditions, download and redirect rule, step failures, the elevated helper |
 | `docs/images-and-ownership.md` | ImageDigest / ImageReference, the bundled allowlist, ownership labels, FOREIGN_RESOURCE (CF20–CF23), container run profiles |
-| `docs/wsl-resources.md` | Managed `.wslconfig` keys and the Sprut distribution disk size, rules CR01–CR07 |
+| `docs/wsl-resources.md` | Managed `.wslconfig` keys and the Sprut distribution disk size, rules CR01–CR07 (CR05 warning WSL_RESOURCES_MISMATCH) |
+| `docs/diagnostic-protocol.md` | The diagnostic image protocol of the smoke test (CF16, CR-57): container start, nonce and state volume, image behaviour, result line, verdict of a run, transitions from SMOKE_TEST |
 | `test-vectors/canonical-json/` | Canonicalization and `object_hash` vectors |
 | `test-vectors/canonical-json-invalid/` | Inputs that must be rejected before hashing |
 | `test-vectors/state-transitions/` | Allowed and rejected transitions and paths per machine |
@@ -39,13 +41,14 @@ them by conformance tests in its own CI.
 | `test-vectors/elevation-grants/` | Consented plan + elevation grant + time and events since issue → valid, or refused with a reason code |
 | `test-vectors/elevated-helper-results/` | Start of the elevated helper for one batch + what it reported → next state, reason code, event and completed steps |
 | `test-vectors/download-redirects/` | Requested URL + redirect targets + response size → download allowed or refused |
-| `test-vectors/run-profiles/` | `docker run` options → conforming to the run profile or not |
+| `test-vectors/run-profiles/` | `docker run` options and arguments after the image → conforming to the run profile or not |
+| `test-vectors/diagnostic-runs/` | One diagnostic run (stdout, stderr, stop, OOM) → pass, or SMOKE_TEST_FAILED with a detail code |
 | `test-vectors/operation-events/` | `OperationEvent` instances with the expected producer and consumer verdicts |
 | `test-vectors/exit-codes/` | Inputs (final state, reason code, interactivity) and the expected CLI exit code |
 | `test-vectors/installation-plans/` | Valid plans with the derived guard inputs, and invalid plans with the expected error category |
 | `test-vectors/image-allowlist/` | Allowlist documents, client version and the resulting `allowlist` guard input or error |
 | `test-vectors/ownership/` | Inspected labels → owned or not; journal + inspect → adoptable or not; caller-supplied labels → accepted or refused |
-| `test-vectors/wsl-resources/` | WSL resource values → valid or not |
+| `test-vectors/wsl-resources/` | WSL resource values → valid or not; configured and effective resources → match or WSL_RESOURCES_MISMATCH |
 | `tools/validate.py` | Validator, Python 3 standard library only |
 | `VERSION` | Semantic version of this contract set |
 
@@ -99,6 +102,14 @@ WAITING_FOR_PRIVILEGE without a state event), the forecast reboot, the helper
 time-out and that the helper time limit covers the longest elevated
 download. From 0.4.2: the helper result `cancelled` and the mapping of a
 user cancel while the helper runs (a pending reboot and a failure win).
+From 0.5.0: the engine conditions after PROBING, warning reason codes (never
+a state, rejection or failure reason; only in progress events), the CR05
+comparison of effective WSL resources, the diagnostic image protocol (its
+registry against the run profile, the closed result schema and the verdict
+of every diagnostic run vector, including the image and container inspects
+before the start and the stop observation) and the completed diagnostic run
+profile (arguments after the image, fixed limits, the mandatory container
+name bound to the state volume and the run's mode, the `--ulimit` options).
 
 `--self-test` applies a list of known-bad changes in memory and fails if any is
 not detected. Examples: `PLAN_READY->READY`, `ACTION_REQUIRED->INSTALLING`, an
@@ -115,8 +126,8 @@ Clients add this repository as a git submodule pinned to a release tag:
 
 ```sh
 git submodule add https://github.com/alexindacomp/sprut-contracts.git contracts
-git -C contracts checkout v0.4.2
-git add contracts && git commit -m "Pin sprut-contracts v0.4.2"
+git -C contracts checkout v0.5.0
+git add contracts && git commit -m "Pin sprut-contracts v0.5.0"
 ```
 
 Then, in each implementation:
@@ -395,6 +406,14 @@ and result shape on both platforms.
 
 ## Status
 
+`0.5.0` — the diagnostic image protocol of the smoke test (CF16, CR-57,
+sprut-contracts#4: two runs on a Sprut-owned state volume, compute, state
+write and read back, stderr marker, graceful stop, a closed one-line JSON
+result, SMOKE_TEST_FAILED with detail codes) with the completed diagnostic
+run profile; the engine conditions after PROBING as failure classes
+(ACTION_REQUIRED), the re-hash before an import, and the CR05 warning
+WSL_RESOURCES_MISMATCH (sprut-contracts#7). The allowlist stays empty.
+
 `0.4.2` — a user cancel while the Windows elevated helper runs finishes
 the current step and then stops (a cancel event created by the helper, the
 result `cancelled`, CANCELLED without a reason code, a pending reboot wins;
@@ -448,21 +467,20 @@ release tags. Clients pin only signed tags.
 
 An image is allowlisted only for a purpose whose run profile in
 `registry/run-profiles.json` is normative with fixed limits (SEC-15), and a
-diagnostic image only after the diagnostic image protocol (CR-57, below) is
-part of these contracts. `tools/validate.py` fails on an entry whose purpose
+diagnostic image only when it implements the diagnostic image protocol
+(CR-57, `docs/diagnostic-protocol.md`, 0.5.0). `tools/validate.py` fails on an entry whose purpose
 has no such profile.
 
 ## Planned
 
-- **Diagnostic image protocol (CR-57), required before any image digest is
-  pinned.** What the diagnostic container does for CF16 and how the client
-  reads the result: the compute check, writing and reading persistent state
-  (the state volume and its mount), logs, stop behaviour, exit statuses and
-  time limits; together with it the limit values and any further option of the
-  `diagnostic` run profile: the state volume mount, `--user`, `--memory-swap`
-  and `--cpus`, and what `Config` may carry besides `Image` and `Labels`.
-  Until this contract exists the allowlist stays empty and READY cannot be
-  reached with a real image.
+- **First diagnostic image.** Build and release the diagnostic image that
+  implements `docs/diagnostic-protocol.md` protocol version 1 through the
+  trusted release process, then add its digest to the allowlist (with
+  CODEOWNERS, branch protection and signed tags, `SECURITY.md`). Until then
+  READY cannot be reached with a real image.
+- **S−1 measurements for 0.5.0 values:** the diagnostic limits (256 MiB,
+  1 CPU, 64 processes, 60 s result timeout) and the 85% memory bound of the
+  CR05 comparison.
 - **Profile lock (CF04), a client requirement now.** PROFILE_LOCKED must be
   backed by a cross-process lock on the profile, not by a flag inside one
   process: a second Sprut Desktop, a `sprut` command next to a running

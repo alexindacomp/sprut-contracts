@@ -2,12 +2,46 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/wsl-resources-vector.schema.json",
   "title": "WSL resources test vectors",
-  "description": "Format of test-vectors/wsl-resources/cases.json. cases: a value and whether it satisfies schemas/wsl-resources.schema.json. current_value_cases (CR-29): the current text of a managed key in .wslconfig and the probe outcome: replaced (it can be shown in wslconfig_file.replaced) or WSL_CONFIG_CONFLICT (not representable: ACTION_REQUIRED naming the key, no plan).",
+  "description": "Format of test-vectors/wsl-resources/cases.json. cases: a value and whether it satisfies schemas/wsl-resources.schema.json. current_value_cases (CR-29): the current text of a managed key in .wslconfig and the probe outcome: replaced (it can be shown in wslconfig_file.replaced) or WSL_CONFIG_CONFLICT (not representable: ACTION_REQUIRED naming the key, no plan). effective_resources_cases (CR05, 0.5.0): the memory and processors values in effect in .wslconfig (absent: not set, not compared), the resources read inside the Sprut distribution, and whether they match or give the warning WSL_RESOURCES_MISMATCH with the mismatched keys in the order memory, processors (docs/wsl-resources.md rule 5).",
   "type": "object",
-  "required": ["description", "cases", "current_value_cases"],
+  "required": ["description", "cases", "current_value_cases", "effective_resources_cases"],
   "additionalProperties": false,
   "properties": {
     "description": {"type": "string", "minLength": 1},
+    "effective_resources_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "configured", "observed", "outcome", "mismatched"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "configured": {
+            "description": "memory and processors as in effect in the [wsl2] section of .wslconfig (whoever set them), in the formats of schemas/wsl-resources.schema.json; an absent member is not set and not compared.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "memory": {"type": "string", "pattern": "^[1-9][0-9]{0,6}(MB|GB)$"},
+              "processors": {"type": "integer", "minimum": 1, "maximum": 1024}
+            }
+          },
+          "observed": {
+            "description": "Read inside the Sprut distribution: mem_total_kib = MemTotal of /proc/meminfo in KiB; cpu_count = the number of online logical processors.",
+            "type": "object",
+            "required": ["mem_total_kib", "cpu_count"],
+            "additionalProperties": false,
+            "properties": {
+              "mem_total_kib": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+              "cpu_count": {"type": "integer", "minimum": 1, "maximum": 4096}
+            }
+          },
+          "outcome": {"enum": ["match", "WSL_RESOURCES_MISMATCH"]},
+          "mismatched": {"type": "array", "uniqueItems": true, "items": {"enum": ["memory", "processors"]}}
+        }
+      }
+    },
     "current_value_cases": {
       "type": "array",
       "minItems": 1,

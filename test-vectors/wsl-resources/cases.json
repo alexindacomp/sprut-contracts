@@ -35,5 +35,15 @@
     {"name": "value-with-control-character", "key": "processors", "current_text": "4\u001b[2J", "outcome": "WSL_CONFIG_CONFLICT"},
     {"name": "value-with-bidi-override", "key": "networkingMode", "current_text": "nat‮", "outcome": "WSL_CONFIG_CONFLICT"},
     {"name": "value-too-long", "key": "memory", "current_text": "88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888", "outcome": "WSL_CONFIG_CONFLICT"}
+  ],
+  "effective_resources_cases": [
+    {"name": "effective-equal-to-configured", "note": "MemTotal is a little below 8 GiB because the kernel reserves memory", "configured": {"memory": "8GB", "processors": 4}, "observed": {"mem_total_kib": 8128000, "cpu_count": 4}, "outcome": "match", "mismatched": []},
+    {"name": "effective-memory-at-lower-bound", "note": "85% of 8 GiB is 7130316.8 KiB", "configured": {"memory": "8GB"}, "observed": {"mem_total_kib": 7130317, "cpu_count": 8}, "outcome": "match", "mismatched": []},
+    {"name": "effective-memory-below-lower-bound", "configured": {"memory": "8GB"}, "observed": {"mem_total_kib": 7130316, "cpu_count": 8}, "outcome": "WSL_RESOURCES_MISMATCH", "mismatched": ["memory"]},
+    {"name": "effective-memory-old-value-before-restart", "note": "the VM still runs with the old 4 GB", "configured": {"memory": "8GB", "processors": 4}, "observed": {"mem_total_kib": 4012000, "cpu_count": 4}, "outcome": "WSL_RESOURCES_MISMATCH", "mismatched": ["memory"]},
+    {"name": "effective-memory-above-configured", "configured": {"memory": "2048MB"}, "observed": {"mem_total_kib": 3000000, "cpu_count": 2}, "outcome": "WSL_RESOURCES_MISMATCH", "mismatched": ["memory"]},
+    {"name": "effective-processors-capped-by-host", "note": "16 configured on a host with 8 logical processors", "configured": {"memory": "8GB", "processors": 16}, "observed": {"mem_total_kib": 8128000, "cpu_count": 8}, "outcome": "WSL_RESOURCES_MISMATCH", "mismatched": ["processors"]},
+    {"name": "effective-both-differ", "configured": {"memory": "16GB", "processors": 12}, "observed": {"mem_total_kib": 8128000, "cpu_count": 8}, "outcome": "WSL_RESOURCES_MISMATCH", "mismatched": ["memory", "processors"]},
+    {"name": "effective-nothing-configured", "note": "WSL defaults are not compared: nothing was set in .wslconfig", "configured": {}, "observed": {"mem_total_kib": 8128000, "cpu_count": 8}, "outcome": "match", "mismatched": []}
   ]
 }

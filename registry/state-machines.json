@@ -58,6 +58,18 @@
           "date": "2026-12-03",
           "decided_by": "user",
           "text": "(A) A user cancel while the elevated helper runs a privileged batch: finish the step, then stop. The helper finishes the current atomic step and starts no further one; it is not killed (forced termination only on the total time limit). (B) Helper result files are readable only by the installing user (its own ACE), SYSTEM and Administrators, never by BUILTIN\\Users. The mechanism (cancel channel, result outcome, mapping) and the exact access rules are derived from these decisions in docs/installation-plan.md section 9.4 rules 13 and 15; they are not part of the decision."
+        },
+        {
+          "ref": "sprut-contracts#7",
+          "date": "2026-12-03",
+          "decided_by": "orchestrator",
+          "text": "Positive evidence of ENGINE_CLI_MISSING, ENGINE_DAEMON_STOPPED, ENGINE_PERMISSION_DENIED or ENGINE_WRONG_MODE in ENGINE_CHECK or SMOKE_TEST is a failure class of registry/step-failures.json (engine_cli_missing, engine_daemon_stopped, engine_permission_denied, engine_wrong_mode) -> ACTION_REQUIRED with an error event, as the Windows client already did; in PROBING the same evidence shapes the plan and is no failure. A re-hash of a verified copy right before the command that reads it is a second evaluation of source_verified (INTEGRITY_MISMATCH -> FAILED); an unreadable copy is local_storage_failed. The CR05 difference between configured and effective WSL resources is the warning WSL_RESOURCES_MISMATCH (severity warning: a progress event, no state change)."
+        },
+        {
+          "ref": "sprut-contracts#4",
+          "date": "2026-12-03",
+          "decided_by": "orchestrator",
+          "text": "SMOKE_TEST -> READY only after both runs of the diagnostic image protocol (docs/diagnostic-protocol.md) passed: a write run (compute, state write, logs, graceful stop) and a read run in a new container on the same Sprut-owned state volume that reads back the nonce of the write run. Every protocol failure is SMOKE_TEST_FAILED -> FAILED with a detail code (no new reason codes); engine failures around the runs stay ENGINE_COMMAND_FAILED, engine conditions follow sprut-contracts#7."
         }
       ],
       "guard_context": [

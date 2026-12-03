@@ -1,0 +1,49 @@
+{
+  "kind": "diagnostic_protocol",
+  "schema_version": 1,
+  "protocol_version": 1,
+  "run_profile": "diagnostic",
+  "image_user": "65532:65532",
+  "state": {
+    "volume_name_pattern": "^sprut-diag-[0-9a-f]{32}$",
+    "container_name_pattern": "^sprut-diag-[0-9a-f]{32}-(write|read)$",
+    "volume_driver": "local",
+    "mount_target": "/sprut/state",
+    "file": "/sprut/state/diagnostic-token"
+  },
+  "nonce_pattern": "^[0-9a-f]{64}$",
+  "runs": [
+    {"mode": "write", "arguments": ["write", "{nonce}"], "checks": ["compute", "state_write", "logs"], "verified_value": "compute"},
+    {"mode": "read", "arguments": ["read"], "checks": ["state_read", "logs"], "verified_value": "state_read"}
+  ],
+  "compute": {"seed_prefix": "sprut-diagnostic-compute:", "rounds": 100000},
+  "log_marker_prefix": "SPRUT_DIAGNOSTIC_LOG ",
+  "limits": {
+    "result_timeout_seconds": 60,
+    "stop_timeout_seconds": 10,
+    "stop_wait_seconds": 30,
+    "stdout_max_bytes": 4096,
+    "stderr_max_bytes": 65536,
+    "self_stop_seconds": 300
+  },
+  "details": [
+    {"id": "image_config_invalid", "description": {"ru": "До создания контейнера: ID образа не равен ID, записанному при загрузке (IMAGE_PULL), или конфигурация образа объявляет Volumes или Healthcheck. Контейнер не создаётся.", "en": "Before the create: the image id differs from the id recorded at the pull (IMAGE_PULL), or the image config declares Volumes or a Healthcheck. No container is created."}},
+    {"id": "container_config_mismatch", "description": {"ru": "После создания и до запуска: inspect контейнера не совпадает с профилем diagnostic (образ, имя, единственный том, изоляция, лимиты). Контейнер не запускается и удаляется.", "en": "After the create and before the start: the container inspect differs from the diagnostic profile (image, name, the single volume, isolation, limits). The container is never started and is removed."}},
+    {"id": "oom_killed", "description": {"ru": "Контейнер был остановлен из-за нехватки памяти (inspect: State.OOMKilled).", "en": "The container was killed for lack of memory (inspect: State.OOMKilled)."}},
+    {"id": "result_oversized", "description": {"ru": "stdout контейнера длиннее stdout_max_bytes.", "en": "The container's stdout is longer than stdout_max_bytes."}},
+    {"id": "result_missing", "description": {"ru": "На stdout нет завершённой строки результата: истёк result_timeout_seconds или контейнер завершился раньше.", "en": "There is no complete result line on stdout: result_timeout_seconds expired or the container ended before."}},
+    {"id": "result_malformed", "description": {"ru": "После строки результата есть ещё данные, либо строка — не строгий UTF-8 JSON-объект (ограничения docs/canonical-json.md: без повторяющихся ключей, только целые числа, без NaN и одиночных суррогатов, вложенность не больше 64).", "en": "There is more data after the result line, or the line is not a strict UTF-8 JSON object (the restrictions of docs/canonical-json.md: no duplicate keys, integers only, no NaN or lone surrogates, nesting at most 64)."}},
+    {"id": "protocol_version_unsupported", "description": {"ru": "protocol_version результата не равен protocol_version этого реестра.", "en": "The protocol_version of the result differs from the protocol_version of this registry."}},
+    {"id": "result_schema_invalid", "description": {"ru": "Результат не проходит schemas/diagnostic-result.schema.json: нет обязательного члена или проверки, лишний член, неверный тип или формат.", "en": "The result fails schemas/diagnostic-result.schema.json: a required member or check is missing, an extra member, a wrong type or format."}},
+    {"id": "result_mode_mismatch", "description": {"ru": "mode результата не равен режиму прогона.", "en": "The mode of the result differs from the mode of the run."}},
+    {"id": "compute_failed", "description": {"ru": "Образ сообщил, что проверка compute не пройдена.", "en": "The image reported that the compute check failed."}},
+    {"id": "state_write_failed", "description": {"ru": "Образ сообщил, что запись состояния в том не удалась.", "en": "The image reported that writing the state to the volume failed."}},
+    {"id": "state_read_failed", "description": {"ru": "Образ сообщил, что чтение состояния из тома не удалось.", "en": "The image reported that reading the state from the volume failed."}},
+    {"id": "logs_failed", "description": {"ru": "Образ сообщил, что не смог записать маркер в stderr.", "en": "The image reported that it could not write the marker to stderr."}},
+    {"id": "compute_mismatch", "description": {"ru": "Значение compute не равно значению, вычисленному клиентом.", "en": "The compute value differs from the value the client computed."}},
+    {"id": "state_mismatch", "description": {"ru": "Значение, прочитанное из тома во втором прогоне, не равно nonce первого прогона: состояние не пережило перезапуск контейнера.", "en": "The value read from the volume in the second run differs from the nonce of the first run: the state did not survive the container restart."}},
+    {"id": "logs_missing", "description": {"ru": "В первых stderr_max_bytes stderr, прочитанного через журнал контейнера, нет строки-маркера.", "en": "The marker line is not among the first stderr_max_bytes of stderr read through the container log."}},
+    {"id": "exited_early", "description": {"ru": "Inspect непосредственно перед запросом остановки показывает State.Running = false: контейнер завершился сам, проверка остановки не выполнена.", "en": "Inspect immediately before the stop request shows State.Running false: the container exited by itself, so the stop check was not performed."}},
+    {"id": "stop_failed", "description": {"ru": "После запроса остановки (SIGTERM, stop_timeout_seconds) контейнер всё ещё выполняется через stop_wait_seconds или завершился с ненулевым кодом (например, 137 после SIGKILL).", "en": "After the stop request (SIGTERM, stop_timeout_seconds) the container is still running after stop_wait_seconds, or it exited with a non-zero status (for example 137 after SIGKILL)."}}
+  ]
+}

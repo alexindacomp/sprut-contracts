@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/diagnostic-result.schema.json",
+  "title": "Diagnostic run result",
+  "description": "The single line the diagnostic image prints on stdout in one run (docs/diagnostic-protocol.md section 4, protocol version 1). The line is UTF-8 JSON under the parsing restrictions of docs/canonical-json.md, followed by one LF; nothing else is printed on stdout. The format is closed: an unknown member anywhere makes the result invalid (result_schema_invalid), and any change of the format is a new protocol_version. A write run reports compute, state_write and logs; a read run reports state_read and logs. A passed check has detail `ok`; a failed check has another detail code. compute.value and state_read.value are present exactly when the check passed; the client compares them with its own expectation.",
+  "type": "object",
+  "required": ["kind", "protocol_version", "mode", "checks"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "sprut_diagnostic_result"},
+    "protocol_version": {"type": "integer", "const": 1},
+    "mode": {"enum": ["write", "read"]},
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compute": {"$ref": "#/$defs/valued_check"},
+        "state_write": {"$ref": "#/$defs/check"},
+        "state_read": {"$ref": "#/$defs/valued_check"},
+        "logs": {"$ref": "#/$defs/check"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"mode": {"const": "write"}}, "required": ["mode"]},
+      "then": {"properties": {"checks": {"required": ["compute", "state_write", "logs"], "not": {"required": ["state_read"]}}}}
+    },
+    {
+      "if": {"properties": {"mode": {"const": "read"}}, "required": ["mode"]},
+      "then": {"properties": {"checks": {"required": ["state_read", "logs"], "not": {"anyOf": [{"required": ["compute"]}, {"required": ["state_write"]}]}}}}
+    }
+  ],
+  "$defs": {
+    "detail": {
+      "description": "ok for a passed check; for a failed one a lower_snake code chosen by the image (docs/diagnostic-protocol.md section 4.2). Only shown and recorded, never interpreted.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "check": {
+      "type": "object",
+      "required": ["status", "detail"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["pass", "fail"]},
+        "detail": {"$ref": "#/$defs/detail"}
+      },
+      "if": {"properties": {"status": {"const": "pass"}}, "required": ["status"]},
+      "then": {"properties": {"detail": {"const": "ok"}}},
+      "else": {"properties": {"detail": {"not": {"const": "ok"}}}}
+    },
+    "valued_check": {
+      "type": "object",
+      "required": ["status", "detail"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["pass", "fail"]},
+        "detail": {"$ref": "#/$defs/detail"},
+        "value": {"description": "64 lowercase hex digits.", "type": "string", "pattern": "^[0-9a-f]{64}$"}
+      },
+      "if": {"properties": {"status": {"const": "pass"}}, "required": ["status"]},
+      "then": {"required": ["value"], "properties": {"detail": {"const": "ok"}}},
+      "else": {"not": {"required": ["value"]}, "properties": {"detail": {"not": {"const": "ok"}}}}
+    }
+  }
+}

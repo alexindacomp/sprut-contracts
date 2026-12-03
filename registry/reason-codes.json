@@ -990,6 +990,22 @@
       "cli_exit_code": 1,
       "platforms": ["windows", "linux"],
       "spec_refs": ["CW06", "CF11", "CF14", "sprut-contracts docs/images-and-ownership.md"]
+    },
+    {
+      "code": "WSL_RESOURCES_MISMATCH",
+      "severity": "warning",
+      "description": {
+        "ru": "Фактические ресурсы WSL VM (память или число процессоров, прочитанные внутри дистрибутива Sprut) отличаются от значений, заданных в .wslconfig. Бюджет задач считается по фактическим ресурсам.",
+        "en": "The actual WSL VM resources (memory or processor count, read inside the Sprut distribution) differ from the values set in .wslconfig. Task budgets use the actual resources."
+      },
+      "next_action": {
+        "ru": "Проверьте значения в настройках «Ресурсы WSL»: число процессоров не может превышать число логических процессоров компьютера, а новые значения действуют только после перезапуска WSL.",
+        "en": "Check the values in the WSL resources settings: the processor count cannot exceed the computer's logical processors, and new values take effect only after WSL is restarted."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows"],
+      "spec_refs": ["CR05", "CF24", "sprut-contracts docs/wsl-resources.md"]
     }
   ]
 }

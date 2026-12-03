@@ -152,6 +152,21 @@ it without a preceding `verify_source`. If the copy or the hash program of
 not an integrity result; a hash that is missing for any other reason still
 fails closed as INTEGRITY_MISMATCH.
 
+**Re-hash right before use (0.5.0, sprut-contracts#7).** Where the client
+hashes its verified copy again right before the command that reads it
+(`import_distro` on Windows: the rootfs copy is hashed again immediately
+before `wsl.exe --import`, also when it was verified before an
+`unregister_distro`, rule 16), that re-hash is a second evaluation of the
+precondition `source_verified` with `downloaded_sha256` := the new hash. A
+different hash is INTEGRITY_MISMATCH → FAILED with an error event (the
+`on_reject` of `source_verified`); the command is not run and the copy is
+deleted. A copy that cannot be opened or read for the re-hash is the client's
+own file and therefore `local_storage_failed` (LOCAL_STORAGE_FAILED →
+ACTION_REQUIRED, section 8.2 rule 2), never `insufficient_disk` (the re-hash
+writes nothing). Vectors: `rootfs-rehash-before-import-mismatch` in
+`test-vectors/step-preconditions/`, `windows-import-distro-rehash-copy-unreadable`
+in `test-vectors/step-failures/`.
+
 **Both hashes for in-distribution copies (SEC-12).** When the verifying
 principal is root inside the Sprut distribution (Windows:
 `apt_add_docker_repo`, `install_nvidia_toolkit`, where `{verified_file}` is
@@ -484,6 +499,10 @@ is not STEP_FAILED.
 | `elevated_step_failed` | ELEVATED_STEP_FAILED | FAILED | error |
 | `smoke_test_failed` | SMOKE_TEST_FAILED | FAILED | error |
 | `engine_docker_desktop` | ENGINE_DOCKER_DESKTOP | ACTION_REQUIRED | error |
+| `engine_cli_missing` (0.5.0) | ENGINE_CLI_MISSING | ACTION_REQUIRED | error |
+| `engine_daemon_stopped` (0.5.0) | ENGINE_DAEMON_STOPPED | ACTION_REQUIRED | error |
+| `engine_permission_denied` (0.5.0) | ENGINE_PERMISSION_DENIED | ACTION_REQUIRED | error |
+| `engine_wrong_mode` (0.5.0) | ENGINE_WRONG_MODE | ACTION_REQUIRED | error |
 | `engine_command_failed` | ENGINE_COMMAND_FAILED | FAILED | error |
 | `probe_failed` | PROBE_FAILED | FAILED | error |
 
@@ -587,10 +606,19 @@ reference; `classification_cases` in the vectors fix it.
      before and regardless of the `systemctl is-active` answer; an identity
      that could not be read while `is-active` answers "not active" is a
      stopped daemon, not a failure (order of the engine probes, above);
-   - the diagnostic container exited with a non-zero status:
-     `smoke_test_failed`; the wait for it reached the smoke-test timeout and
-     the inspect that follows shows it still running: `smoke_test_failed`;
-     that inspect gives no answer: `engine_command_failed`;
+   - the diagnostic container: a run that does not pass the diagnostic
+     protocol (`docs/diagnostic-protocol.md`, from 0.5.0) is
+     `smoke_test_failed` with its detail code, whatever its exit status; in
+     particular a non-zero exit status after the stop is `smoke_test_failed`
+     (`stop_failed`), and the wait after the stop reaching its limit while the
+     inspect that follows shows the container still running is
+     `smoke_test_failed` (`stop_failed`); that inspect gives no answer:
+     `engine_command_failed`. An image or container inspect before the start
+     that differs from the profile is `smoke_test_failed`
+     (`image_config_invalid`, `container_config_mismatch`); a name conflict
+     (HTTP 409) on the container create is FOREIGN_RESOURCE (protocol
+     section 3). Exit status 0 alone is not a pass: READY needs both
+     protocol runs to pass;
    - the pull of an `image_pull` step: with the CLI a non-zero exit status in
      1–255 is `source_unavailable`, a pull that was not started, timed out or
      ended outside 0–255 is `engine_command_failed`; with the Engine API an
@@ -602,7 +630,10 @@ reference; `classification_cases` in the vectors fix it.
      there is positive evidence of ENGINE_CLI_MISSING, ENGINE_DAEMON_STOPPED
      (for example the service manager reports the daemon inactive),
      ENGINE_PERMISSION_DENIED or ENGINE_WRONG_MODE; those codes keep their
-     meaning.
+     meaning. In PROBING such evidence is an answer that shapes the plan; in
+     ENGINE_CHECK and SMOKE_TEST it is the failure class of section 8.4
+     (`engine_cli_missing`, `engine_daemon_stopped`,
+     `engine_permission_denied`, `engine_wrong_mode`) → ACTION_REQUIRED.
 5. **A read of the host API that starts no process** (Windows registry and
    system information, files) failed: `probe_failed`.
 6. **Windows, any other process** (all of them go through `wsl.exe`): not
@@ -657,8 +688,12 @@ directory, and a failure there is `elevated_step_failed`.
 | State | Windows | Linux |
 |---|---|---|
 | PROBING | `wsl_command_failed`, `engine_docker_desktop`, `engine_command_failed`, `probe_failed` | `engine_docker_desktop`, `engine_command_failed`, `probe_failed` |
-| ENGINE_CHECK | `wsl_command_failed`, `engine_docker_desktop`, `engine_command_failed`, `probe_failed` | `engine_docker_desktop`, `engine_command_failed`, `probe_failed` |
-| SMOKE_TEST | `wsl_command_failed`, `smoke_test_failed`, `engine_docker_desktop`, `engine_command_failed`, `probe_failed` | `smoke_test_failed`, `engine_docker_desktop`, `engine_command_failed`, `probe_failed` |
+| ENGINE_CHECK | `wsl_command_failed`, `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` | `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` |
+| SMOKE_TEST | `wsl_command_failed`, `smoke_test_failed`, `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` | `smoke_test_failed`, `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` |
+
+*Engine conditions* (0.5.0, sprut-contracts#7) are, in this order,
+`engine_cli_missing`, `engine_daemon_stopped`, `engine_permission_denied`
+and `engine_wrong_mode`.
 
 `probe_failed` is the catch-all of these states (CR-74): every check that
 could not be performed and is neither an engine command nor, on Windows, a
@@ -679,10 +714,28 @@ process started through `wsl.exe`.
   Every other probe result — a status outside 0–255, a non-zero status, a
   timeout, incomplete output — is `wsl_command_failed` and never evidence.
   The two probes that answer by exit status never count as evidence either.
+- **Engine conditions in ENGINE_CHECK and SMOKE_TEST (0.5.0,
+  sprut-contracts#7).** After PROBING, positive evidence that the Docker CLI
+  is missing, the daemon is stopped, access to the engine socket is denied
+  or the engine is not in Linux-container mode needs a human: the class of
+  that condition, ACTION_REQUIRED with its reason code and an error event
+  (exit code 3). The criteria are the class descriptions in
+  `registry/step-failures.json`; the evidence is read in the order of the
+  engine probes (section 8.2): the CLI probe, then the identity (Docker
+  Desktop wins, then OSType), then, if the identity could not be read, a
+  permission error of the socket connect, then `systemctl is-active`. Without
+  positive evidence the failure stays `engine_command_failed` (FAILED). The
+  client never re-plans by itself from ENGINE_CHECK or SMOKE_TEST (that could
+  loop on `start_engine`); the next setup run goes through PROBING, which
+  plans the fix. In PROBING the same evidence is no failure: it shapes the
+  plan (install, `start_engine`, `docker_access`) or blocks it as before.
 - **SMOKE_TEST.** SMOKE_TEST_FAILED is only the diagnostic container's own
-  result. An engine command around it that fails (create, start, wait, logs,
-  remove) is ENGINE_COMMAND_FAILED. In both cases the container is removed
-  (`docs/images-and-ownership.md` section 5).
+  result under the diagnostic protocol (`docs/diagnostic-protocol.md`): every
+  failure of a protocol run, with a detail code. An engine command around it
+  that fails (volume create, create, start, logs, stop, wait, inspect,
+  remove) is ENGINE_COMMAND_FAILED. In both cases the container and the state
+  volume are removed (`docs/images-and-ownership.md` section 5,
+  `docs/diagnostic-protocol.md` section 6).
 - **Docker Desktop.** `engine_docker_desktop` is checked wherever the engine
   is examined or about to be used: PROBING, ENGINE_CHECK and right before the
   container run in SMOKE_TEST.

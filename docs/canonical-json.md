@@ -171,6 +171,13 @@ before a trailing newline, so `"PROBING\n"` would pass: in Java use
 `Pattern.matches()` / `Matcher.matches()` (or `\z`), in Python `re.fullmatch`
 (or `\Z`). The OperationEvent vectors `*-trailing-newline` catch this.
 
+From 0.5.0 the same holds for every pattern in `registry/` (for example the
+run-profile `parameters`, `volume_name_pattern` and `nonce_pattern` of
+`registry/diagnostic-protocol.json`): always a full match (Go RE2 with `\z` or
+the anchored `^...$`, Java `matches()`, Python `fullmatch`). The diagnostic
+vectors `*-trailing-newline-in-detail` and `*-trailing-newline-in-value`
+catch a partial match of the result schema.
+
 ### 3.3. JSON Schema semantics for numbers
 
 `tools/validate.py` is the reference; Java and Go follow it, which a stock

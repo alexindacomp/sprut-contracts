@@ -35,6 +35,10 @@
           "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$",
           "maxLength": 64
         },
+        "severity": {
+          "description": "error (the default when absent): the code is the reason of a failure, a refusal or a waiting state. warning (sprut-contracts 0.5.0): the code reports a condition that changes no state and blocks nothing; it is emitted only in an OperationEvent of type progress, never in type error, never as the reason of a transition, a guard or precondition rejection or a failure class, and a command never ends with it (cli_exit_code is the fallback exit code and is not used).",
+          "enum": ["error", "warning"]
+        },
         "description": {
           "description": "What happened, for the user.",
           "$ref": "#/$defs/localized"
