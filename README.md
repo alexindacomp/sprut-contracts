@@ -19,7 +19,7 @@ them by conformance tests in its own CI.
 | `registry/plan-step-kinds.json` | Closed vocabulary of InstallationPlan step kinds: platforms, privilege per platform, Windows elevated-helper operation, acknowledgements, licence requirement, required/allowed members, flag rules, official source prefixes and redirect hosts, execution preconditions, fixed command templates, title templates; supported Ubuntu releases |
 | `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class; the classes of every step kind and state per platform |
 | `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options of the diagnostic container; worker and inference are not defined yet |
-| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.4.1, so every image is refused (fail closed) |
+| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.4.2, so every image is refused (fail closed) |
 | `registry/ownership.json` | Ownership label namespace, labels, charset and rules for Sprut containers, volumes and networks |
 | `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json`, `elevation-grant.schema.json` and `elevated-helper-result.schema.json` (privilege batches, docs/installation-plan.md section 9) and the vector file formats |
 | `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`. gRPC services follow at S1 |
@@ -97,7 +97,8 @@ helper result for one batch. From 0.4.1: the privilege round of a batch
 (preconditions of every step before the prompt, the re-ask from
 WAITING_FOR_PRIVILEGE without a state event), the forecast reboot, the helper
 time-out and that the helper time limit covers the longest elevated
-download.
+download. From 0.4.2: the helper result `cancelled` and the mapping of a
+user cancel while the helper runs (a pending reboot and a failure win).
 
 `--self-test` applies a list of known-bad changes in memory and fails if any is
 not detected. Examples: `PLAN_READY->READY`, `ACTION_REQUIRED->INSTALLING`, an
@@ -114,8 +115,8 @@ Clients add this repository as a git submodule pinned to a release tag:
 
 ```sh
 git submodule add https://github.com/alexindacomp/sprut-contracts.git contracts
-git -C contracts checkout v0.4.1
-git add contracts && git commit -m "Pin sprut-contracts v0.4.1"
+git -C contracts checkout v0.4.2
+git add contracts && git commit -m "Pin sprut-contracts v0.4.2"
 ```
 
 Then, in each implementation:
@@ -393,6 +394,13 @@ release train so that the same operation yields the same states, reason codes
 and result shape on both platforms.
 
 ## Status
+
+`0.4.2` — a user cancel while the Windows elevated helper runs finishes
+the current step and then stops (a cancel event created by the helper, the
+result `cancelled`, CANCELLED without a reason code, a pending reboot wins;
+the helper is never killed for a cancel), and helper result files readable
+only by the installing user, SYSTEM and Administrators
+(sprut-client-windows#15).
 
 `0.4.1` — the re-ask from WAITING_FOR_PRIVILEGE (fresh preconditions, a new
 grant, the guard re-evaluated, no duplicate state event, refusal → FAILED),

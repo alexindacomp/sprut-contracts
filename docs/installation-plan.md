@@ -562,10 +562,12 @@ reference; `classification_cases` in the vectors fix it.
    | `failed` with SOURCE_UNAVAILABLE | `source_unavailable` |
    | `failed` with INTEGRITY_MISMATCH | precondition `source_verified` → FAILED |
    | `failed` with ELEVATED_STEP_FAILED, no result, a non-zero exit code, or a result that fails `check_helper_result` | `elevated_step_failed` |
-   | `completed` | the completed steps are done; `reboot_required` is taken from the result (REBOOT_REQUIRED when true) |
+   | `completed` | the completed steps are done; a pending reboot (`reboot_required` of the result or the forecast of a completed step, rule 11) → REBOOT_REQUIRED; otherwise, if the user cancelled while the helper ran (section 9.4 rule 15), CANCELLED with a single state event without a reason code; otherwise on in INSTALLING |
+   | `cancelled` (0.4.2: the user cancelled, the helper stopped before a step, section 9.4 rule 15) | the completed steps are done; CANCELLED with a single state event without a reason code (exit code 130); a pending reboot wins: REBOOT_REQUIRED |
 
    With `failed`, the steps reported `completed` before the failure are
-   recorded as done; a failure wins over a pending reboot.
+   recorded as done; a failure wins over a pending reboot. A pending reboot
+   wins over a cancel.
 
    Privileges that cannot be asked for at all (no interactive session) leave
    the operation in WAITING_FOR_PRIVILEGE with PRIVILEGE_REQUIRED.
@@ -875,12 +877,17 @@ and:
    `batch`) and `elevation_grant_valid`, which consumes the grant (9.2);
 3. starts the helper (Windows, rules 0, 12, 13 and 14 of 9.4) or runs the
    sudo credential check (Linux). The client stays in WAITING_FOR_PRIVILEGE
-   until the helper has exited or its time limit has passed (rule 14);
+   until the helper has exited or its time limit has passed (rule 14); a
+   user cancel does not end this wait on Windows: the client signals the
+   helper and keeps waiting (rule 15);
 4. takes WAITING_FOR_PRIVILEGE → INSTALLING once (`privilege_granted`), or:
    a declined prompt goes to CANCELLED with **ELEVATION_DECLINED** (state
    event; exit code 130 as for every cancelled bootstrap); privileges that
    cannot be asked for at all stay in WAITING_FOR_PRIVILEGE with
-   PRIVILEGE_REQUIRED (TC31, TC43). Sprut never works around a declined
+   PRIVILEGE_REQUIRED (TC31, TC43). A user cancel while the helper runs
+   (rule 15) goes WAITING_FOR_PRIVILEGE → CANCELLED with a single state
+   event without a reason code, unless a pending reboot or a failure
+   decides otherwise (item 5). Sprut never works around a declined
    prompt. **Declined** means exactly one of two things: `ShellExecuteEx`
    failed with ERROR_CANCELLED (1223) — the UAC prompt was declined — or the
    helper exited 0 with a valid result whose outcome is `declined`. Any other
@@ -894,7 +901,10 @@ and:
    (`reboot_required`) **or** the plan's forecast `requires_reboot` of a
    completed step is true (rule 11), so a result `completed` with
    `reboot_required: false` after steps forecast to need a reboot still goes
-   to REBOOT_REQUIRED before any later step (CR-6). **Fail closed:** only
+   to REBOOT_REQUIRED before any later step (CR-6). A result `cancelled`
+   (rule 15) goes to CANCELLED without a reason code, unless a reboot is
+   pending (REBOOT_REQUIRED); after a cancel request a result that would
+   continue in INSTALLING goes to CANCELLED instead. **Fail closed:** only
    steps with status `completed` in a valid result of a helper that exited 0
    within its time limit are recorded as done; every other step — failed,
    not started, or any step of a batch without a valid result, including a
@@ -1059,10 +1069,14 @@ one with no reason code). Vectors: the `reask-*` cases of
 9. **One batch per start.** The helper runs the steps of the one batch it
    was started for, in order, and exits. It stops at the first step that
    fails. It also stops when a reboot is pending (a completed step reported
-   one) and the next step's `requires_reboot` is false (rule 11). Steps after
-   a stop are not started.
+   one) and the next step's `requires_reboot` is false (rule 11), and before
+   a step when the user cancelled (rule 15). Steps after a stop are not
+   started.
 10. **Result** (`schemas/elevated-helper-result.schema.json`). `plan_id`;
-    `outcome` (`completed`, `declined`, `failed`); for `failed` a
+    `outcome` (`completed`, `declined`, `failed`, from 0.4.2 `cancelled`:
+    the helper stopped before a step on the user's cancel, rule 15; no
+    `reason_code`, the steps that ran `completed`, at least one step
+    `not_started`, none `failed`); for `failed` a
     `reason_code` — PLAN_INVALID (refused before any step), or the code of
     the one step that failed: SOURCE_UNAVAILABLE, INTEGRITY_MISMATCH or
     ELEVATED_STEP_FAILED (section 8.2, rule 1); `steps`, one entry per step
@@ -1074,7 +1088,9 @@ one with no reason code). Vectors: the `reask-*` cases of
     result against the plan id and step ids it started the helper with
     (`check_helper_result`: same plan id, same step ids in the same order,
     completed steps, then at most one failed, then not started; `declined`
-    only with nothing run; steps left over only with `reboot_required`); a
+    only with nothing run; `completed` with steps left over only with
+    `reboot_required`; `cancelled` only with a step left over and none
+    failed); a
     result that fails, like a helper that ends without a result or with an
     exit code other than 0, is ELEVATED_STEP_FAILED. The result contains no
     file contents, credentials or environment. A helper that cannot be
@@ -1120,22 +1136,124 @@ one with no reason code). Vectors: the `reask-*` cases of
     `SEE_MASK_NOCLOSEPROCESS` and keeps the process handle, which also keeps
     the process id from being reused. The helper first deletes and then
     writes its result only to `%ProgramData%\Sprut\helper\results\<pid>.json`
-    (`<pid>` = its own process id), in a directory it creates with a
-    protected DACL: inheritance disabled, full access for Administrators and
-    SYSTEM, read only for the user who started the client. The client reads
-    the result only after the process handle signalled exit, only if the
-    exit code is 0, only from that path for the process id of its own handle,
-    and only if the file's owner is Administrators or SYSTEM and its DACL
-    grants no write access to anyone else; otherwise there is no valid
-    result (ELEVATED_STEP_FAILED). The helper exits 0 exactly when it wrote a
-    result (any outcome, including `declined` and `failed`) and non-zero
-    otherwise. An existing `%ProgramData%\Sprut\helper` or `results`
-    folder with another owner or DACL, or a reparse point on any component
-    of the path, is refused (as in rule 6). The client opens the result file
-    once without following reparse points and runs the owner and DACL check
-    on that handle, not on the path. The client rejects a result file whose
-    creation time is before the helper process start time. A result written
-    by any other process can therefore never be taken as the helper's.
+    (`<pid>` = its own process id), relative to its handle of `results`
+    (folder chain below).
+    **Write-type rights** in this rule and in rule 14 are `FILE_WRITE_DATA`
+    (on a folder: `FILE_ADD_FILE`), `FILE_APPEND_DATA` (on a folder:
+    `FILE_ADD_SUBDIRECTORY`), `FILE_WRITE_EA`, `FILE_WRITE_ATTRIBUTES`,
+    `FILE_DELETE_CHILD` (0x40), `DELETE`, `WRITE_DAC`, `WRITE_OWNER`,
+    `GENERIC_WRITE` and `GENERIC_ALL`. Deny ACEs are not considered (they
+    only take access away).
+    **Folder chain (0.4.2).** `%ProgramData%` (folder from the known-folder
+    API) lets every user add files and folders, so each folder below it is
+    checked. The helper opens `%ProgramData%`, `Sprut`, `helper` and
+    `results` in this order, each one relative to the handle of the folder
+    above (`NtCreateFile` with `ObjectAttributes.RootDirectory` set to that
+    handle and a one-component name; `%ProgramData%` itself by its path),
+    with `FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT` and the
+    sharing `FILE_SHARE_READ | FILE_SHARE_WRITE`, never `FILE_SHARE_DELETE`.
+    Before the first of these opens the helper enables `SeBackupPrivilege`
+    and `SeRestorePrivilege` in its token (`AdjustTokenPrivileges`; both are
+    held by an elevated administrator token); with
+    `FILE_FLAG_BACKUP_SEMANTICS` they let the opens, the rename and the DACL
+    change below pass a deny ACE that a squatter put on its own folder. The
+    access of each handle is `FILE_LIST_DIRECTORY | FILE_TRAVERSE |
+    READ_CONTROL | SYNCHRONIZE`, plus `DELETE` for `Sprut` and `helper` (for
+    the rename below) and `WRITE_DAC` for `helper` and `results` (for the
+    reset below).
+    It checks each folder on its handle and keeps the four handles open until
+    it exits: while they are open no folder of the chain can be renamed,
+    moved or deleted, so nothing can be swapped between the check and the
+    use. Every file of rules 13 and 14 (the lock, the result) is created,
+    opened and deleted relative to the handle of its folder, never by its
+    full path. On each handle: a directory, not a reparse point; for
+    `Sprut`, `helper` and `results` also the owner is Administrators
+    (`S-1-5-32-544`) or SYSTEM (`S-1-5-18`) and no allow ACE for any other
+    SID grants a write-type right (ACEs with `INHERIT_ONLY_ACE` do not apply
+    to the folder itself and are not considered). A missing folder is
+    created relative to the handle above with owner Administrators and a
+    protected DACL (inheritance disabled) with exactly two allow ACEs, full
+    access for Administrators and SYSTEM, and no other ACE (SDDL
+    `O:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)`), then opened and checked as
+    above. A `Sprut` or `helper` folder that fails the check (for example
+    created first by an unprivileged process, or with the inherited DACL of
+    `%ProgramData%`) is set aside: renamed to
+    `<name>.quarantine-<16 lowercase hex digits from the OS random
+    generator>` in the same parent through **the same handle** on which it
+    was checked (it holds `DELETE`; a second handle with `DELETE` would fail
+    with a sharing violation, since the check handle does not share delete):
+    `SetFileInformationByHandle` with `FileRenameInfo`, `RootDirectory` set
+    to the parent's handle and the new one-component name. The folder is
+    never followed into and never deleted; that handle is then closed and
+    the folder is created anew and opened and checked as above. A `results` folder that fails the check is refused (inside
+    a checked `helper` only an administrator can have made it). A rename,
+    creation or check that fails, or a reparse point anywhere in the chain,
+    ends the helper with a non-zero code, without a result and without any
+    change (as in rule 6).
+    **Access (0.4.2, owner decision of 2026-12-03, sprut-client-windows#15).**
+    The folders `helper` and `results` have exactly the DACL above: no ACE
+    for BUILTIN\Users (`S-1-5-32-545`), Authenticated Users, Everyone,
+    INTERACTIVE or the installing user. `Sprut` may carry other ACEs that
+    grant no write-type right. The folders serve every user of the machine,
+    so they carry no per-user ACE; the client never lists them and reaches
+    the file through the bypass-traverse right every account has. Each
+    result file is created by the helper (`CREATE_NEW`, item (c) below)
+    with its own security descriptor, owner Administrators and a protected
+    DACL (inheritance disabled) with exactly three allow ACEs: full access
+    for Administrators and SYSTEM, and `FILE_GENERIC_READ` only for the
+    **installing user**; no other ACE, in particular no read for
+    BUILTIN\Users (SDDL
+    `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<installing user SID>)`).
+    **Reset of an older folder.** A `helper` or `results` folder that passes
+    the check of the folder chain but whose DACL differs from the form above
+    (the 0.4.1 helper granted BUILTIN\Users read, and its `lock` and result
+    files inherited that ACE) is reset before it is used: the helper first
+    sets the DACL above through `SetSecurityInfo` on the folder's handle,
+    which also replaces the inherited ACEs of the existing entries, so that
+    from then on no unprivileged process can open them; then it deletes
+    every entry in it — in `helper` every entry except the folder `results`,
+    in `results` every entry — each opened relative to the folder's handle
+    with `DELETE` and `FILE_FLAG_OPEN_REPARSE_POINT` (a reparse point is
+    deleted itself, never followed) and deleted through
+    `SetFileInformationByHandle` with `FileDispositionInfo`. Only a handle
+    opened before the reset can block a deletion: then the helper exits with
+    a non-zero code, without a result and without any further change. The
+    next start finds the folder in the new form: an entry left behind is
+    admin-only by then, and a left `lock` is checked again by rule 14 (a
+    process that still holds it open keeps the helper from starting until
+    it closes it, fail closed).
+    **The installing user** is the user in `TokenUser` of the client process
+    that started the helper. The process that calls `ShellExecuteEx` is the
+    client process itself (Sprut Desktop; never a short-lived intermediate
+    process), and it keeps waiting on the helper's process handle until the
+    helper has exited or the limit of rule 14 has passed, so this process is
+    alive while the helper looks it up. `ShellExecuteEx` with `runas` makes
+    the calling process the parent of the elevated process, also when the
+    UAC prompt took another administrator's credentials (then the helper's
+    own token user differs). The helper determines the SID once, right after
+    the argument check of rule 1 and before it opens or creates anything
+    else: the parent process id from a Toolhelp snapshot
+    (`th32ParentProcessID` of its own entry); that process opened with
+    `PROCESS_QUERY_LIMITED_INFORMATION`; on that handle its creation time
+    (`GetProcessTimes`) earlier than the helper's own (otherwise the id was
+    reused after the parent ended), and `TokenUser` of the token from
+    `OpenProcessToken(<that handle>, TOKEN_QUERY)`. If any of this fails,
+    the helper exits with a non-zero code, without a result and without any
+    change (the client: ELEVATED_STEP_FAILED). By rule 0 the parent may be
+    any process of the session; its user then only gets read access to a
+    result that holds no secrets and the cancel of rule 15, which makes the
+    helper do less.
+    **Reading.** The client reads the result only after the process handle
+    signalled exit, only if the exit code is 0, only from that path for the
+    process id of its own handle, and only if the file's owner and DACL pass
+    check (b) below; otherwise there is no valid result
+    (ELEVATED_STEP_FAILED). The helper exits 0 exactly when it wrote a
+    result (any outcome, including `declined`, `failed` and `cancelled`) and
+    non-zero otherwise. The client opens the result file once without
+    following reparse points and runs the owner and DACL check on that
+    handle, not on the path. The client rejects a result file whose creation
+    time is before the helper process start time. A result written by any
+    other process can therefore never be taken as the helper's.
     **On one handle (0.4.1).** The client opens the result file exactly once
     (`CreateFileW` with `GENERIC_READ | READ_CONTROL`, `FILE_SHARE_READ`
     only, `OPEN_EXISTING`, `FILE_FLAG_OPEN_REPARSE_POINT`) and makes every
@@ -1144,10 +1262,15 @@ one with no reason code). Vectors: the `reask-*` cases of
     directory, not a reparse point; `GetFileType` is `FILE_TYPE_DISK`;
     (b) `GetSecurityInfo(handle, SE_FILE_OBJECT, OWNER | DACL)`: the owner
     is `S-1-5-32-544` (Administrators) or `S-1-5-18` (SYSTEM); the DACL is
-    present (a NULL DACL fails) and no allow ACE for any other SID grants
-    any write-type right (`FILE_WRITE_DATA`, `FILE_APPEND_DATA`,
-    `FILE_WRITE_EA`, `FILE_WRITE_ATTRIBUTES`, `DELETE`, `WRITE_DAC`,
-    `WRITE_OWNER`, `GENERIC_WRITE`, `GENERIC_ALL`);
+    present (a NULL DACL fails); every allow ACE is for `S-1-5-32-544`,
+    `S-1-5-18` or the client's own user SID (`TokenUser` of its process
+    token) — an allow ACE for any other SID (BUILTIN\Users, Authenticated
+    Users, Everyone, INTERACTIVE, another user) fails even if it grants only
+    reading (0.4.2); and no allow ACE for the client's own SID grants any
+    write-type right (the list above: `FILE_WRITE_DATA`, `FILE_APPEND_DATA`,
+    `FILE_WRITE_EA`, `FILE_WRITE_ATTRIBUTES`, `FILE_DELETE_CHILD`, `DELETE`,
+    `WRITE_DAC`, `WRITE_OWNER`, `GENERIC_WRITE`, `GENERIC_ALL`). Deny ACEs
+    are not considered;
     (c) `GetFileInformationByHandleEx(FileBasicInfo)` (or
     `GetFileInformationByHandle`): its `CreationTime` is not before the
     helper's creation time from `GetProcessTimes` on the kept process handle
@@ -1193,7 +1316,8 @@ one with no reason code). Vectors: the `reask-*` cases of
     succeeded; the user sees the text and next action of
     ELEVATED_STEP_FAILED. The next run starts with PROBING and re-probes every
     step of the batch (CF15), so a change the helper still made after the
-    limit is found as a fact, never assumed.
+    limit is found as a fact, never assumed. This is the only case in which
+    the client terminates the helper; a user cancel never does (rule 15).
 
     **Helper:** it measures its own time on a monotonic clock from its own
     start. When its prompt has been open for `HELPER_PROMPT_TIMEOUT_MS`, it
@@ -1208,8 +1332,119 @@ one with no reason code). Vectors: the `reask-*` cases of
     `%ProgramData%\Sprut\helper\lock` (in the protected folder of rule 13,
     created there if missing) with no sharing and keeps it open until it
     exits. If another helper holds it, it exits with a non-zero code, without
-    a result and without any change. So a helper that outlived its client's
+    a result and without any change. **(0.4.2)** The lock is opened and
+    created relative to the helper's handle of `helper` (rule 13, folder
+    chain), and created with owner Administrators and a protected DACL with
+    full access for Administrators and SYSTEM only (SDDL
+    `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)`). An existing `lock` whose owner is not
+    Administrators or SYSTEM, or whose DACL has an allow ACE for any other
+    SID, is deleted (relative to that handle, as in the reset of rule 13)
+    and created anew; if it cannot be deleted, the helper exits with a
+    non-zero code, without a result and without any change. So no
+    unprivileged process can open the lock and keep the helper from
+    running. So a helper that outlived its client's
     limit can never run at the same time as the helper of a retry. A lock
     in that admin-only folder cannot be held by an unprivileged process
     (unlike a named mutex, whose name any user can take).
     Vectors: `helper-timed-out` in `test-vectors/elevated-helper-results/`.
+15. **Cancel while the helper runs: finish the step, then stop (0.4.2,
+    owner decision of 2026-12-03, sprut-client-windows#15).** A user cancel
+    (Desktop "Cancel", a cancel of the operation) while the client waits
+    for a started helper in WAITING_FOR_PRIVILEGE never kills the helper:
+    the helper finishes the step it is running, starts no further step and
+    exits with the result `cancelled` (rule 10). `TerminateProcess` stays
+    reserved for the time limit of rule 14.
+
+    **Channel.** A cancel can only make the helper do less, so a signal from
+    any process of the installing user is acceptable; rule 0 is not
+    weakened, because the channel carries one bit that can only stop the
+    helper before a step, never start, repeat, choose or change one. It
+    adds no argument (rule 1 is unchanged).
+    - **Name:** `Local\Sprut.HelperCancel.<pid>`, where `<pid>` is the
+      helper's own process id in decimal without leading zeros. `Local\` is
+      the namespace of the interactive session, which an elevated process
+      started by `ShellExecuteEx` shares with its caller. The client takes
+      `<pid>` only from `GetProcessId` on the process handle it keeps (rule
+      13).
+    - **Creator:** only the helper, once, right after it has determined the
+      installing user (rule 13) and before the lock of rule 14 and the read
+      of the plan: `CreateEventExW` with `CREATE_EVENT_MANUAL_RESET`, not
+      signalled, with the security descriptor
+      `O:BAD:P(A;;0x1F0003;;;SY)(A;;0x1F0003;;;BA)(A;;0x100002;;;<installing user SID>)S:(ML;;NW;;;ME)`:
+      owner Administrators; a protected DACL with `EVENT_ALL_ACCESS` for
+      SYSTEM and Administrators and only `SYNCHRONIZE | EVENT_MODIFY_STATE`
+      for the installing user, no other ACE; and the mandatory label Medium
+      with no-write-up, without which the label of the elevated helper
+      (High) would deny `EVENT_MODIFY_STATE` to the client, which runs at
+      Medium. Processes at Low integrity (sandboxes) cannot signal it. The
+      client never creates the event; the helper never resets it.
+    - **Squatting, fail closed:** if `CreateEventExW` fails or reports
+      `ERROR_ALREADY_EXISTS` (another process took the name first), the
+      helper closes any handle it got, never waits on or reads that object,
+      logs one line `cancel_channel_unavailable` and runs **without a cancel
+      channel**: no cancel can reach it and the batch runs to its end exactly
+      as if no cancel had been asked (no refusal, no other result). A
+      squatter can therefore only take the cancel away, never make the
+      helper do more.
+    - **When the helper checks it** (`WaitForSingleObject` with timeout 0,
+      or a wait together with the prompt): before it shows its own prompt
+      (rule 8); while the prompt is open, where a signal closes the prompt;
+      and before each step of the batch, including the first one after the
+      confirmation, before that step's download, hash check or command.
+      **Never during a step:** a step that has started (its download, hash
+      check, `dism` or `msiexec`) runs to its end and is reported
+      `completed` or `failed` as usual; a failure ends the batch as
+      `failed`. At a check point before a step the stop for a pending
+      reboot (rule 9) is evaluated first and is reported `completed`. A
+      signal found at a check point stops the helper: it starts no further
+      step and writes the result `cancelled`, the steps that ran
+      `completed`, the others `not_started`, `reboot_required` as for any
+      result (rule 10), and exits 0. A signal that arrives after the last
+      step has started changes nothing: the result is `completed` or
+      `failed`.
+
+    **Client.** On a user cancel while it waits for a started helper:
+    1. it keeps the cancel request in memory (not in the journal); the user
+       sees that the current step is being finished and setup then stops
+       (the client does not know which step runs and does not name one). A
+       repeated cancel changes nothing;
+    2. while `ShellExecuteEx` has not returned (the UAC prompt is open)
+       nothing can be signalled; the request waits for its return
+       (ERROR_CANCELLED is then ELEVATION_DECLINED as usual). With the
+       process handle, it opens the event with
+       `OpenEventW(EVENT_MODIFY_STATE, FALSE, <name>)`, calls `SetEvent`
+       and closes its event handle. If the open or `SetEvent` fails (the
+       helper has not created the event yet, `ERROR_FILE_NOT_FOUND`, or any
+       other error), it tries again every 500 ms until it succeeds, the
+       process handle signals exit or the time limit passes. The technical
+       log gets one line `helper_cancel_signal` with `operation_id`,
+       `plan_id` and whether the event was set. The client cannot tell a
+       squatted event from the helper's and does not try: the result
+       decides;
+    3. it keeps waiting for the process handle within what remains of
+       `HELPER_TOTAL_TIMEOUT_MS` (rule 14; the limit is neither restarted
+       nor extended). It never calls `TerminateProcess` and never stops
+       waiting because of a cancel; if the limit passes, rule 14 applies
+       unchanged (FAILED, ELEVATED_STEP_FAILED, no step recorded as done);
+    4. it maps the exit as in items 4 and 5 of 9.3 (`helper_outcome` with
+       `cancel_requested`): a valid result `cancelled` goes
+       WAITING_FOR_PRIVILEGE → CANCELLED with a state event without a
+       reason code, like every user cancel (exit code 130), and its
+       `completed` steps are recorded as done. **A pending reboot wins**
+       (`reboot_required` of the result, or the forecast of a completed
+       step, rule 11): REBOOT_REQUIRED, because a completed change waits
+       for a reboot the user must be told about, and REBOOT_REQUIRED runs
+       nothing further and only offers the reboot (CF15), so the cancel is
+       honoured as well. **A failure wins over both** (`failed` maps to its
+       failure class). When the cancel was requested but the result does
+       not show it (outcome `completed`: the signal came after the last
+       step started, or could not be delivered), a result that would
+       continue in INSTALLING goes WAITING_FOR_PRIVILEGE → CANCELLED
+       instead (state event without a reason code, its completed steps
+       recorded as done); every other mapping is unchanged. A result
+       `cancelled` the client did not ask for (another process of the user
+       set the event) is mapped in the same way.
+
+    Linux has no helper: the sudo steps of a batch are run by the client
+    itself, and this rule does not apply there. Vectors: the `cancel*` and
+    `result-cancelled-*` cases of `test-vectors/elevated-helper-results/`.

@@ -1,5 +1,157 @@
 # Changelog
 
+## 0.4.2 — cancel while the elevated helper runs, result files per user
+
+Owner decisions of 2026-12-03 (sprut-client-windows#15). `schema_version`
+stays 1: the InstallationPlan and OperationEvent formats, the plan ids, the
+reason codes and the state machine edges are unchanged. The helper result
+gains the outcome `cancelled` (a 0.4.1 client treats it as no valid result,
+ELEVATED_STEP_FAILED, fail closed), and the helper-result vector format gains
+the optional input `cancel_requested`, so a conformance runner must read it.
+Windows only: the Go client has no helper and mirrors nothing beyond
+accepting the new vector input if it runs these vectors. A client moving its
+pin from 0.4.1 must copy every item marked **Mirror**.
+
+### Added
+
+- **Cancel while the helper runs: finish the step, then stop** (section 9.4
+  rule 15; the owner decision itself is recorded in
+  `registry/state-machines.json`, the mechanism and mapping below are
+  derived from it). A user
+  cancel in WAITING_FOR_PRIVILEGE never kills the helper; `TerminateProcess`
+  stays only for the 60-minute limit of rule 14.
+  - Channel: the named event `Local\Sprut.HelperCancel.<pid>` (the helper's
+    pid in decimal), created only by the helper (`CreateEventExW`, manual
+    reset, not signalled) right after it has determined the installing user
+    and before the lock and the plan read, with
+    `O:BAD:P(A;;0x1F0003;;;SY)(A;;0x1F0003;;;BA)(A;;0x100002;;;<installing user SID>)S:(ML;;NW;;;ME)`
+    (the user gets only `SYNCHRONIZE | EVENT_MODIFY_STATE`; the Medium
+    label lets the Medium-integrity client signal it). A cancel only makes
+    the helper do less, so a same-user signal is acceptable; no new
+    argument. Squatting (`ERROR_ALREADY_EXISTS`) or a failed creation: the
+    helper logs `cancel_channel_unavailable` and runs on without a cancel
+    channel (fail closed for the cancel only).
+  - Helper: checks the event before its prompt, while the prompt is open
+    (a signal closes it) and before each step, never during a step; the
+    reboot stop of rule 9 is evaluated first. A signal stops it with the
+    result `cancelled`: steps that ran `completed`, the rest `not_started`,
+    `reboot_required` as usual, no `reason_code`, exit 0. A signal after the
+    last step started changes nothing.
+  - Client: keeps the request in memory, the UI says the current step is
+    being finished; after `ShellExecuteEx` returned it opens the event
+    (`OpenEventW(EVENT_MODIFY_STATE)`), sets it, and retries every 500 ms
+    until set, exit or the time limit (log line `helper_cancel_signal`);
+    keeps waiting within the remaining `HELPER_TOTAL_TIMEOUT_MS`, never
+    terminates for a cancel.
+  - Mapping (`helper_outcome(..., cancel_requested)`): `cancelled` →
+    WAITING_FOR_PRIVILEGE → CANCELLED, a single state event **without a
+    reason code** (as every user cancel; exit 130), completed steps recorded
+    as done; also when the client did not ask for it. A pending reboot (result or forecast of a completed step) wins →
+    REBOOT_REQUIRED; a failure wins over both. With a cancel requested, a
+    result that would continue in INSTALLING (`completed`: the signal came
+    too late or was not delivered) → CANCELLED as well. No new reason code:
+    ELEVATION_DECLINED says that the prompt was declined and no step ran,
+    which is false here, and a user cancel carries no reason code anywhere
+    else.
+  - `schemas/elevated-helper-result.schema.json`: outcome `cancelled`.
+    `check_helper_result`: `cancelled` needs at least one `not_started` step
+    and no `failed` step (the existing order and `reboot_required` rules
+    apply).
+  - 16 vectors in `test-vectors/elevated-helper-results/`: cancelled after
+    step 1 of 2, before any step, with `reboot_required`, after a step
+    forecast to need a reboot, without a cancel request; a requested cancel
+    after a completed batch, after a completed batch with a reported or a
+    forecast reboot (REBOOT_REQUIRED), after a declined helper prompt
+    (ELEVATION_DECLINED), after a failed step and with a time-out; invalid:
+    cancelled with every step completed, with a failed step, with a reason
+    code, with a reboot but nothing completed, with a non-zero exit code.
+
+  **Mirror** (Java): `HelperResult` outcome `cancelled` and the two
+  `check_helper_result` rules; `HelperOutcome` with `cancel_requested`
+  (reboot wins, failure wins, `completed` → CANCELLED after a request);
+  `BootstrapExecutor` cancel during WAITING_FOR_PRIVILEGE: no longer stop
+  waiting — signal and keep waiting; Desktop shows that the current step is
+  being finished (visible change); `platform-windows` launcher:
+  `OpenEventW` / `SetEvent` with retry; helper: the event, its security
+  descriptor, the check points and the `cancelled` result; conformance
+  runner: read `cancel_requested`.
+
+### Changed
+
+- **Result-file access made exact** (rule 13, owner decision): the folders
+  `%ProgramData%\Sprut\helper` and `results` have owner Administrators and a
+  protected DACL with only Administrators (`S-1-5-32-544`) and SYSTEM
+  (`S-1-5-18`), no per-user ACE (they serve every user; the client reaches
+  the file through bypass traverse). Each result file gets its own protected
+  DACL: Administrators and SYSTEM full, `FILE_GENERIC_READ` for the
+  installing user's SID, no other ACE — no read for BUILTIN\Users. The
+  installing user is `TokenUser` of the client process, which the helper
+  takes from its parent process: the `ShellExecuteEx` caller is the client
+  process itself, which keeps waiting on the helper handle, so it is alive;
+  creation time before the helper's and `OpenProcessToken` on the same
+  process handle; otherwise non-zero exit, no result. The client check (b)
+  now also fails on any allow ACE for a SID other than Administrators,
+  SYSTEM and its own user SID, even a read-only one, and on a write-type
+  right for its own SID.
+- **Write-type rights** (rule 13) now include `FILE_DELETE_CHILD` (0x40);
+  on a folder `FILE_WRITE_DATA` / `FILE_APPEND_DATA` mean add file / add
+  subfolder.
+- **Folder chain** (rule 13): `%ProgramData%`, `Sprut`, `helper` and
+  `results` are opened in order, each relative to the handle of the folder
+  above (`NtCreateFile` with `RootDirectory`), without
+  `FILE_SHARE_DELETE`, checked on the handle (directory, no reparse point;
+  for `Sprut`, `helper`, `results` owner Administrators/SYSTEM and no write-
+  type right for another SID) and kept open until exit, so no folder can be
+  swapped between check and use. `%ProgramData%\Sprut` was not constrained
+  before: a `Sprut` or `helper` that fails is renamed aside
+  (`<name>.quarantine-<16 hex>`, never followed or deleted) through the same
+  check handle, which is opened with `DELETE` (a second `DELETE` handle
+  would hit a sharing violation), and created anew; a failing `results` is
+  refused. The helper enables `SeBackupPrivilege` and `SeRestorePrivilege`
+  before opening the chain, so a squatter's deny ACE cannot block the
+  check, the rename or the reset (`FILE_FLAG_BACKUP_SEMANTICS` alone does
+  not). The lock and the result file are
+  created, opened and deleted relative to their folder handle, never by
+  path.
+- **Reset of a 0.4.1 folder** (rule 13): a `helper` or `results` folder
+  that passes the check but has another DACL (BUILTIN\Users read) first
+  gets the new DACL (`SetSecurityInfo`, which also replaces the inherited
+  ACEs of its entries, so no unprivileged process can open them from then
+  on), then every entry in it is deleted (in `helper` all but `results`:
+  the old `lock`; in `results` all old result files). Only a handle opened
+  before the reset can block a deletion: the helper then exits non-zero
+  without a result (fail closed); the next start finds the folder reset and
+  any entry left behind admin-only; a process
+  that keeps an old `lock` open blocks the helper only until it closes it
+  (a bounded denial of service, no access).
+- **Lock DACL** (rule 14): `lock` is created with
+  `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)`; an existing lock with another owner or
+  any other allow ACE is deleted and created anew (or the helper exits
+  non-zero), so no unprivileged process can hold it open and block the
+  helper.
+
+  **Mirror** (Java helper `HelperDirectories`: today `results` grants
+  BUILTIN\Users read — replace by the folder and file DACLs above, the
+  parent-token SID, the folder chain on handles with relative opens, the
+  reset with deletion of old entries and the lock DACL; launcher result
+  check (b) with `FILE_DELETE_CHILD`).
+- Section 8.2 rule 1 table (rows `completed` and `cancelled`), section 9.3
+  items 3 to 5, section 9.4 rules 9, 10 and 14 and the note of the edge
+  WAITING_FOR_PRIVILEGE → CANCELLED in `registry/state-machines.json` name
+  the cancel (a single state event without a reason code).
+
+### Validator
+
+- `check_helper_result` and `helper_outcome` for `cancelled` and
+  `cancel_requested`; coverage: a cancelled result ending in CANCELLED and
+  in REBOOT_REQUIRED, a cancelled result without a request, and a requested
+  cancel after a completed batch ending in CANCELLED and in
+  REBOOT_REQUIRED.
+- Self-test: 5 new mutations (cancelled with every step completed or with a
+  failed step accepted; a pending reboot losing to the cancel; a requested
+  cancel ignored after a completed batch; the outcome removed from the
+  result schema).
+
 ## 0.4.1 — re-ask from WAITING_FOR_PRIVILEGE, helper time limit and hardening
 
 Issue sprut-contracts#10 and owner decisions of 2026-11-27 (review findings

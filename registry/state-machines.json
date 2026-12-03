@@ -52,6 +52,12 @@
           "date": "2026-11-27",
           "decided_by": "user",
           "text": "Asking again for privileges while the operation waits in WAITING_FOR_PRIVILEGE (PRIVILEGE_REQUIRED, TC31, TC43) repeats the round of the batch: its preconditions on fresh facts, a new grant, and the guard of INSTALLING -> WAITING_FOR_PRIVILEGE re-evaluated (consent_matches_plan, step_is_privileged_plan_step for every step, elevation_grant_valid consuming the grant); a rejection follows the on_reject of that guard from WAITING_FOR_PRIVILEGE (FAILED, error event). An allowed re-ask stays in WAITING_FOR_PRIVILEGE and writes no state event, since WAITING_FOR_PRIVILEGE -> WAITING_FOR_PRIVILEGE is not a transition (docs/installation-plan.md section 9.3)."
+        },
+        {
+          "ref": "sprut-client-windows#15",
+          "date": "2026-12-03",
+          "decided_by": "user",
+          "text": "(A) A user cancel while the elevated helper runs a privileged batch: finish the step, then stop. The helper finishes the current atomic step and starts no further one; it is not killed (forced termination only on the total time limit). (B) Helper result files are readable only by the installing user (its own ACE), SYSTEM and Administrators, never by BUILTIN\\Users. The mechanism (cancel channel, result outcome, mapping) and the exact access rules are derived from these decisions in docs/installation-plan.md section 9.4 rules 13 and 15; they are not part of the decision."
         }
       ],
       "guard_context": [
@@ -187,7 +193,7 @@
         {"from": "SMOKE_TEST", "to": "PROBING", "note": "process/computer restart: resume re-verifies (CF15)"},
         {"from": "WAITING_FOR_PRIVILEGE", "to": "INSTALLING", "note": "privilege granted for this batch; on Windows the helper result gives the outcome of each step"},
         {"from": "WAITING_FOR_PRIVILEGE", "to": "ACTION_REQUIRED", "note": "privilege cannot be obtained without a human"},
-        {"from": "WAITING_FOR_PRIVILEGE", "to": "CANCELLED", "note": "UAC prompt or helper prompt declined: reason ELEVATION_DECLINED (TC31, TC43)"},
+        {"from": "WAITING_FOR_PRIVILEGE", "to": "CANCELLED", "note": "UAC prompt or helper prompt declined: reason ELEVATION_DECLINED (TC31, TC43); a user cancel while the helper runs (helper result cancelled, or a requested cancel after a batch that would continue in INSTALLING, docs/installation-plan.md section 9.4 rule 15): a single state event without a reason code"},
         {"from": "WAITING_FOR_PRIVILEGE", "to": "FAILED", "note": "plan integrity lost while waiting for privileges (guard on_reject, CR-17); a refused elevation grant is INSTALLING -> FAILED, or WAITING_FOR_PRIVILEGE -> FAILED when privileges are asked for again after PRIVILEGE_REQUIRED (docs/installation-plan.md section 9.3); a helper that failed or timed out (ELEVATED_STEP_FAILED)"},
         {"from": "REBOOT_REQUIRED", "to": "PROBING", "note": "after reboot/re-login: re-verify the host before continuing (CF15)"},
         {"from": "REBOOT_REQUIRED", "to": "CANCELLED"},

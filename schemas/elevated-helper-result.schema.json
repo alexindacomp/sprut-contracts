@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/elevated-helper-result.schema.json",
   "title": "Elevated helper result",
-  "description": "What the Windows elevated helper reports for one start, i.e. for one batch (docs/installation-plan.md section 9, rule 10). `steps` lists every step id the helper was started with, in that order. outcome=declined: the user declined the helper's own prompt; nothing ran. outcome=failed: either the helper refused the plan before running anything (reason_code PLAN_INVALID, every step not_started) or exactly one step failed (its reason_code equals the top-level one), the steps before it completed and the steps after it were not started. outcome=completed: no step failed; steps are not_started only after the helper stopped because a reboot is pending (reboot_required true). reboot_required: Windows reported that a completed change takes effect only after a reboot (for example exit status 3010). Beyond this schema the client checks the result against the plan id and step ids it started the helper with (check_helper_result); a result that fails is treated as no result (ELEVATED_STEP_FAILED). The result contains no file contents, credentials or environment.",
+  "description": "What the Windows elevated helper reports for one start, i.e. for one batch (docs/installation-plan.md section 9, rule 10). `steps` lists every step id the helper was started with, in that order. outcome=declined: the user declined the helper's own prompt; nothing ran. outcome=failed: either the helper refused the plan before running anything (reason_code PLAN_INVALID, every step not_started) or exactly one step failed (its reason_code equals the top-level one), the steps before it completed and the steps after it were not started. outcome=completed: no step failed; steps are not_started only after the helper stopped because a reboot is pending (reboot_required true). outcome=cancelled (0.4.2, section 9.4 rule 15): the user cancelled and the helper stopped before a step; no reason_code, the steps that ran completed, at least one step not_started, none failed. reboot_required: Windows reported that a completed change takes effect only after a reboot (for example exit status 3010). Beyond this schema the client checks the result against the plan id and step ids it started the helper with (check_helper_result); a result that fails is treated as no result (ELEVATED_STEP_FAILED). The result contains no file contents, credentials or environment.",
   "type": "object",
   "required": ["plan_id", "outcome", "steps", "reboot_required"],
   "additionalProperties": false,
   "properties": {
     "plan_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-    "outcome": {"enum": ["completed", "declined", "failed"]},
+    "outcome": {"enum": ["completed", "declined", "failed", "cancelled"]},
     "reason_code": {"$ref": "#/$defs/helper_reason_code"},
     "steps": {
       "type": "array",

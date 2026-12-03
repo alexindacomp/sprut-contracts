@@ -141,7 +141,10 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  "grant_plan_id": True, "grant_batch_membership": True, "helper_forecast_reboot": True,
                  "helper_timeout_fails_closed": True, "batch_preconditions_every_step": True,
                  "batch_source_verified_by_principal": True, "reask_guard": True, "reask_no_state_event": True,
-                 "reask_refusal_follows_on_reject": True, "windows_boot_id_fallback_format": True}
+                 "reask_refusal_follows_on_reject": True, "windows_boot_id_fallback_format": True,
+                 # 0.4.2
+                 "helper_cancelled_needs_steps_left": True, "helper_cancelled_without_failure": True,
+                 "helper_cancel_reboot_wins": True, "helper_cancel_request_applied": True}
 _RULE_SWITCHES_DEFAULT = dict(RULE_SWITCHES)
 
 # InstallationPlan step kinds (docs/installation-plan.md, registry/plan-step-kinds.json): the closed
@@ -2461,13 +2464,20 @@ def check_helper_result(result, plan_id: str, step_ids: list, ctx: dict):
     if outcome == "completed" and (failed or done == 0 or (
             rest and not result["reboot_required"] and RULE_SWITCHES["helper_steps_left_need_reboot"])):
         return "completed needs completed steps; steps are left only when a reboot is pending"
+    # Rule 15 (0.4.2): the helper stopped before a step on the user's cancel.
+    if outcome == "cancelled":
+        if failed and RULE_SWITCHES["helper_cancelled_without_failure"]:
+            return "cancelled, but a step failed (a failure is reported as failed)"
+        if not rest and RULE_SWITCHES["helper_cancelled_needs_steps_left"]:
+            return "cancelled needs a step that was not started"
     return None
 
 
 def helper_outcome(plan_id: str, step_ids: list, launch: str, result, has_result: bool, ctx: dict,
-                   exit_code=None, forecast=None):
+                   exit_code=None, forecast=None, cancel_requested=False):
     """Section 8.2 rule 1 for one batch: (next state, reason code or None, event, completed step ids).
-    forecast is the plan's requires_reboot of each step of step_ids (section 9.4 rule 11)."""
+    forecast is the plan's requires_reboot of each step of step_ids (section 9.4 rule 11).
+    cancel_requested: the user cancelled while the client waited for the helper (rule 15)."""
     def failure(cls):
         rc, to, event = SPEC_FAILURE_CLASSES[cls]
         return to, rc, event
@@ -2492,11 +2502,18 @@ def helper_outcome(plan_id: str, step_ids: list, launch: str, result, has_result
         if result["reason_code"] == "INTEGRITY_MISMATCH":  # precondition source_verified
             return "FAILED", "INTEGRITY_MISMATCH", "error", completed
         return failure(HELPER_FAILURE_CLASSES[result["reason_code"]]) + (completed,)
+    # Rule 15: a cancel ends in CANCELLED without a reason code, also when the result does not show it.
+    cancelled = result["outcome"] == "cancelled" or (
+        cancel_requested and RULE_SWITCHES["helper_cancel_request_applied"])
+    if cancelled and not RULE_SWITCHES["helper_cancel_reboot_wins"]:
+        return "CANCELLED", None, "state", completed
     # Rule 11: a reboot is pending when the result reports one or the forecast of a completed step says so.
     forecast_pending = RULE_SWITCHES["helper_forecast_reboot"] and any(
         f for sid, f in zip(step_ids, forecast or []) if sid in completed)
     if result["reboot_required"] or forecast_pending:
-        return "REBOOT_REQUIRED", "REBOOT_REQUIRED", "state", completed
+        return "REBOOT_REQUIRED", "REBOOT_REQUIRED", "state", completed  # a pending reboot wins over a cancel
+    if cancelled:
+        return "CANCELLED", None, "state", completed
     return "INSTALLING", None, "state", completed
 
 
@@ -2592,7 +2609,8 @@ def check_helper_result_vectors(ctx: dict, report: Report) -> None:
             report.error(P_HELPER_RESULT_VECTORS, f"{where}: forecast_requires_reboot needs one entry per step id")
             continue
         got = helper_outcome(case["plan_id"], case["step_ids"], case["launch"], case.get("result"),
-                             "result" in case, ctx, case.get("exit_code"), case["forecast_requires_reboot"])
+                             "result" in case, ctx, case.get("exit_code"), case["forecast_requires_reboot"],
+                             case.get("cancel_requested", False))
         exp = case["expected"]
         want = (exp["next_state"], exp.get("reason_code"), exp["event"], exp["completed_step_ids"])
         if got != want:
@@ -2607,10 +2625,19 @@ def check_helper_result_vectors(ctx: dict, report: Report) -> None:
         result = case.get("result")
         if got[1] == "REBOOT_REQUIRED" and isinstance(result, dict) and result.get("reboot_required") is False:
             launches.add("forecast_reboot")
+        if isinstance(result, dict) and result.get("outcome") == "cancelled" and got[0] != "FAILED":
+            launches.add("cancelled_" + got[0])
+            if not case.get("cancel_requested"):
+                launches.add("cancelled_unrequested")
+        if (case.get("cancel_requested") and isinstance(result, dict) and result.get("outcome") == "completed"
+                and got[0] in ("CANCELLED", "REBOOT_REQUIRED")):
+            launches.add("cancel_requested_completed_" + got[0])
         report.ok()
-    for need in ("timed_out", "forecast_reboot"):
+    for need in ("timed_out", "forecast_reboot", "cancelled_CANCELLED", "cancelled_REBOOT_REQUIRED",
+                 "cancelled_unrequested", "cancel_requested_completed_CANCELLED",
+                 "cancel_requested_completed_REBOOT_REQUIRED"):
         if need not in launches:
-            report.error(P_HELPER_RESULT_VECTORS, f"no case for {need} (section 9.4 rules 11 and 14)")
+            report.error(P_HELPER_RESULT_VECTORS, f"no case for {need} (section 9.4 rules 11, 14 and 15)")
     needed = {None, "REBOOT_REQUIRED", "ELEVATION_DECLINED", "ELEVATION_UNAVAILABLE", "ELEVATED_STEP_FAILED",
               "PLAN_INVALID", "SOURCE_UNAVAILABLE", "INTEGRITY_MISMATCH"}
     for rc in sorted(needed - reasons, key=str):
@@ -4252,6 +4279,13 @@ def _allowlist_diagnostic_without_limits(ctx):
          "platform": "linux/amd64", "min_client_version": "0.3.0"})
 
 
+# --- sprut-contracts 0.4.2 ---
+
+def _helper_cancelled_outcome_removed(ctx):
+    outcome = ctx["files"][P_HELPER_RESULT_SCHEMA]["properties"]["outcome"]
+    outcome["enum"] = [v for v in outcome["enum"] if v != "cancelled"]
+
+
 SELF_TEST_MUTATIONS = [
     # bootstrap: READY only after SMOKE_TEST (CF16)
     _add_edge("bootstrap", "PLAN_READY", "READY"),
@@ -4536,6 +4570,12 @@ SELF_TEST_MUTATIONS = [
     ("re-ask: a refused grant keeps waiting as PRIVILEGE_REQUIRED", _switch_off("reask_refusal_follows_on_reject"), "all"),
     ("bootstrap: WAITING_FOR_PRIVILEGE->ACTION_REQUIRED removed (re-ask precondition)",
      _without_edge("bootstrap", "WAITING_FOR_PRIVILEGE", "ACTION_REQUIRED"), "all"),
+    # 0.4.2: sprut-client-windows#15, cancel while the helper runs
+    ("helper result: cancelled with every step completed accepted", _switch_off("helper_cancelled_needs_steps_left"), "all"),
+    ("helper result: cancelled with a failed step accepted", _switch_off("helper_cancelled_without_failure"), "all"),
+    ("helper cancel: a pending reboot lost to the cancel", _switch_off("helper_cancel_reboot_wins"), "all"),
+    ("helper cancel: a requested cancel ignored after a completed batch", _switch_off("helper_cancel_request_applied"), "all"),
+    ("helper result schema: outcome cancelled removed", _helper_cancelled_outcome_removed, "all"),
 ]
 
 
