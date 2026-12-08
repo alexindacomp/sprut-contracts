@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/dpkg-status-vector.schema.json",
+  "title": "dpkg-query status test vectors",
+  "description": "Format of test-vectors/dpkg-status/cases.json (0.7.0, sprut-contracts#15 CR-10; docs/installation-plan.md section 8.4, conflicting packages; reference dpkg_conflicting_packages). `exit_code` and `stdout` are what `/usr/bin/dpkg-query --show --showformat=${Package}\\t${db:Status-Abbrev}\\n` gave (stdout as text). expected.result: read, with `conflicting_packages` = the conflicting package names that count as installed, sorted and without duplicates (the fact `conflicting_packages`; a non-empty list in PROBING is the class conflicting_packages); or probe_failed (a non-zero exit, a line that is not `<package>\\t<want><state><error>` with exactly these three status letters, or output that does not end with LF), without a list.",
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "exit_code", "stdout", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "exit_code": {"type": "integer", "minimum": 0, "maximum": 255},
+          "stdout": {"type": "string"},
+          "expected": {
+            "type": "object",
+            "required": ["result"],
+            "additionalProperties": false,
+            "properties": {
+              "result": {"enum": ["read", "probe_failed"]},
+              "conflicting_packages": {"type": "array", "uniqueItems": true, "items": {"enum": ["containerd", "docker-compose", "docker-compose-v2", "docker-doc", "docker.io", "podman-docker", "runc"]}}
+            },
+            "if": {"properties": {"result": {"const": "read"}}, "required": ["result"]},
+            "then": {"required": ["conflicting_packages"]},
+            "else": {"not": {"required": ["conflicting_packages"]}}
+          }
+        }
+      }
+    }
+  }
+}

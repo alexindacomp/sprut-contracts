@@ -1,0 +1,1001 @@
+{
+  "description": "The BootstrapJournal record (schemas/bootstrap-journal.schema.json) as a producer writes it.",
+  "schema": "schemas/bootstrap-journal.schema.json",
+  "cases": [
+    {
+      "name": "new-operation",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "smoke-test-running",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "failed-smoke-test",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": null,
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": "SMOKE_TEST_FAILED",
+        "schema_version": 1,
+        "smoke_test_detail": "read/state_mismatch",
+        "state": "FAILED",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "windows-boot-id",
+      "note": "the boot identity formats of docs/installation-plan.md 9.2",
+      "output": {
+        "boot_id": "42",
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "absent-value-omitted",
+      "note": "absent values are null, never omitted",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "container-of-another-volume",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-ffffffffffffffffffffffffffffffff-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.diagnostic.containers[1].name"
+    },
+    {
+      "name": "container-name-of-a-user-container",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "my-app"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.diagnostic"
+    },
+    {
+      "name": "container-id-short",
+      "note": "only the full id the create returned (docs/diagnostic-protocol.md section 3 rule 6)",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.diagnostic"
+    },
+    {
+      "name": "volume-name-of-another-resource",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "postgres-data"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.diagnostic"
+    },
+    {
+      "name": "three-containers",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.diagnostic"
+    },
+    {
+      "name": "image-ids-key-by-tag",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker:latest": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.image_ids"
+    },
+    {
+      "name": "unregistered-reason-code",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": "SMOKE_FAILED",
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.reason_code"
+    },
+    {
+      "name": "state-not-of-bootstrap",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "DRAINING",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.state"
+    },
+    {
+      "name": "boot-id-of-another-form",
+      "output": {
+        "boot_id": "boot-1",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.boot_id"
+    },
+    {
+      "name": "smoke-test-detail-unregistered",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": "write/disk_full",
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.smoke_test_detail"
+    },
+    {
+      "name": "wrong-kind",
+      "output": {
+        "boot_id": "7d3f0b1c-2a4e-4c5d-9e8f-0a1b2c3d4e5f",
+        "completed_steps": [
+          "docker-key",
+          "docker-repo",
+          "pull-worker"
+        ],
+        "diagnostic": {
+          "containers": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-write"
+            },
+            {
+              "id": null,
+              "name": "sprut-diag-0123456789abcdef0123456789abcdef-read"
+            }
+          ],
+          "image_id": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+          "volume": "sprut-diag-0123456789abcdef0123456789abcdef"
+        },
+        "image_ids": {
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+        },
+        "kind": "journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "pulled_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "SMOKE_TEST",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.kind"
+    },
+    {
+      "name": "schema-version-2",
+      "note": "0.7.0 (sprut-contracts#14): only schema_version 1 is defined",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 2,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "schema-version-as-string",
+      "note": "0.7.0 (sprut-contracts#14): schema_version is the integer 1, not a string",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": "1",
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "unknown-member",
+      "note": "0.7.0 (sprut-contracts#14): the format is closed: an unknown top-level member is refused",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "unknown": true,
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-kind",
+      "note": "0.7.0 (sprut-contracts#14): the required member kind is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-schema-version",
+      "note": "0.7.0 (sprut-contracts#14): the required member schema_version is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-operation-id",
+      "note": "0.7.0 (sprut-contracts#14): the required member operation_id is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-state",
+      "note": "0.7.0 (sprut-contracts#14): the required member state is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-reason-code",
+      "note": "0.7.0 (sprut-contracts#14): the required member reason_code is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-completed-steps",
+      "note": "0.7.0 (sprut-contracts#14): the required member completed_steps is absent",
+      "output": {
+        "boot_id": null,
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-pulled-images",
+      "note": "0.7.0 (sprut-contracts#14): the required member pulled_images is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-image-ids",
+      "note": "0.7.0 (sprut-contracts#14): the required member image_ids is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-diagnostic",
+      "note": "0.7.0 (sprut-contracts#14): the required member diagnostic is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-smoke-test-detail",
+      "note": "0.7.0 (sprut-contracts#14): the required member smoke_test_detail is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-boot-id",
+      "note": "0.7.0 (sprut-contracts#14): the required member boot_id is absent",
+      "output": {
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-updated",
+      "note": "0.7.0 (sprut-contracts#14): the required member updated is absent",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "operation-id-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): operation_id with trailing space is refused",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001 ",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.operation_id"
+    },
+    {
+      "name": "plan-id-as-number",
+      "note": "0.7.0 (sprut-contracts#14): plan_id as number is refused",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": 0,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.plan_id"
+    },
+    {
+      "name": "completed-steps-with-null-item",
+      "note": "0.7.0 (sprut-contracts#14): completed_steps with null item is refused",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [
+          null
+        ],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.completed_steps"
+    },
+    {
+      "name": "pulled-images-with-null-item",
+      "note": "0.7.0 (sprut-contracts#14): pulled_images with null item is refused",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [
+          null
+        ],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.pulled_images"
+    },
+    {
+      "name": "updated-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): updated with trailing space is refused",
+      "output": {
+        "boot_id": null,
+        "completed_steps": [],
+        "diagnostic": null,
+        "image_ids": {},
+        "kind": "bootstrap_journal",
+        "operation_id": "op-20261208-0001",
+        "plan_id": null,
+        "pulled_images": [],
+        "reason_code": null,
+        "schema_version": 1,
+        "smoke_test_detail": null,
+        "state": "NEW",
+        "updated": "2026-12-08T10:15:30Z "
+      },
+      "expected": "invalid",
+      "invalid_at": "$.updated"
+    }
+  ]
+}

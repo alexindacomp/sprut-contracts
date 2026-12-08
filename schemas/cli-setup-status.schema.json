@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-setup-status.schema.json",
+  "title": "sprut CLI result: setup_status",
+  "description": "0.7.0 (sprut-contracts#14). The one result object of `sprut setup status --json`: what the BootstrapJournal of the profile (schemas/bootstrap-journal.schema.json) records, without probing the host. Without a journal only state NEW is present. With one: its operation_id, state, reason_code and plan_id (each only when the journal has one), the completed step ids, the time of its last write (`updated`) and same_boot, true only when the journal's boot_id equals the boot identity read now (docs/installation-plan.md 9.2); a journal of another or an unknown boot is never continued without a new plan and consent. Only values that match their pattern in schemas/bootstrap-journal.schema.json are shown (the reader rules there: a journal without a valid operation_id or state is unreadable and the command prints the error object with LOCAL_STORAGE_FAILED; any other member that does not match is left out). The format is closed.",
+  "type": "object",
+  "required": ["schema_version", "kind", "profile", "state"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "kind": {"const": "setup_status"},
+    "profile": {"$ref": "cli-host-probe.schema.json#/$defs/profile"},
+    "state": {"$ref": "operation-event.schema.json#/properties/state"},
+    "operation_id": {"$ref": "operation-event.schema.json#/properties/operation_id"},
+    "reason_code": {"$ref": "operation-event.schema.json#/properties/reason_code"},
+    "plan_id": {"$ref": "cli-setup-plan.schema.json#/$defs/plan_id"},
+    "completed_steps": {"type": "array", "uniqueItems": true, "items": {"$ref": "installation-plan.schema.json#/$defs/step/properties/id"}},
+    "updated": {"$ref": "operation-event.schema.json#/properties/ts"},
+    "same_boot": {"type": "boolean"}
+  },
+  "if": {"required": ["operation_id"]},
+  "then": {"required": ["completed_steps", "same_boot"]},
+  "else": {
+    "properties": {"state": {"const": "NEW"}},
+    "not": {"anyOf": [{"required": ["reason_code"]}, {"required": ["plan_id"]}, {"required": ["completed_steps"]}, {"required": ["updated"]}, {"required": ["same_boot"]}]}
+  }
+}

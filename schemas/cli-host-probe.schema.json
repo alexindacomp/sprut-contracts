@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-host-probe.schema.json",
+  "title": "sprut CLI result: host_probe and doctor",
+  "description": "0.7.0 (sprut-contracts#14). The one result object that `sprut setup inspect --json` (kind host_probe) and `sprut doctor --json` (kind doctor) print on stdout (spec 7.1 item 3): a read-only snapshot of the host. The format is closed (no other members). On an unsupported host (supported false: not Ubuntu, a codename that is not supported, or another architecture) the members user, docker_group, engine, remote_context, conflicting_packages, free_bytes and present_images are absent; on a supported host they are all present. diagnoses lists the distinct reason codes of the host in the client's fixed order (empty when the host is ready to be planned); every code is in registry/reason-codes.json. doctor also carries the client and contracts versions and, after a failed smoke test, its detail `<mode>/<detail>` (docs/diagnostic-protocol.md section 6 rule 4); host_probe carries none of the three. Host texts (os, architecture, kernel, user name, engine identity) are what the host reported, at most 256 code points, without control or invisible characters.",
+  "type": "object",
+  "required": ["schema_version", "kind", "profile", "os", "architecture", "kernel", "supported", "diagnoses"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "kind": {"enum": ["host_probe", "doctor"]},
+    "profile": {"$ref": "#/$defs/profile"},
+    "os": {
+      "description": "ID and VERSION_CODENAME of /etc/os-release; an empty string when absent.",
+      "type": "object",
+      "required": ["id", "codename"],
+      "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/host_text"}, "codename": {"$ref": "#/$defs/host_text"}}
+    },
+    "architecture": {"$ref": "#/$defs/host_text"},
+    "kernel": {"$ref": "#/$defs/host_text"},
+    "supported": {"type": "boolean"},
+    "user": {
+      "description": "The user the client runs as: the login name the user database gives for the uid of the process (never USER or SUDO_USER).",
+      "type": "object",
+      "required": ["name", "uid"],
+      "additionalProperties": false,
+      "properties": {"name": {"$ref": "#/$defs/host_text"}, "uid": {"type": "integer", "minimum": 0, "maximum": 4294967295}}
+    },
+    "docker_group": {
+      "description": "exists: the docker group exists; listed: the user is listed in it in /etc/group; in_session: the current session has it (a new login is needed when listed but not in_session).",
+      "type": "object",
+      "required": ["exists", "listed", "in_session"],
+      "additionalProperties": false,
+      "properties": {"exists": {"type": "boolean"}, "listed": {"type": "boolean"}, "in_session": {"type": "boolean"}}
+    },
+    "engine": {
+      "description": "state: the plan's current_state.docker_engine; access: the engine answered this user. os_type, operating_system and server_version are the engine identity, present together only when it answered.",
+      "type": "object",
+      "required": ["state", "access"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {"enum": ["absent", "stopped", "running"]},
+        "access": {"type": "boolean"},
+        "os_type": {"$ref": "#/$defs/host_text"},
+        "operating_system": {"$ref": "#/$defs/host_text"},
+        "server_version": {"$ref": "#/$defs/host_text"}
+      },
+      "anyOf": [
+        {"required": ["os_type", "operating_system", "server_version"]},
+        {"not": {"anyOf": [{"required": ["os_type"]}, {"required": ["operating_system"]}, {"required": ["server_version"]}]}}
+      ]
+    },
+    "remote_context": {"description": "The user's environment selects a Docker endpoint that is not a local unix socket (CF11); Sprut neither uses nor switches it.", "type": "boolean"},
+    "conflicting_packages": {
+      "description": "The conflicting packages dpkg lists as installed (docs/installation-plan.md 8.4); read only when the engine is absent, empty otherwise.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["containerd", "docker-compose", "docker-compose-v2", "docker-doc", "docker.io", "podman-docker", "runc"]}
+    },
+    "free_bytes": {"description": "Free space where the engine keeps images.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "present_images": {
+      "description": "The pinned images present by digest (read only when the engine runs and answers).",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"$ref": "image-reference.schema.json#/$defs/image_reference"}
+    },
+    "diagnoses": {"type": "array", "uniqueItems": true, "items": {"$ref": "operation-event.schema.json#/properties/reason_code"}},
+    "client_version": {"$ref": "#/$defs/version"},
+    "contracts_version": {"$ref": "#/$defs/version"},
+    "smoke_test_detail": {"description": "<mode>/<detail> of the last failed smoke test; the detail is a detail id of registry/diagnostic-protocol.json.", "type": "string", "pattern": "^(write|read)/[a-z][a-z0-9]*(_[a-z0-9]+)*$"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"supported": {"const": true}}, "required": ["supported"]},
+      "then": {"required": ["user", "docker_group", "engine", "remote_context", "conflicting_packages", "free_bytes", "present_images"]},
+      "else": {"not": {"anyOf": [{"required": ["user"]}, {"required": ["docker_group"]}, {"required": ["engine"]}, {"required": ["remote_context"]}, {"required": ["conflicting_packages"]}, {"required": ["free_bytes"]}, {"required": ["present_images"]}]}}
+    },
+    {
+      "if": {"properties": {"kind": {"const": "doctor"}}, "required": ["kind"]},
+      "then": {"required": ["client_version", "contracts_version"]},
+      "else": {"not": {"anyOf": [{"required": ["client_version"]}, {"required": ["contracts_version"]}, {"required": ["smoke_test_detail"]}]}}
+    }
+  ],
+  "$defs": {
+    "profile": {"description": "The client profile (--profile); the pattern of the profile ownership label (registry/ownership.json).", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+    "host_text": {"description": "Text the host reported: at most 256 code points, with the characters OperationEvent message forbids (control, zero-width, BOM, line and paragraph separators, bidi controls).", "allOf": [{"$ref": "operation-event.schema.json#/properties/message"}, {"maxLength": 256}]},
+    "version": {"description": "A semantic version (client: major.minor.patch[-pre]; contracts: VERSION).", "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"}
+  }
+}

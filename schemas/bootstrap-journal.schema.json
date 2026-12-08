@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/bootstrap-journal.schema.json",
+  "title": "BootstrapJournal",
+  "description": "0.7.0 (sprut-contracts#14). The BootstrapJournal record of one profile, kind bootstrap_journal (CF15, CF18): canonical JSON (docs/canonical-json.md) and LF, rewritten atomically (temporary file, fsync, rename) after every state change and step. It is a record, never an input: a resumed bootstrap starts a new run that probes the host again (CF15); only the operation id of an unfinished operation and the smoke-test resources it names are read back, and those names are checked again before any engine command (docs/diagnostic-protocol.md section 3 rule 6). It holds no secret, argument, path, host text or command output. Absent values are null, never omitted. Members: operation_id; state (a bootstrap state) and reason_code; plan_id of the consented plan; completed_steps (plan step ids in order); pulled_images (ImageReferences pulled by this operation) and image_ids (ImageReference -> the image id recorded at IMAGE_PULL, docs/images-and-ownership.md section 4 rule 8); diagnostic (the state volume and both container names of the smoke test, recorded before any create, the container ids after their create, the image id the containers must have; container names are the volume name, - and the mode); smoke_test_detail (<mode>/<detail> of a failed smoke test); boot_id (the boot identity when the record was written, docs/installation-plan.md 9.2); updated (time of this write, RFC 3339 UTC). This schema is the producer contract: a client writes exactly this. A reader treats a journal that is not a JSON object with this kind and schema_version, or whose operation_id or state does not match its pattern, as unreadable (LOCAL_STORAGE_FAILED); any other member that does not match is treated as absent (null, or an empty list or map), and an unknown member is ignored, and a recorded smoke-test resource is checked again by docs/diagnostic-protocol.md section 3 rule 6. Nothing read back is acted on without a fresh probe. Normative for the sprut CLI (Linux); the Windows client adopts it with the planned journal contract (README, Planned). The format is closed.",
+  "type": "object",
+  "required": ["kind", "schema_version", "operation_id", "state", "reason_code", "plan_id", "completed_steps", "pulled_images", "image_ids", "diagnostic", "smoke_test_detail", "boot_id", "updated"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "bootstrap_journal"},
+    "schema_version": {"type": "integer", "const": 1},
+    "operation_id": {"$ref": "operation-event.schema.json#/properties/operation_id"},
+    "state": {"$ref": "operation-event.schema.json#/properties/state"},
+    "reason_code": {"type": ["string", "null"], "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+    "plan_id": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+    "completed_steps": {"type": "array", "uniqueItems": true, "items": {"$ref": "installation-plan.schema.json#/$defs/step/properties/id"}},
+    "pulled_images": {"type": "array", "uniqueItems": true, "items": {"$ref": "image-reference.schema.json#/$defs/image_reference"}},
+    "image_ids": {
+      "description": "Keys are ImageReferences (checked outside JSON Schema: image_reference of schemas/image-reference.schema.json).",
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/image_id"}
+    },
+    "diagnostic": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["volume", "image_id", "containers"],
+          "additionalProperties": false,
+          "properties": {
+            "volume": {"type": "string", "pattern": "^sprut-diag-[0-9a-f]{32}$"},
+            "image_id": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/image_id"}]},
+            "containers": {
+              "description": "At most the write and the read container, each named after the volume (checked outside JSON Schema).",
+              "type": "array",
+              "maxItems": 2,
+              "items": {
+                "type": "object",
+                "required": ["name", "id"],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {"type": "string", "pattern": "^sprut-diag-[0-9a-f]{32}-(write|read)$"},
+                  "id": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "smoke_test_detail": {"type": ["string", "null"], "pattern": "^(write|read)/[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+    "boot_id": {"anyOf": [{"type": "null"}, {"$ref": "elevation-grant.schema.json#/properties/boot_id"}]},
+    "updated": {"$ref": "operation-event.schema.json#/properties/ts"}
+  },
+  "$defs": {
+    "image_id": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+  }
+}

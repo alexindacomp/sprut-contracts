@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-output-vector.schema.json",
+  "title": "CLI output test vectors",
+  "description": "Format of test-vectors/cli-outputs/*.json (0.7.0, sprut-contracts#14). One file per output shape: `schema` names the schema of the shape, each case an `output` object and whether a producer may print it (valid) or not (invalid). valid means: the schema accepts it and the checks outside JSON Schema hold (reason codes registered, states of the bootstrap machine, a setup_plan plan that passes docs/installation-plan.md with plan_id, docker_access and required_acknowledgements derived from it, journal container names bound to the journal's volume, a doctor smoke_test_detail with a registered detail). invalid_at is the JSON path (the reference validator's notation, `$` for the root) at which the reference validator reports a failure; it only guards the reference vectors and is not part of the contract.",
+  "type": "object",
+  "required": ["description", "schema", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "schema": {"enum": ["schemas/cli-host-probe.schema.json", "schemas/cli-setup-plan.schema.json", "schemas/cli-setup-status.schema.json", "schemas/cli-error.schema.json", "schemas/cli-version.schema.json", "schemas/bootstrap-journal.schema.json"]},
+    "cases": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["name", "output", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "output": {"type": "object"},
+          "expected": {"enum": ["valid", "invalid"]},
+          "invalid_at": {"type": "string", "pattern": "^\\$([.\\[].*)?$"}
+        },
+        "if": {"properties": {"expected": {"const": "invalid"}}, "required": ["expected"]},
+        "then": {"required": ["invalid_at"]},
+        "else": {"not": {"required": ["invalid_at"]}}
+      }
+    }
+  }
+}

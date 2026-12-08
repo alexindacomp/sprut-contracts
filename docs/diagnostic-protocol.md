@@ -41,7 +41,8 @@ user `65532:65532` (never root), pids 64, memory 256 MiB with no swap
 (`--memory-swap` equal to `--memory`), 1 CPU, stop signal SIGTERM, the runtime `runc` (`--runtime runc`, explicit:
 the NVIDIA Container Toolkit may set the daemon's `default-runtime` to
 `nvidia`, and the diagnostic container never depends on the daemon
-default), the
+default), `/dev/shm` of 64 MiB (`--shm-size 64m`, explicit for the same reason: a daemon
+`default-shm-size` never applies; 0.7.0), the
 `json-file` log driver with `max-size=4m` and `max-file=1` (section 2.2), no core dumps (`--ulimit core=0`),
 at most 1024 open files (`--ulimit nofile=1024`), the mandatory name
 `sprut-diag-<32 hex>-<mode>` (section 3 rule 3) and exactly one mount: the
@@ -139,9 +140,55 @@ Reference: `diagnostic_config_verdict` in `tools/validate.py`.
      (an empty name counts as `no`) with `MaximumRetryCount` 0;
    - command (0.6.0): `Config.Cmd` exactly the run's arguments (`write`
      and the nonce of this smoke test, or `read`).
+   - more defaults (0.7.0, sprut-contracts#15), in the same `defaults`
+     family. The profile sets none of these but `ShmSize`, so each other
+     field must be what the engine gives a container that does not set it:
 
-   Reference: `diagnostic_expected_container` and `diagnostic_expected_cmd`
-   in `tools/validate.py`.
+     | Field | Accepted value |
+     |---|---|
+     | `HostConfig.GroupAdd` | empty |
+     | `HostConfig.CgroupParent` | `""` (a daemon `cgroup-parent` is applied at start and not written here) |
+     | `HostConfig.Cgroup` | `""` (not the cgroup of another container) |
+     | `HostConfig.CgroupnsMode` | `private` or `host`: the daemon fills it at the create (`private` on cgroup v2, `host` on cgroup v1, or its `default-cgroupns-mode`); any other value is a mismatch |
+     | `HostConfig.UTSMode` | `""` (not `host`) |
+     | `HostConfig.DeviceCgroupRules` | empty |
+     | `HostConfig.ExtraHosts` | empty |
+     | `HostConfig.Dns` | empty |
+     | `HostConfig.Links` | empty |
+     | `HostConfig.Init` | null or `false`. A daemon-wide `"init": true` is applied at start and does not show here; it only puts `docker-init` in front of the image as PID 1, which forwards SIGTERM, so the protocol is unaffected (accepted) |
+     | `HostConfig.ShmSize` | exactly 67108864, the profile's `--shm-size 64m` (Engine API `HostConfig.ShmSize = 67108864` in the create request). Like `--runtime runc` it is explicit: the daemon writes its own `default-shm-size` into `ShmSize` only when the request leaves it 0, so a host with `default-shm-size` in `daemon.json` (common on ML/GPU hosts) still gets 67108864; another value is a mismatch |
+     | `HostConfig.Isolation` | `""` or `default` (the Linux values for "no isolation technology chosen") |
+
+   - image config (0.7.0, sprut-contracts#15, new family `image_config`).
+     At the create the engine merges the image's config into the
+     container's `Config`; the profile sets no entrypoint, working
+     directory or environment, so these must be exactly the image's, as
+     the image inspect before the create (rule 1) showed them (a null list
+     or map counts as empty):
+
+     | Field | Expected value |
+     |---|---|
+     | `Config.Entrypoint` | the image's `Config.Entrypoint` (no override) |
+     | `Config.WorkingDir` | the image's `Config.WorkingDir` |
+     | `Config.Env` | the image's `Config.Env`, the same entries in the same order: the profile adds none, and the image declares its environment, at least `PATH`, itself (the engine adds its default `PATH` only to the process at start, not to `Config.Env`) |
+     | `Config.Labels` | the image's `Config.Labels` without any key in the Sprut label namespace (`registry/ownership.json` `label_namespace` and a dot), with the labels the client passed to the create on top (the client's value wins on the same key, as the engine merges them). So no label appears that neither the client nor the image set, and an image can never contribute a Sprut ownership label |
+
+   The fields compared, by family, are `container_inspect` of
+   `registry/diagnostic-protocol.json`; any field not listed there is not
+   compared. Reference: `diagnostic_expected_container` and
+   `diagnostic_expected_cmd` in `tools/validate.py`. Vectors (0.7.0):
+   `write-container-group-added`, `write-container-cgroup-parent`,
+   `write-container-cgroup-of-another-container`,
+   `write-container-cgroupns-unknown`, `write-container-host-uts`,
+   `write-container-device-cgroup-rule`, `write-container-extra-host`,
+   `write-container-dns`, `write-container-link`, `write-container-init`,
+   `write-container-shm-size-changed`, `write-container-isolation-hyperv`,
+   `write-container-entrypoint-override`,
+   `write-container-working-dir-differs`, `write-container-env-added`,
+   `write-container-label-added`, `write-image-label-in-sprut-namespace`;
+   passing variants `write-pass-engine-default-variants`,
+   `write-pass-image-label-overridden-by-client` and
+   `write-pass-daemon-default-shm-size`.
 
    Any difference: `container_config_mismatch`; the container is never
    started and is removed (section 5 step 7).
@@ -192,6 +239,22 @@ involved here.
    `Mounts[0].Name` against the recorded name. With
    the Engine API: `VolumeCreate{Name, Driver: "local", Labels}`, empty
    `DriverOpts`.
+   **An engine time that cannot be read (0.7.0, sprut-contracts#15, from
+   sprut-client-linux#16 CR-2).** If `SystemTime` of the engine's `info`
+   (`GET /info`) before the create, or `CreatedAt` of the volume inspect
+   after it, cannot be read (the call fails, the member is missing or
+   empty, or it is not an RFC 3339 time), the client cannot prove the
+   volume is this smoke test's and does not go on: ENGINE_COMMAND_FAILED →
+   FAILED with an error event (class `engine_command_failed`, section 6
+   step 5), no container is created and no SMOKE_TEST_FAILED detail is
+   recorded. When `SystemTime` failed, nothing was created. When
+   `CreatedAt` failed, the volume stays recorded in the journal and the
+   cleanup of rule 6 handles it like any recorded leftover (it is removed
+   only when it passes the ownership checks there). Vectors
+   `write-engine-time-unreadable-system-time` and
+   `write-engine-time-unreadable-created-at` in
+   `test-vectors/diagnostic-runs/` (field `observed.engine_time_unreadable`;
+   reason code ENGINE_COMMAND_FAILED without a detail).
 5. **Ownership inside the volume.** The image contains the directory
    `/sprut/state` owned by `65532:65532`, mode 0700. Mounting the new, empty
    volume there copies that ownership into it (Docker's copy-up of a named
@@ -199,7 +262,22 @@ involved here.
 6. **Cleanup.** After the last run, and after any failure, timeout or
    cancel, the client removes the containers and then the volume. The same
    applies to a leftover recorded in the journal on the next start (the
-   journal is a hint; the engine is inspected again). Each resource is found
+   journal is a hint; the engine is inspected again). **Recorded names are
+   checked first (0.7.0, sprut-contracts#15).** Before any engine command
+   (inspect, list, stop, rm) the client checks each recorded value: the
+   volume name must match `volume_name_pattern`, a container name
+   `container_name_pattern` and be the recorded volume's name, `-` and a
+   mode, and a container id `container_id_pattern` (`^[0-9a-f]{64}$`, the
+   full id the create returned; a shorter prefix could resolve to another
+   container) of `registry/diagnostic-protocol.json`, each a full match. A
+   value that does not match is never passed to the engine: a volume name
+   or container name is dropped from the record like a resource that is
+   not found (a container name with a dropped volume name is dropped too),
+   an id is ignored and the container is looked up by its name only. Sprut
+   never records such a value, so nothing it created is left behind by
+   this; nothing is removed and the smoke test goes on. Reference:
+   `diagnostic_cleanup_targets` in `tools/validate.py`; vectors:
+   `test-vectors/diagnostic-cleanup/`. Each remaining resource is found
    by its recorded name (a container also by its recorded id, if any):
    - not found: nothing to do, the record is dropped;
    - found without the ownership labels, or a container whose image is not
@@ -252,7 +330,7 @@ program set as the image's exec-form `ENTRYPOINT` (absolute path), running as
    itself).
 8. Use no network; write to no path other than `/sprut/state`; read no
    environment for behaviour. The root filesystem is read-only; Docker still
-   provides a writable `/dev/shm` (a 64 MiB tmpfs, charged to the memory
+   provides a writable `/dev/shm` (a 64 MiB tmpfs, `--shm-size 64m`, charged to the memory
    limit), which the image does not use. The image declares no `VOLUME` and
    no `HEALTHCHECK` (section 2.1).
 

@@ -4,7 +4,7 @@
   "title": "Diagnostic image protocol",
   "description": "Format of registry/diagnostic-protocol.json (docs/diagnostic-protocol.md, CF16, CR-57, sprut-contracts 0.5.0). It fixes how the smoke test runs the allowlisted diagnostic image (two runs on one Sprut-owned state volume, through the run profile `run_profile`), what the image prints and how the client decides each run. tools/validate.py checks it against registry/run-profiles.json and schemas/diagnostic-result.schema.json.",
   "type": "object",
-  "required": ["kind", "schema_version", "protocol_version", "run_profile", "image_user", "state", "nonce_pattern", "runs", "compute", "log_marker_prefix", "limits", "details"],
+  "required": ["kind", "schema_version", "protocol_version", "run_profile", "image_user", "state", "nonce_pattern", "container_inspect", "runs", "compute", "log_marker_prefix", "limits", "details"],
   "additionalProperties": false,
   "properties": {
     "kind": {"const": "diagnostic_protocol"},
@@ -22,17 +22,32 @@
     },
     "state": {
       "type": "object",
-      "required": ["volume_name_pattern", "container_name_pattern", "volume_driver", "mount_target", "file"],
+      "required": ["volume_name_pattern", "container_name_pattern", "container_id_pattern", "volume_driver", "mount_target", "file"],
       "additionalProperties": false,
       "properties": {
         "volume_name_pattern": {"description": "Anchored pattern of the name of the state volume of one smoke test.", "type": "string", "minLength": 3},
         "container_name_pattern": {"description": "Anchored pattern of the name of a diagnostic container: the volume name, - and the mode of the run (0.5.0, CR-2). Equal to the container_name parameter of the run profiles.", "type": "string", "minLength": 3},
+        "container_id_pattern": {"description": "0.7.0 (sprut-contracts#15): anchored pattern of a container id recorded in the journal (the full id the create returned). A recorded name or id that does not match is never passed to the engine (docs/diagnostic-protocol.md section 3 rule 6).", "type": "string", "minLength": 3},
         "volume_driver": {"description": "The volume is created with this driver and without driver options.", "const": "local"},
         "mount_target": {"type": "string", "pattern": "^(/[a-z0-9_-]+)+$"},
         "file": {"description": "The file the write run creates and the read run reads, directly inside mount_target.", "type": "string", "pattern": "^(/[a-z0-9_.-]+)+$"}
       }
     },
     "nonce_pattern": {"type": "string", "minLength": 3},
+    "container_inspect": {
+      "description": "0.7.0 (sprut-contracts#15): the fields of the container inspect after the create and before the start that the client compares (docs/diagnostic-protocol.md section 2.1 rule 2), by family, as Engine API names; the expected value of each is in that section. Any other field is not compared.",
+      "type": "object",
+      "required": ["identity", "isolation", "limits", "defaults", "image_config", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "identity": {"$ref": "#/$defs/inspect_fields"},
+        "isolation": {"$ref": "#/$defs/inspect_fields"},
+        "limits": {"$ref": "#/$defs/inspect_fields"},
+        "defaults": {"$ref": "#/$defs/inspect_fields"},
+        "image_config": {"$ref": "#/$defs/inspect_fields"},
+        "command": {"$ref": "#/$defs/inspect_fields"}
+      }
+    },
     "runs": {
       "description": "The runs of one smoke test, in order; each a new container on the same state volume.",
       "type": "array",
@@ -88,6 +103,7 @@
     }
   },
   "$defs": {
+    "inspect_fields": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^(Config\\.|HostConfig\\.)?[A-Z][A-Za-z]*$"}},
     "localized": {
       "type": "object",
       "required": ["ru", "en", "uk"],

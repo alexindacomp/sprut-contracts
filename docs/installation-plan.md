@@ -181,7 +181,25 @@ Administrators, opened without following reparse points; it hashes **that
 copy** (this is the re-hash above, made after the copy, not before it),
 passes that copy's path to `wsl.exe --import`, and deletes the copy and its
 folder when the import has ended, whether it succeeded or failed. A copy
-whose hash differs is INTEGRITY_MISMATCH as above. Vectors: `rootfs-rehash-before-import-mismatch` in
+whose hash differs is INTEGRITY_MISMATCH as above.
+**Held open from the re-hash to the end of the import (0.7.0,
+sprut-contracts#15).** The private folder does not stop another process of
+the same user, so the client also keeps the copy from changing: after the
+copy is written and its write handle closed, it opens the copy once with
+`GENERIC_READ`, share mode `FILE_SHARE_READ` only (no `FILE_SHARE_WRITE`,
+no `FILE_SHARE_DELETE`) and `FILE_FLAG_OPEN_REPARSE_POINT`, computes the
+re-hash through that handle and keeps the handle open until
+`wsl.exe --import` has exited. While it is open no process, the user's own
+included, can open the copy for writing, truncate, rename, replace or
+delete it (sharing violation). `wsl.exe` is expected to still open it for
+reading (its own open asks for read access with read sharing); this is to be
+confirmed on a real host (S−1, README Status).
+If another process already holds the copy open for writing or deleting, the
+open fails with a sharing violation: the copy cannot be opened for the
+re-hash, `local_storage_failed` as above. If `wsl.exe` cannot open the copy
+next to that handle, the import fails and the step fails as its failure
+classes say (`wsl_command_failed`); the handle is never given up to let it
+through. The handle is closed before the copy and its folder are deleted. Vectors: `rootfs-rehash-before-import-mismatch` in
 `test-vectors/step-preconditions/`, `windows-import-distro-rehash-copy-unreadable`
 in `test-vectors/step-failures/`.
 
@@ -785,6 +803,22 @@ process started through `wsl.exe`.
   fact `conflicting_packages` lists the seven names that count as
   installed). Vectors: `test-vectors/step-failures/` (field
   `plan_installs_engine`) and `test-vectors/step-preconditions/`.
+  **Parsing the answer (0.7.0, sprut-contracts#15 CR-10).** Every line of
+  the output is `<package>\t<want><state><error>`: the package name
+  (`[a-z0-9][a-z0-9+.-]*`, one character or more as dpkg allows, without an architecture), a tab and exactly the
+  three characters of `${db:Status-Abbrev}`: the wanted action (`u`, `i`,
+  `h`, `r`, `p`), the package state (`n`, `c`, `H`, `U`, `F`, `W`, `t`,
+  `i`) and the error flag (a space, or `R` for reinst-required; the trailing
+  space is part of the line and is not trimmed). The output ends with LF
+  (empty output is allowed). Any other line, anywhere in the output (also
+  of another package), a CR, or output without the final LF is
+  `probe_failed`. Only the state letter decides; the wanted action and the
+  error flag do not. A name that occurs on several lines (several
+  architectures) counts once, as installed if any of its lines counts. The
+  fact is the sorted list of the names that count. Reference:
+  `dpkg_conflicting_packages` in `tools/validate.py`; vectors:
+  `test-vectors/dpkg-status/` (`ii`, `rc`, `un`, `iH`, `iU`, with and
+  without `R`, malformed lines).
   FOREIGN_RESOURCE stays the code of containers,
   volumes, networks and distributions that are not Sprut's; it is not used
   for packages. On Windows the engine is installed into the distribution
@@ -908,7 +942,10 @@ match, never with a tolerance:
   identity that cannot be read. The one normative check is a probe with a
   non-volatile subkey: the client calls `RegCreateKeyEx` on the subkey
   `VolatileProbe` of the `BootIdentity` key with `REG_OPTION_NON_VOLATILE`.
-  Windows refuses a non-volatile key under a volatile parent, so:
+  Windows refuses a non-volatile key under a volatile parent (confirmed on
+  a real host, 0.7.0: Windows 11 Pro 23H2, 10.0.22631, on 2026-12-08,
+  `RegCreateKeyEx` with `REG_OPTION_NON_VOLATILE` under a volatile parent
+  returned `ERROR_CHILD_MUST_BE_VOLATILE`, 1021 = 0x3FD), so:
   - `ERROR_CHILD_MUST_BE_VOLATILE` (1021): the key is volatile; the check
     passes and nothing was created;
   - success: the key is not volatile; the boot identity cannot be read. If
@@ -988,6 +1025,17 @@ a grant issued, a helper started or a sudo check running — is ignored: it
 issues no grant, shows no prompt and writes no event. The client holds this
 in memory with the grant (one round flag per operation, set and cleared
 under the same lock as the compare-and-clear of the grant).
+**Cleared on every exit (0.7.0, sprut-contracts#15).** The code that sets
+the flag clears it in a `finally` block (Java) or a `defer` (Go) of the same
+function, so it is cleared however the round ends: it returned (with any
+outcome), an exception or error left it, the operation was cancelled during
+it, or the worker that ran it died (an unchecked `Error` in Java, a
+recovered panic in Go). A round that threw ends as the failure rules of
+section 8 say for what threw; it never leaves the flag set, so the next
+request or re-ask of that operation starts a round. The flag is never
+cleared by a timer or by another round. Reference: `round_flag_trace` in
+`tools/validate.py`; vectors: `test-vectors/privilege-round-flags/`
+(`reask-after-round-threw` and the other exits).
 
 Why 30 seconds: the grant is issued only after every human interaction of
 the batch (the confirmation dialogs of section 4) and after its
@@ -1292,7 +1340,16 @@ round rules, not a CLI event log.
     completed steps, then at most one failed, then not started; `declined`
     only with nothing run; `completed` with steps left over only with
     `reboot_required`; `cancelled` only with a step left over and none
-    failed); a
+    failed). **In the schema (0.7.0, sprut-contracts#15):** besides
+    `completed` and `cancelled` (0.6.0, SR-6), the schema itself now refuses
+    a `declined` result with a `completed` or `failed` step or with
+    `reboot_required`, a `failed` result with PLAN_INVALID and a step that
+    is not `not_started`, a `failed` result with another code and not
+    exactly one `failed` step (`contains` with `minContains` 1 and
+    `maxContains` 1), and a failed step whose `reason_code` differs from the
+    result's (one `allOf` rule per code). A client that validates the result
+    against the schema needs `minContains` and `maxContains` (draft
+    2020-12). Vectors with `result_schema_valid`. A
     result that fails, like a helper that ends without a result or with an
     exit code other than 0, is ELEVATED_STEP_FAILED. The result contains no
     file contents, credentials or environment. A helper that cannot be
@@ -1398,6 +1455,18 @@ round rules, not a CLI event log.
     closed. This is a fail-closed denial of service by a local process of
     the same machine, never an elevation; it is accepted, and the user sees
     ELEVATED_STEP_FAILED.
+    **Accepted (0.7.0, sprut-contracts#15): relocated profiles fail
+    closed.** The every-component check of rule 2 (S-5) refuses a reparse
+    point anywhere in the plan path, including one the user or an
+    administrator put there on purpose: a profile or `%LOCALAPPDATA%` moved
+    to another drive or folder and reached through a junction or a symbolic
+    link (for example `C:\Users\<name>` as a junction to `D:\Users\<name>`)
+    makes every helper start refuse the plan (`plan_refused`, PLAN_INVALID).
+    The helper never follows the link and the client never writes the plan
+    somewhere else to get around it; such a host cannot run the Windows
+    privileged steps until the path has no reparse point. A profile moved
+    with the known-folder redirection itself (the registry points to the new
+    path, no link on the way) is not affected.
     **Where `%ProgramData%` is (0.6.0, SR-2).** The helper does not trust
     `SHGetKnownFolderPath(FOLDERID_ProgramData)` or `%SystemDrive%` alone:
     the known folder and the environment can be redirected per user
@@ -1554,7 +1623,23 @@ round rules, not a CLI event log.
     (including `TerminateProcess`) its children end with it. Work that
     Windows Installer does in its own service (`msiexec /i` hands the
     installation to the Windows Installer service, which is not in the job)
-    is not covered: it may run to its end after the helper is gone. Either way the client stops waiting, **never reads a result
+    is not covered: it may run to its end after the helper is gone. The same
+    holds for `wsl.exe --install` and `wsl.exe --update` (0.7.0,
+    sprut-contracts#15): they hand the work to the WSL service, which is not
+    in the job either.
+    **A helper the client cannot end (0.7.0, sprut-contracts#15).** The
+    client cannot rely on `TerminateProcess`: the handle that
+    `ShellExecuteEx` returns for the elevated helper may lack
+    `PROCESS_TERMINATE`, and the client has no other way to end an elevated
+    process. Then the helper goes on after the client gave up: it finishes
+    the step it is in and, at the latest when its own
+    `HELPER_TOTAL_TIMEOUT_MS` has passed, starts nothing more and exits; it
+    holds the lock of "One helper at a time" below until then. A retry in
+    that time (a new `setup` after the FAILED) starts a second helper, which
+    finds the lock held and exits with a non-zero code without a result:
+    the retry fails with ELEVATED_STEP_FAILED as well. This is expected and
+    fail closed; the user retries after the first helper has ended, and the
+    PROBING of that retry finds what the first one still changed. Either way the client stops waiting, **never reads a result
     of that start** (even one that appears later), records **no step of the
     batch as done** (fail closed, item 5 of 9.3), deletes the plan folder
     (rule 2), closes the handle and goes WAITING_FOR_PRIVILEGE → FAILED with

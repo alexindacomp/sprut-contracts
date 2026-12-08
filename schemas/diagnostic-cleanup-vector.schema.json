@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/diagnostic-cleanup-vector.schema.json",
+  "title": "Diagnostic cleanup test vectors",
+  "description": "Format of test-vectors/diagnostic-cleanup/cases.json (0.7.0, sprut-contracts#15; docs/diagnostic-protocol.md section 3 rule 6, reference diagnostic_cleanup_targets). `record` is the diagnostic member of a BootstrapJournal as read back (any object: the journal is a hint and may be damaged). `expected` is what the cleanup may look up and remove: the recorded volume name (null: none) and the recorded containers, each by name and, if valid, by id (null: by name only). A volume name, container name or container id that does not match volume_name_pattern, container_name_pattern or container_id_pattern of registry/diagnostic-protocol.json, and a container name that is not the recorded volume's name, - and a mode, is never passed to any engine command (no inspect, no rm): it is dropped from the record, like a resource that is not found, and the smoke test goes on. A container name with a dropped volume name is dropped too. A duplicate container name counts once.",
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "record", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "record": {"type": "object"},
+          "expected": {
+            "type": "object",
+            "required": ["volume", "containers"],
+            "additionalProperties": false,
+            "properties": {
+              "volume": {"type": ["string", "null"]},
+              "containers": {
+                "type": "array",
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "required": ["name", "id"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {"type": "string"},
+                    "id": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

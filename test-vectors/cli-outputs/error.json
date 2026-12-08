@@ -1,0 +1,255 @@
+{
+  "description": "The error object of a `sprut ... --json` command that fails outside an operation (schemas/cli-error.schema.json). message and next_action are the English description and next action of the code in registry/reason-codes.json.",
+  "schema": "schemas/cli-error.schema.json",
+  "cases": [
+    {
+      "name": "profile-locked",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "local-storage-failed",
+      "output": {
+        "kind": "error",
+        "message": "Sprut could not write its own files (downloaded files and their checked copies): access was denied or a disk read or write error occurred. A full disk is reported as a separate error.",
+        "next_action": "Check the access rights of the Sprut data directory and the health of the disk, then run environment setup again. If the error repeats, export diagnostics.",
+        "profile": "default",
+        "reason_code": "LOCAL_STORAGE_FAILED",
+        "schema_version": 1
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "unregistered-reason-code",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_BUSY",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.reason_code"
+    },
+    {
+      "name": "reason-code-lower-case",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "profile_locked",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.reason_code"
+    },
+    {
+      "name": "empty-message",
+      "output": {
+        "kind": "error",
+        "message": "",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.message"
+    },
+    {
+      "name": "message-with-line-break",
+      "output": {
+        "kind": "error",
+        "message": "first line\nsecond line",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.message"
+    },
+    {
+      "name": "profile-with-space",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "my profile",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.profile"
+    },
+    {
+      "name": "message-not-the-registry-text",
+      "output": {
+        "kind": "error",
+        "message": "Profile locked.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.message"
+    },
+    {
+      "name": "missing-next-action",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "wrong-kind",
+      "output": {
+        "kind": "failure",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.kind"
+    },
+    {
+      "name": "schema-version-2",
+      "note": "0.7.0 (sprut-contracts#14): only schema_version 1 is defined",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 2
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "schema-version-as-string",
+      "note": "0.7.0 (sprut-contracts#14): schema_version is the integer 1, not a string",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": "1"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "unknown-member",
+      "note": "0.7.0 (sprut-contracts#14): the format is closed: an unknown top-level member is refused",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1,
+        "unknown": true
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-schema-version",
+      "note": "0.7.0 (sprut-contracts#14): the required member schema_version is absent",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-kind",
+      "note": "0.7.0 (sprut-contracts#14): the required member kind is absent",
+      "output": {
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-profile",
+      "note": "0.7.0 (sprut-contracts#14): the required member profile is absent",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-reason-code",
+      "note": "0.7.0 (sprut-contracts#14): the required member reason_code is absent",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-message",
+      "note": "0.7.0 (sprut-contracts#14): the required member message is absent",
+      "output": {
+        "kind": "error",
+        "next_action": "Wait for the current operation to finish or check its status.",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "next-action-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): next_action with trailing space is refused",
+      "output": {
+        "kind": "error",
+        "message": "The profile is locked by another process or the operation is already running.",
+        "next_action": "Wait for the current operation to finish or check its status. ",
+        "profile": "default",
+        "reason_code": "PROFILE_LOCKED",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.next_action"
+    }
+  ]
+}

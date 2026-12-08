@@ -1,0 +1,1511 @@
+{
+  "description": "`sprut setup inspect --json` (kind host_probe) and `sprut doctor --json` (kind doctor), schemas/cli-host-probe.schema.json.",
+  "schema": "schemas/cli-host-probe.schema.json",
+  "cases": [
+    {
+      "name": "supported-engine-running",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "supported-engine-absent-conflicting-packages",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [
+          "containerd",
+          "docker.io"
+        ],
+        "diagnoses": [
+          "ENGINE_CLI_MISSING"
+        ],
+        "docker_group": {
+          "exists": false,
+          "in_session": false,
+          "listed": false
+        },
+        "engine": {
+          "access": false,
+          "state": "absent"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "unsupported-architecture",
+      "note": "an unsupported host: only the host identity and the diagnoses",
+      "output": {
+        "architecture": "arm64",
+        "diagnoses": [
+          "UNSUPPORTED_PROFILE"
+        ],
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "profile": "default",
+        "schema_version": 1,
+        "supported": false
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "doctor-after-failed-smoke-test",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "doctor",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        },
+        "client_version": "0.1.0",
+        "contracts_version": "0.7.0",
+        "smoke_test_detail": "read/state_mismatch"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "doctor-without-smoke-test-detail",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "doctor",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        },
+        "client_version": "0.1.0",
+        "contracts_version": "0.7.0"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "unsupported-with-engine",
+      "note": "the engine is not probed on an unsupported host",
+      "output": {
+        "architecture": "arm64",
+        "diagnoses": [
+          "UNSUPPORTED_PROFILE"
+        ],
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "profile": "default",
+        "schema_version": 1,
+        "supported": false,
+        "engine": {
+          "access": false,
+          "state": "absent"
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "supported-without-engine",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "engine-identity-incomplete",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.engine"
+    },
+    {
+      "name": "engine-state-unknown",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "paused"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.engine.state"
+    },
+    {
+      "name": "host-probe-with-client-version",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        },
+        "client_version": "0.1.0"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "doctor-without-versions",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "doctor",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        },
+        "smoke_test_detail": "read/state_mismatch"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "doctor-detail-unregistered",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "doctor",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        },
+        "client_version": "0.1.0",
+        "contracts_version": "0.7.0",
+        "smoke_test_detail": "read/state_lost"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.smoke_test_detail"
+    },
+    {
+      "name": "conflicting-package-not-in-the-list",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [
+          "bash"
+        ],
+        "diagnoses": [
+          "ENGINE_CLI_MISSING"
+        ],
+        "docker_group": {
+          "exists": false,
+          "in_session": false,
+          "listed": false
+        },
+        "engine": {
+          "access": false,
+          "state": "absent"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.conflicting_packages[0]"
+    },
+    {
+      "name": "diagnosis-unregistered",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [
+          "DOCKER_BROKEN"
+        ],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.diagnoses[0]"
+    },
+    {
+      "name": "kernel-with-control-character",
+      "note": "host text without control characters: an ESC sequence would reach a terminal",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0\u001b[31m",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.kernel"
+    },
+    {
+      "name": "present-image-by-tag",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker:latest"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.present_images[0]"
+    },
+    {
+      "name": "negative-free-bytes",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": -1,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.free_bytes"
+    },
+    {
+      "name": "wrong-kind",
+      "note": "0.7.0 (sprut-contracts#14): the kind of another shape (setup_status)",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "setup_status",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.kind"
+    },
+    {
+      "name": "schema-version-2",
+      "note": "0.7.0 (sprut-contracts#14): only schema_version 1 is defined",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 2,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "schema-version-as-string",
+      "note": "0.7.0 (sprut-contracts#14): schema_version is the integer 1, not a string",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": "1",
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "unknown-member",
+      "note": "0.7.0 (sprut-contracts#14): the format is closed: an unknown top-level member is refused",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "unknown": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-schema-version",
+      "note": "0.7.0 (sprut-contracts#14): the required member schema_version is absent",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-kind",
+      "note": "0.7.0 (sprut-contracts#14): the required member kind is absent",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-profile",
+      "note": "0.7.0 (sprut-contracts#14): the required member profile is absent",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-os",
+      "note": "0.7.0 (sprut-contracts#14): the required member os is absent",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-architecture",
+      "note": "0.7.0 (sprut-contracts#14): the required member architecture is absent",
+      "output": {
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-kernel",
+      "note": "0.7.0 (sprut-contracts#14): the required member kernel is absent",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-supported",
+      "note": "0.7.0 (sprut-contracts#14): the required member supported is absent",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-diagnoses",
+      "note": "0.7.0 (sprut-contracts#14): the required member diagnoses is absent",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "profile-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): profile with trailing space is refused",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default ",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.profile"
+    },
+    {
+      "name": "os-with-unknown-member",
+      "note": "0.7.0 (sprut-contracts#14): os with unknown member is refused",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu",
+          "unknown": 1
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.os"
+    },
+    {
+      "name": "architecture-with-line-break",
+      "note": "0.7.0 (sprut-contracts#14): architecture with line break is refused",
+      "output": {
+        "architecture": "amd64\n",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.architecture"
+    },
+    {
+      "name": "supported-as-string",
+      "note": "0.7.0 (sprut-contracts#14): supported as string is refused",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": "true",
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.supported"
+    },
+    {
+      "name": "user-with-unknown-member",
+      "note": "0.7.0 (sprut-contracts#14): user with unknown member is refused",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000,
+          "unknown": 1
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.user"
+    },
+    {
+      "name": "docker-group-with-unknown-member",
+      "note": "0.7.0 (sprut-contracts#14): docker_group with unknown member is refused",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true,
+          "unknown": 1
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.docker_group"
+    },
+    {
+      "name": "remote-context-as-string",
+      "note": "0.7.0 (sprut-contracts#14): remote_context as string is refused",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "host_probe",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": "false",
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.remote_context"
+    },
+    {
+      "name": "client-version-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): client_version with trailing space is refused",
+      "output": {
+        "architecture": "amd64",
+        "client_version": "0.1.0 ",
+        "conflicting_packages": [],
+        "contracts_version": "0.7.0",
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "doctor",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "smoke_test_detail": "read/state_mismatch",
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.client_version"
+    },
+    {
+      "name": "contracts-version-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): contracts_version with trailing space is refused",
+      "output": {
+        "architecture": "amd64",
+        "client_version": "0.1.0",
+        "conflicting_packages": [],
+        "contracts_version": "0.7.0 ",
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "doctor",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "smoke_test_detail": "read/state_mismatch",
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        }
+      },
+      "expected": "invalid",
+      "invalid_at": "$.contracts_version"
+    }
+  ]
+}

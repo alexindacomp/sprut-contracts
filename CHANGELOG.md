@@ -1,5 +1,186 @@
 # Changelog
 
+## 0.7.0 — CLI result schemas, BootstrapJournal schema, 0.6.0 review follow-ups
+
+sprut-contracts#14 and #15. New schemas and vectors and new normative checks
+(MINOR). **Breaking for clients that move their pin:**
+`registry/diagnostic-protocol.json` has two new required members
+(`state.container_id_pattern`, `container_inspect`), so a strict 0.6.0 reader
+refuses it, and the diagnostic container inspect compares more fields.
+`schema_version` of every registry, the InstallationPlan and OperationEvent
+stays 1; state machines, reason codes, exit codes and plan ids are
+unchanged. The image allowlist stays empty. Not done: the sudo environment
+item of #15 (`/usr/bin/env -i PATH=…` or out of scope) waits for an owner
+decision.
+
+### #14 — CLI result objects and the BootstrapJournal
+
+- New closed schemas, each with `schema_version` const 1 and a `kind`:
+  `schemas/cli-host-probe.schema.json` (`host_probe` of `setup inspect`,
+  `doctor`), `cli-setup-plan.schema.json` (`setup_plan`; embeds the
+  InstallationPlan by `$ref`), `cli-setup-status.schema.json`
+  (`setup_status`), `cli-error.schema.json` (`error`),
+  `cli-version.schema.json` (`version`) and `bootstrap-journal.schema.json`
+  (`bootstrap_journal`). Shapes taken from sprut-client-linux at 66914ea
+  (`cmd/sprut/output.go`, `main.go`, `internal/core/bootstrap/journal.go`;
+  `sprut version --json` and `sprut setup status --json` were run).
+- Rules outside JSON Schema: registered reason codes, bootstrap states, a
+  `setup_plan` plan that passes docs/installation-plan.md with `plan_id`,
+  `docker_access` and `required_acknowledgements` derived from it (also
+  for each alternative, none equal to the shown plan), the English registry
+  texts in the error object, a registered `smoke_test_detail`, journal
+  container names bound to the journal's volume and `image_ids` keyed by
+  ImageReference.
+- BootstrapJournal reader rule: a journal that is not an object of this
+  kind and `schema_version`, or without a valid `operation_id` or `state`,
+  is unreadable (LOCAL_STORAGE_FAILED); any other member that does not
+  match is treated as absent. Recorded container ids are the full 64-digit
+  id.
+- Vectors: `test-vectors/cli-outputs/` (one file per shape, valid and
+  invalid outputs, `schemas/cli-output-vector.schema.json`).
+- README: "CLI result objects (0.7.0)"; the BootstrapJournal item of
+  Planned is narrowed.
+
+### #15 — 0.6.0 review follow-ups
+
+1. **Job object caveat** (docs/installation-plan.md 9.4 rule 14):
+   `wsl.exe --install/--update` hand work to the WSL service, outside the
+   job. A helper the client cannot end (no `PROCESS_TERMINATE`) runs on
+   until its own limit and holds the lock; a retry in that time fails with
+   ELEVATED_STEP_FAILED (fail closed).
+2. **S-3 round flag** (9.2): cleared in `finally` / `defer` on every exit
+   (returned, threw, cancelled, worker died). New
+   `test-vectors/privilege-round-flags/` with `reask-after-round-threw`,
+   `schemas/privilege-round-flag-vector.schema.json`, reference
+   `round_flag_trace`.
+3. **SR-10 private copy** (section 2): the client opens the copy with
+   `GENERIC_READ` and share mode `FILE_SHARE_READ` only, re-hashes through
+   that handle and holds it until `wsl.exe --import` has exited; a copy
+   already open for writing is `local_storage_failed`.
+4. **Diagnostic inspect** (docs/diagnostic-protocol.md 2.1): `defaults`
+   gains GroupAdd, CgroupParent, Cgroup, CgroupnsMode (`private` or
+   `host`), UTSMode, DeviceCgroupRules, ExtraHosts, Dns, Links, Init (null
+   or false), ShmSize (exactly 67108864, the profile's new explicit
+   `--shm-size 64m`, so a daemon `default-shm-size` never applies) and
+   Isolation (`""` or `default`); new family `image_config`: Entrypoint, WorkingDir and Env
+   equal the image's, Labels = the image's labels outside the Sprut
+   namespace with the create labels on top. The compared fields are the
+   new `container_inspect` table of `registry/diagnostic-protocol.json`.
+   The run vectors carry the new container and image fields and
+   `create_labels`; 17 new mismatch vectors and 3 new passing ones
+   (`write-pass-daemon-default-shm-size`). The `diagnostic` run profile
+   gains `--shm-size 64m` (`HostConfig.ShmSize = 67108864`), after
+   `--runtime runc`; run-profile vectors carry it, new
+   `diagnostic-without-shm-size`, `diagnostic-shm-size-twice`,
+   `diagnostic-shm-size-other-value`.
+5. **Cleanup names** (3 rule 6): a recorded volume name, container name
+   (also bound to the recorded volume) or container id
+   (`container_id_pattern` `^[0-9a-f]{64}$`, new) that does not match is
+   never passed to the engine; it is dropped (an id: lookup by name only)
+   and the smoke test goes on. New `test-vectors/diagnostic-cleanup/`,
+   `schemas/diagnostic-cleanup-vector.schema.json`, reference
+   `diagnostic_cleanup_targets`.
+6. **Helper result schema**: `allOf` rules for `declined` (no completed or
+   failed step, no reboot) and `failed` (PLAN_INVALID: no step ran;
+   otherwise exactly one failed step, `minContains`/`maxContains` 1, with
+   the result's reason code, one rule per code). The Python duplicates in
+   `check_helper_result` were removed. New vectors
+   `result-failed-with-two-failed-steps`, `result-declined-with-failed-step`,
+   `result-declined-with-reboot-required`,
+   `result-plan-invalid-after-completed-step`,
+   `result-source-unavailable-step-reason-differs`,
+   `result-integrity-mismatch-step-reason-differs`; optional
+   `expected.result_schema_valid` in the vector format.
+7. **Relocated profiles** (9.4 rule 13, next to m2): a junction or symbolic
+   link anywhere in the plan path (a profile moved through a link) makes
+   every helper start refuse the plan (`plan_refused`); accepted, fail
+   closed.
+8. **CR-10 dpkg-query parsing** (8.4): the line format
+   `<package>\t<want><state><error>` (three status characters, trailing
+   space kept), only the state letter decides, any malformed line or a
+   missing final LF is `probe_failed`, a name on several lines counts once,
+   the fact is sorted. New `test-vectors/dpkg-status/`,
+   `schemas/dpkg-status-vector.schema.json`, reference
+   `dpkg_conflicting_packages`.
+9. **S-1 confirmed** (9.2, CR-15): `RegCreateKeyEx` with
+   `REG_OPTION_NON_VOLATILE` under a volatile parent returned
+   `ERROR_CHILD_MUST_BE_VOLATILE` (1021, 0x3FD) on Windows 11 Pro 23H2
+   (10.0.22631), 2026-12-08.
+10. **Unreadable engine time** (3 rule 4, from sprut-client-linux#16 CR-2):
+    `SystemTime` of `GET /info` or the volume's `CreatedAt` that cannot be
+    read → ENGINE_COMMAND_FAILED → FAILED, error event, no container, no
+    detail. Run vectors `write-engine-time-unreadable-system-time` and
+    `write-engine-time-unreadable-created-at` (`observed.engine_time_unreadable`;
+    the run vector format now allows ENGINE_COMMAND_FAILED without a
+    detail).
+
+### Validator
+
+The schema subset gains sibling `$ref` (resolved by file name, every
+schema's `$id` must be `.../schemas/<file>`) and `minContains` /
+`maxContains`. New checks: CLI outputs and journal, diagnostic cleanup,
+round flags, dpkg status lines, the `container_inspect` table against the
+run-vector members, the unreadable engine time, one helper-result `allOf`
+rule per reason code and `result_schema_valid`. Every new check has
+self-test mutations (340 in total).
+
+### Mirror
+
+**Java (Windows client, sprut-client-windows).**
+- Registry reader: accept `state.container_id_pattern` and
+  `container_inspect` in `registry/diagnostic-protocol.json`.
+- Run profile: build `--shm-size 64m` / `HostConfig.ShmSize = 67108864`
+  into the diagnostic create (CLI and Engine API) and compare
+  `ShmSize` to the profile's value (run-profile vectors
+  `diagnostic-*-shm-size*`).
+- Diagnostic inspect: compare the new `defaults` fields and the
+  `image_config` family (read `Config.Entrypoint`, `WorkingDir`, `Env`,
+  `Labels` from the image inspect before the create; merge the labels as
+  specified); pass the new run vectors, including
+  `create_labels`.
+- Engine time: an unreadable `SystemTime` or `CreatedAt` → class
+  `engine_command_failed` (ENGINE_COMMAND_FAILED, FAILED), no detail.
+- Cleanup: check recorded volume/container names and ids against the
+  patterns before any engine command; drop what does not match.
+- Helper result: if validated with a schema library, it must support
+  `minContains`/`maxContains`; otherwise implement the declined and failed
+  rules in code (vectors with `result_schema_valid`).
+- Helper: put `wsl.exe --install/--update` children into the Job object as
+  before and accept that the WSL service work is outside it; no code change
+  for the lock (a retry while the old helper runs fails closed).
+- Round flag: clear it in `finally` on every exit path
+  (`test-vectors/privilege-round-flags/`).
+- `import_distro`: hold the copy open with `FILE_SHARE_READ` only from the
+  re-hash until `wsl.exe --import` exits (JNA `CreateFileW`), re-hash
+  through that handle.
+- Boot identity probe: no change (1021 confirmed).
+- CLI and journal schemas: nothing to mirror (the CLI is Linux-only); the
+  Windows journal adopts `bootstrap-journal.schema.json` with the planned
+  journal contract.
+
+**Go (Linux client, sprut-client-linux).**
+- Validate every `--json` result object against its new schema in tests
+  (`test-vectors/cli-outputs/`, golden outputs), and the journal against
+  `bootstrap-journal.schema.json`; drop the "not in sprut-contracts yet"
+  comment of `resultSchemaVersion`.
+- Journal reader: a journal without a valid `kind`, `operation_id` or
+  `state`, or with `schema_version` other than 1, is unreadable
+  (LOCAL_STORAGE_FAILED); other members that do not match are absent,
+  unknown members are ignored; `setup status` prints only values that
+  match.
+- Run profile: `--shm-size 64m` / `HostConfig.ShmSize = 67108864` in the
+  diagnostic create and the `ShmSize` comparison, as for Java.
+- Container ids in the journal and the cleanup: the full 64-digit id only
+  (today `^[0-9a-f]{12,64}$`).
+- Registry reader, diagnostic inspect, engine time (already
+  `engine_command_failed`; pass the new vectors), cleanup names (already
+  dropped by `readDiagnosticRecord`; pass `test-vectors/diagnostic-cleanup/`)
+  as for Java.
+- `dpkg-query` parsing: the strict line format of 8.4
+  (`test-vectors/dpkg-status/`), sorted result.
+- Round flag: clear it with `defer` on every exit path (one privilege round
+  per operation).
+
 ## 0.6.0 — Ukrainian texts, helper and grant hardening, Linux setup, diagnostic follow-ups
 
 sprut-contracts#9, #11, #12 and #13. **Breaking for clients that move their

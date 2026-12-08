@@ -36,7 +36,8 @@
               "next_state": {"enum": ["INSTALLING", "REBOOT_REQUIRED", "ACTION_REQUIRED", "FAILED", "CANCELLED"]},
               "reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
               "event": {"enum": ["error", "state"]},
-              "completed_step_ids": {"type": "array", "items": {"type": "string", "minLength": 1}}
+              "completed_step_ids": {"type": "array", "items": {"type": "string", "minLength": 1}},
+              "result_schema_valid": {"description": "0.7.0 (sprut-contracts#15): when present, whether `result` passes schemas/elevated-helper-result.schema.json alone (false: the schema refuses it, before any check against the start).", "type": "boolean"}
             }
           }
         }

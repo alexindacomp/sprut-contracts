@@ -19,10 +19,12 @@ them by conformance tests in its own CI.
 | `registry/plan-step-kinds.json` | Closed vocabulary of InstallationPlan step kinds: platforms, privilege per platform, Windows elevated-helper operation, acknowledgements, licence requirement, required/allowed members, flag rules, official source prefixes and redirect hosts, execution preconditions, fixed command templates, title templates; supported Ubuntu releases |
 | `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class, including the engine conditions after PROBING (0.5.0); the classes of every step kind and state per platform |
 | `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options, arguments and fixed limits of the diagnostic container; worker and inference are not defined yet |
-| `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED |
+| `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED; the compared container inspect fields and the recorded container id pattern (0.7.0) |
 | `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.6.0, so every image is refused (fail closed) |
 | `registry/ownership.json` | Ownership label namespace, labels, charset and rules for Sprut containers, volumes and networks |
 | `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json`, `elevation-grant.schema.json` and `elevated-helper-result.schema.json` (privilege batches, docs/installation-plan.md section 9) and the vector file formats |
+| `schemas/cli-*.schema.json` | The result objects of the `sprut` CLI with `--json` (0.7.0): `host_probe`/`doctor`, `setup_plan`, `setup_status`, `error`, `version` |
+| `schemas/bootstrap-journal.schema.json` | The BootstrapJournal record, kind `bootstrap_journal` (0.7.0; normative for the Linux client) |
 | `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`. gRPC services follow at S1 |
 | `buf.yaml` | buf lint/breaking configuration for `proto/` |
 | `docs/canonical-json.md` | Canonical JSON (RFC 8785 / JCS, restricted), hash rule (CF03) and the JSON Schema number semantics both clients follow |
@@ -43,7 +45,11 @@ them by conformance tests in its own CI.
 | `test-vectors/helper-timeouts/` | The download time limits of one helper batch → fits the helper's total time limit or not (0.6.0) |
 | `test-vectors/download-redirects/` | Requested URL + redirect targets + response size → download allowed or refused |
 | `test-vectors/run-profiles/` | `docker run` options and arguments after the image → conforming to the run profile or not |
-| `test-vectors/diagnostic-runs/` | One diagnostic run (stdout, stderr, stop, OOM) → pass, or SMOKE_TEST_FAILED with a detail code |
+| `test-vectors/diagnostic-runs/` | One diagnostic run (stdout, stderr, stop, OOM) → pass, or SMOKE_TEST_FAILED with a detail code (0.7.0: or ENGINE_COMMAND_FAILED for an unreadable engine time) |
+| `test-vectors/diagnostic-cleanup/` | Journal-recorded diagnostic resources → what the cleanup may look up and remove (0.7.0) |
+| `test-vectors/privilege-round-flags/` | Requests, re-asks and round ends of one operation → round started or ignored (0.7.0) |
+| `test-vectors/dpkg-status/` | `dpkg-query` output → the conflicting packages that count as installed, or probe_failed (0.7.0) |
+| `test-vectors/cli-outputs/` | One file per CLI result shape and the journal: outputs a producer may or may not print (0.7.0) |
 | `test-vectors/operation-events/` | `OperationEvent` instances with the expected producer and consumer verdicts |
 | `test-vectors/exit-codes/` | Inputs (final state, reason code, interactivity) and the expected CLI exit code |
 | `test-vectors/installation-plans/` | Valid plans with the derived guard inputs, and invalid plans with the expected error category |
@@ -118,7 +124,19 @@ precondition rejection of a privileged kind is an edge out of
 WAITING_FOR_PRIVILEGE; the outcome invariants of the helper result in its
 schema; the conflicting-package check before `install_docker_engine`; the
 log options, engine defaults and `Cmd` of the diagnostic container and a
-failed random source.
+failed random source. From 0.7.0: the declined and failed invariants of the
+helper result in its schema, the full container inspect table of the
+diagnostic container (more engine defaults and the merged image config), an
+unreadable engine time, the recorded names before a cleanup, the round flag
+on every exit, the parsing of `dpkg-query` status lines, and the CLI result
+objects and the BootstrapJournal against their schemas.
+
+The schemas use a subset of JSON Schema draft 2020-12 that `validate.py`
+implements (it fails on any other keyword). `$ref` is local (`#/...`) or,
+from 0.7.0, a sibling schema (`installation-plan.schema.json`,
+`image-reference.schema.json#/$defs/image_reference`), resolved against the
+`$id` of each schema (`.../schemas/<file>`), as any draft 2020-12 library
+does; `contains` may carry `minContains` and `maxContains` (0.7.0).
 
 `--self-test` applies a list of known-bad changes in memory and fails if any is
 not detected. Examples: `PLAN_READY->READY`, `ACTION_REQUIRED->INSTALLING`, an
@@ -349,6 +367,30 @@ There is one rule, stated in `schemas/operation-event.schema.json` and tested by
 - Any member that changes a security or consent decision requires a new
   `schema_version`, never a minor addition.
 
+### CLI result objects (0.7.0)
+
+With `--json` a short command prints exactly one result object on stdout,
+with `schema_version` 1 and a `kind`; each shape has a closed schema
+(sprut-contracts#14), and `setup apply` streams OperationEvents instead:
+
+| Command | `kind` | Schema |
+|---|---|---|
+| `sprut setup inspect` | `host_probe` | `schemas/cli-host-probe.schema.json` |
+| `sprut doctor` | `doctor` | `schemas/cli-host-probe.schema.json` |
+| `sprut setup plan` | `setup_plan` | `schemas/cli-setup-plan.schema.json` (embeds the InstallationPlan) |
+| `sprut setup status` | `setup_status` | `schemas/cli-setup-status.schema.json` |
+| `sprut version` | `version` | `schemas/cli-version.schema.json` |
+| any, failing outside an operation | `error` | `schemas/cli-error.schema.json` |
+
+The BootstrapJournal the CLI keeps per profile is
+`schemas/bootstrap-journal.schema.json` (kind `bootstrap_journal`). A
+producer prints exactly the schema; reason codes are registered, states are
+bootstrap states, a plan's `plan_id`, `docker_access` and
+`required_acknowledgements` are derived from the plan it carries, and the
+error object carries the English registry texts of its code. Vectors:
+`test-vectors/cli-outputs/`. The CLI is Linux-only; Sprut Desktop has no
+such output.
+
 ### CLI exit codes
 
 A reason code's `cli_exit_code` is not by itself the exit code of a command.
@@ -402,6 +444,10 @@ exit code stays 130 because the final state decides first.
     optional field, Protobuf message);
   - MAJOR: anything incompatible, including any `schema_version` bump and any
     change to CLI exit codes once they are fixed (spec 7.3).
+- Registry data members (`registry/*.json`) are versioned by the release,
+  not by `schema_version`: a new required registry member is MINOR, marked
+  in the CHANGELOG as breaking for clients that move their pin (a strict
+  reader of the older release refuses the new file).
 - Reason codes and Protobuf field numbers are never reused after removal.
 
 ## Rule: contracts first
@@ -414,6 +460,19 @@ release train so that the same operation yields the same states, reason codes
 and result shape on both platforms.
 
 ## Status
+
+`0.7.0` — JSON schemas of the `sprut` CLI result objects and of the
+BootstrapJournal (sprut-contracts#14), and the non-blocking items of the
+0.6.0 reviews (sprut-contracts#15): the Job object caveat of
+`wsl.exe --install/--update` and a helper the client cannot end, the round
+flag cleared on every exit, the import copy held open with
+`FILE_SHARE_READ` from the re-hash to the end of the import, the full
+container inspect table of the diagnostic container, recorded names checked
+before a cleanup, the declined and failed invariants in the helper result
+schema, relocated profiles failing closed, the parsing of `dpkg-query`
+status lines, the confirmed `ERROR_CHILD_MUST_BE_VOLATILE` probe and an
+unreadable engine time. The sudo environment item of #15 waits for an
+owner decision.
 
 `0.6.0` — Ukrainian texts in every registry (sprut-contracts#9); the
 elevated helper and grant hardening of sprut-contracts#11 (helper time limit
@@ -526,9 +585,15 @@ has no such profile.
   `HKCU\Software\Sprut\BootIdentity` fallback is used (docs/installation-plan.md
   9.2), and that it changes across a reboot and a logoff; whether the
   `ShellExecuteEx` process handle of the elevated helper allows
-  `TerminateProcess` (9.4 rule 14); that `RegRenameKey` can make the
+  `TerminateProcess` (9.4 rule 14; until confirmed, 0.7.0 assumes it may
+  not, see "A helper the client cannot end"); that `RegRenameKey` can make the
   `Nonce` of the volatile fallback key visible together with the key (9.2,
-  S-7); that `--runtime runc` works on a host where the NVIDIA Container
+  S-7); that `wsl.exe --import` can read the private rootfs copy while the client
+  holds it open with `GENERIC_READ` and `FILE_SHARE_READ` only (docs/installation-plan.md
+  section 2, SR-10; the `ERROR_CHILD_MUST_BE_VOLATILE` probe of 9.2 is
+  already confirmed); that the diagnostic container inspect shows
+  `ShmSize` 67108864 from `--shm-size 64m` on a host with `default-shm-size`
+  in `daemon.json` (docs/diagnostic-protocol.md 2.1); that `--runtime runc` works on a host where the NVIDIA Container
   Toolkit set `default-runtime` to `nvidia` (docs/diagnostic-protocol.md
   2.1); for the result channel of sprut-contracts#11 (9.4 rule 13): that the
   elevated helper can open the client process with
@@ -543,11 +608,12 @@ has no such profile.
 - **Pinned artifact size in the plan.** Today an exact size, where the build
   pins one, is a client constant next to the SHA-256; showing it in
   `source` would be a new plan member and needs a new `schema_version`.
-- **C1: BootstrapJournal and diagnostics contract.** Journal record format
-  (`kind`, `schema_version`, hashed with `object_hash`), the rule that
-  journal content is never used to continue execution without a probe, and the
-  diagnostic archive manifest without secrets (CF18, CF81, CF82). Deferred
-  from SEC-m10.
+- **C1: BootstrapJournal and diagnostics contract.** The record format
+  of the Linux client is fixed in 0.7.0 (`schemas/bootstrap-journal.schema.json`,
+  with the rule that its content is never used to continue execution
+  without a probe); still planned: whether it is hashed with `object_hash`,
+  the Windows client's adoption, and the diagnostic archive manifest
+  without secrets (CF18, CF81, CF82). Deferred from SEC-m10.
 - **Signed, updatable image allowlist** (today only the bundled one).
 - **ClientProfile contract**, including the profile id format (the ownership
   label already restricts it to `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`).

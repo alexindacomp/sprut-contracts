@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/elevated-helper-result.schema.json",
   "title": "Elevated helper result",
-  "description": "What the Windows elevated helper reports for one start, i.e. for one batch (docs/installation-plan.md section 9, rule 10). `steps` lists every step id the helper was started with, in that order. outcome=declined: the user declined the helper's own prompt; nothing ran. outcome=failed: either the helper refused the plan before running anything (reason_code PLAN_INVALID, every step not_started) or exactly one step failed (its reason_code equals the top-level one), the steps before it completed and the steps after it were not started. outcome=completed: no step failed; steps are not_started only after the helper stopped because a reboot is pending (reboot_required true). outcome=cancelled (0.4.2, section 9.4 rule 15): the user cancelled and the helper stopped before a step; no reason_code, the steps that ran completed, at least one step not_started, none failed. reboot_required: Windows reported that a completed change takes effect only after a reboot (for example exit status 3010). Beyond this schema the client checks the result against the plan id and step ids it started the helper with (check_helper_result); a result that fails is treated as no result (ELEVATED_STEP_FAILED). The result contains no file contents, credentials or environment.",
+  "description": "What the Windows elevated helper reports for one start, i.e. for one batch (docs/installation-plan.md section 9, rule 10). `steps` lists every step id the helper was started with, in that order. outcome=declined: the user declined the helper's own prompt; nothing ran. outcome=failed: either the helper refused the plan before running anything (reason_code PLAN_INVALID, every step not_started) or exactly one step failed (its reason_code equals the top-level one), the steps before it completed and the steps after it were not started. outcome=completed: no step failed; steps are not_started only after the helper stopped because a reboot is pending (reboot_required true). outcome=cancelled (0.4.2, section 9.4 rule 15): the user cancelled and the helper stopped before a step; no reason_code, the steps that ran completed, at least one step not_started, none failed. reboot_required: Windows reported that a completed change takes effect only after a reboot (for example exit status 3010). The outcome invariants are encoded in allOf (0.6.0 SR-6: cancelled and completed; 0.7.0 sprut-contracts#15: declined and failed), so a schema validator alone refuses a result that breaks them. Beyond this schema the client checks the result against the plan id and step ids it started the helper with and the order completed, at most one failed, not_started (check_helper_result); a result that fails is treated as no result (ELEVATED_STEP_FAILED). The result contains no file contents, credentials or environment.",
   "type": "object",
   "required": ["plan_id", "outcome", "steps", "reboot_required"],
   "additionalProperties": false,
@@ -52,6 +52,36 @@
       "if": {"properties": {"outcome": {"const": "completed"}, "steps": {"contains": {"properties": {"status": {"const": "not_started"}}, "required": ["status"]}}},
              "required": ["outcome", "steps"]},
       "then": {"properties": {"reboot_required": {"const": true}}}
+    },
+    {
+      "$comment": "0.7.0 (sprut-contracts#15): declined: nothing ran, so no completed and no failed step and no pending reboot.",
+      "if": {"properties": {"outcome": {"const": "declined"}}, "required": ["outcome"]},
+      "then": {"properties": {"steps": {"not": {"contains": {"properties": {"status": {"enum": ["completed", "failed"]}}, "required": ["status"]}}}, "reboot_required": {"const": false}}}
+    },
+    {
+      "$comment": "0.7.0 (sprut-contracts#15): failed with PLAN_INVALID is the refusal of the plan before any step: no completed and no failed step.",
+      "if": {"properties": {"outcome": {"const": "failed"}, "reason_code": {"const": "PLAN_INVALID"}}, "required": ["outcome", "reason_code"]},
+      "then": {"properties": {"steps": {"not": {"contains": {"properties": {"status": {"enum": ["completed", "failed"]}}, "required": ["status"]}}}}}
+    },
+    {
+      "$comment": "0.7.0 (sprut-contracts#15): failed with any other reason code has exactly one failed step.",
+      "if": {"properties": {"outcome": {"const": "failed"}, "reason_code": {"not": {"const": "PLAN_INVALID"}}}, "required": ["outcome", "reason_code"]},
+      "then": {"properties": {"steps": {"contains": {"properties": {"status": {"const": "failed"}}, "required": ["status"]}, "minContains": 1, "maxContains": 1}}}
+    },
+    {
+      "$comment": "0.7.0 (sprut-contracts#15): the failed step of a failed result with reason code SOURCE_UNAVAILABLE carries SOURCE_UNAVAILABLE (one entry per code of helper_reason_code but PLAN_INVALID).",
+      "if": {"properties": {"outcome": {"const": "failed"}, "reason_code": {"const": "SOURCE_UNAVAILABLE"}}, "required": ["outcome", "reason_code"]},
+      "then": {"properties": {"steps": {"contains": {"properties": {"status": {"const": "failed"}, "reason_code": {"const": "SOURCE_UNAVAILABLE"}}, "required": ["status", "reason_code"]}}}}
+    },
+    {
+      "$comment": "0.7.0 (sprut-contracts#15): the failed step of a failed result with reason code INTEGRITY_MISMATCH carries INTEGRITY_MISMATCH (one entry per code of helper_reason_code but PLAN_INVALID).",
+      "if": {"properties": {"outcome": {"const": "failed"}, "reason_code": {"const": "INTEGRITY_MISMATCH"}}, "required": ["outcome", "reason_code"]},
+      "then": {"properties": {"steps": {"contains": {"properties": {"status": {"const": "failed"}, "reason_code": {"const": "INTEGRITY_MISMATCH"}}, "required": ["status", "reason_code"]}}}}
+    },
+    {
+      "$comment": "0.7.0 (sprut-contracts#15): the failed step of a failed result with reason code ELEVATED_STEP_FAILED carries ELEVATED_STEP_FAILED (one entry per code of helper_reason_code but PLAN_INVALID).",
+      "if": {"properties": {"outcome": {"const": "failed"}, "reason_code": {"const": "ELEVATED_STEP_FAILED"}}, "required": ["outcome", "reason_code"]},
+      "then": {"properties": {"steps": {"contains": {"properties": {"status": {"const": "failed"}, "reason_code": {"const": "ELEVATED_STEP_FAILED"}}, "required": ["status", "reason_code"]}}}}
     }
   ],
   "$defs": {

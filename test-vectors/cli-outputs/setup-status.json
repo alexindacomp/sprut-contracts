@@ -1,0 +1,340 @@
+{
+  "description": "`sprut setup status --json` (schemas/cli-setup-status.schema.json). The first case is the output of the Go client at sprut-client-linux 66914ea for a profile without a journal.",
+  "schema": "schemas/cli-setup-status.schema.json",
+  "cases": [
+    {
+      "name": "no-journal",
+      "output": {
+        "kind": "setup_status",
+        "profile": "default",
+        "schema_version": 1,
+        "state": "NEW"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "installing",
+      "output": {
+        "completed_steps": [
+          "docker-key",
+          "docker-repo"
+        ],
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "profile": "default",
+        "same_boot": true,
+        "schema_version": 1,
+        "state": "INSTALLING",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "failed-other-boot",
+      "output": {
+        "completed_steps": [],
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "profile": "default",
+        "same_boot": false,
+        "schema_version": 1,
+        "state": "FAILED",
+        "updated": "2026-12-08T10:15:30.123456789Z",
+        "reason_code": "STEP_FAILED"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "journal-without-plan",
+      "output": {
+        "completed_steps": [],
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "profile": "default",
+        "same_boot": true,
+        "schema_version": 1,
+        "state": "PROBING",
+        "updated": "2026-12-08T10:15:30Z"
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "no-journal-but-other-state",
+      "output": {
+        "kind": "setup_status",
+        "profile": "default",
+        "schema_version": 1,
+        "state": "READY"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.state"
+    },
+    {
+      "name": "no-journal-with-same-boot",
+      "output": {
+        "kind": "setup_status",
+        "profile": "default",
+        "schema_version": 1,
+        "state": "NEW",
+        "same_boot": false
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "journal-without-completed-steps",
+      "output": {
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "profile": "default",
+        "same_boot": true,
+        "schema_version": 1,
+        "state": "INSTALLING",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "updated-not-utc",
+      "output": {
+        "completed_steps": [
+          "docker-key",
+          "docker-repo"
+        ],
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "profile": "default",
+        "same_boot": true,
+        "schema_version": 1,
+        "state": "INSTALLING",
+        "updated": "2026-12-08T12:15:30+02:00"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.updated"
+    },
+    {
+      "name": "completed-step-id-of-another-form",
+      "output": {
+        "completed_steps": [
+          "Docker Key"
+        ],
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "profile": "default",
+        "same_boot": true,
+        "schema_version": 1,
+        "state": "INSTALLING",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.completed_steps[0]"
+    },
+    {
+      "name": "state-not-of-bootstrap",
+      "output": {
+        "completed_steps": [
+          "docker-key",
+          "docker-repo"
+        ],
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "profile": "default",
+        "same_boot": true,
+        "schema_version": 1,
+        "state": "RUNNING",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.state"
+    },
+    {
+      "name": "operation-id-with-space",
+      "output": {
+        "completed_steps": [
+          "docker-key",
+          "docker-repo"
+        ],
+        "kind": "setup_status",
+        "operation_id": "op 1",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "profile": "default",
+        "same_boot": true,
+        "schema_version": 1,
+        "state": "INSTALLING",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.operation_id"
+    },
+    {
+      "name": "wrong-kind",
+      "note": "0.7.0 (sprut-contracts#14): the kind of another shape (setup_plan)",
+      "output": {
+        "kind": "setup_plan",
+        "profile": "default",
+        "schema_version": 1,
+        "state": "NEW"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.kind"
+    },
+    {
+      "name": "schema-version-2",
+      "note": "0.7.0 (sprut-contracts#14): only schema_version 1 is defined",
+      "output": {
+        "kind": "setup_status",
+        "profile": "default",
+        "schema_version": 2,
+        "state": "NEW"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "schema-version-as-string",
+      "note": "0.7.0 (sprut-contracts#14): schema_version is the integer 1, not a string",
+      "output": {
+        "kind": "setup_status",
+        "profile": "default",
+        "schema_version": "1",
+        "state": "NEW"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "unknown-member",
+      "note": "0.7.0 (sprut-contracts#14): the format is closed: an unknown top-level member is refused",
+      "output": {
+        "kind": "setup_status",
+        "profile": "default",
+        "schema_version": 1,
+        "state": "NEW",
+        "unknown": true
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-schema-version",
+      "note": "0.7.0 (sprut-contracts#14): the required member schema_version is absent",
+      "output": {
+        "kind": "setup_status",
+        "profile": "default",
+        "state": "NEW"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-kind",
+      "note": "0.7.0 (sprut-contracts#14): the required member kind is absent",
+      "output": {
+        "profile": "default",
+        "schema_version": 1,
+        "state": "NEW"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-profile",
+      "note": "0.7.0 (sprut-contracts#14): the required member profile is absent",
+      "output": {
+        "kind": "setup_status",
+        "schema_version": 1,
+        "state": "NEW"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-state",
+      "note": "0.7.0 (sprut-contracts#14): the required member state is absent",
+      "output": {
+        "kind": "setup_status",
+        "profile": "default",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "profile-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): profile with trailing space is refused",
+      "output": {
+        "kind": "setup_status",
+        "profile": "default ",
+        "schema_version": 1,
+        "state": "NEW"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.profile"
+    },
+    {
+      "name": "reason-code-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): reason_code with trailing space is refused",
+      "output": {
+        "completed_steps": [],
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "profile": "default",
+        "reason_code": "STEP_FAILED ",
+        "same_boot": false,
+        "schema_version": 1,
+        "state": "FAILED",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.reason_code"
+    },
+    {
+      "name": "plan-id-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): plan_id with trailing space is refused",
+      "output": {
+        "completed_steps": [
+          "docker-key",
+          "docker-repo"
+        ],
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4 ",
+        "profile": "default",
+        "same_boot": true,
+        "schema_version": 1,
+        "state": "INSTALLING",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.plan_id"
+    },
+    {
+      "name": "same-boot-as-string",
+      "note": "0.7.0 (sprut-contracts#14): same_boot as string is refused",
+      "output": {
+        "completed_steps": [
+          "docker-key",
+          "docker-repo"
+        ],
+        "kind": "setup_status",
+        "operation_id": "op-20261208-0001",
+        "plan_id": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4",
+        "profile": "default",
+        "same_boot": "true",
+        "schema_version": 1,
+        "state": "INSTALLING",
+        "updated": "2026-12-08T10:15:30.123456789Z"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.same_boot"
+    }
+  ]
+}

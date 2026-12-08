@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-error.schema.json",
+  "title": "sprut CLI result: error",
+  "description": "0.7.0 (sprut-contracts#14). The one result object a `sprut ... --json` command prints instead of its own result when it fails outside an operation (for example PROFILE_LOCKED, or LOCAL_STORAGE_FAILED for a journal that cannot be read or written): the registered reason code with its description (`message`) and next action (`next_action`) from registry/reason-codes.json in English (empty when the registry has none). The exit code follows registry/exit-codes.json. Failures inside an operation are reported by OperationEvent (setup apply) or by the command's own result (setup_plan), not by this object. The format is closed.",
+  "type": "object",
+  "required": ["schema_version", "kind", "profile", "reason_code", "message", "next_action"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "kind": {"const": "error"},
+    "profile": {"$ref": "cli-host-probe.schema.json#/$defs/profile"},
+    "reason_code": {"$ref": "operation-event.schema.json#/properties/reason_code"},
+    "message": {"allOf": [{"$ref": "operation-event.schema.json#/properties/message"}, {"minLength": 1}]},
+    "next_action": {"$ref": "operation-event.schema.json#/properties/message"}
+  }
+}

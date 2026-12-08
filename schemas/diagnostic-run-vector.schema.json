@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/diagnostic-run-vector.schema.json",
   "title": "Diagnostic run test vectors",
-  "description": "Format of test-vectors/diagnostic-runs/cases.json (docs/diagnostic-protocol.md section 5, registry/diagnostic-protocol.json). Each case is one run of the diagnostic container: its mode, the nonce of the smoke test, what the client recorded in the journal before the run (`recorded`: the image id at the pull, the state volume name and the container name), and what it observed: the image inspect before the create (`image`), the container inspect after the create and before the start (`container`, field by field the Engine API value), the whole stdout of the run (as text, or as base64 when it is not valid UTF-8), stderr as read through the container log, whether the container exited before the client requested the stop (State.Running false on the inspect immediately before the stop request), whether it was still running stop_wait_seconds after the stop request (then exit_code is not meaningful), its exit status after the stop, and State.OOMKilled. expected=pass: the run passes; expected=fail: the run fails with the detail code `detail`, the operation ends with SMOKE_TEST_FAILED, FAILED and an error event (a passed read run after a passed write run gives READY).",
+  "description": "Format of test-vectors/diagnostic-runs/cases.json (docs/diagnostic-protocol.md section 5, registry/diagnostic-protocol.json). Each case is one run of the diagnostic container: its mode, the nonce of the smoke test, what the client recorded in the journal before the run (`recorded`: the image id at the pull, the state volume name and the container name), and what it observed: the image inspect before the create (`image`), the container inspect after the create and before the start (`container`, field by field the Engine API value), the whole stdout of the run (as text, or as base64 when it is not valid UTF-8), stderr as read through the container log, whether the container exited before the client requested the stop (State.Running false on the inspect immediately before the stop request), whether it was still running stop_wait_seconds after the stop request (then exit_code is not meaningful), its exit status after the stop, and State.OOMKilled. expected=pass: the run passes; expected=fail: the run fails with the detail code `detail`, the operation ends with SMOKE_TEST_FAILED, FAILED and an error event (0.7.0: or, for an engine time that could not be read, with ENGINE_COMMAND_FAILED, FAILED and an error event and no detail) (a passed read run after a passed write run gives READY).",
   "$defs": {
     "image_id": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
     "container": {
-      "description": "Container inspect after the create and before the start (Engine API names in brackets): image [Image], name [Name without the leading /], mounts [Mounts: Type, Name, Driver, RW, Destination], privileged, devices [HostConfig.Devices], pid_mode, ipc_mode, network_mode, security_opt, cap_add, cap_drop, readonly_rootfs, user [Config.User], memory, memory_swap, nano_cpus, pids_limit, ulimits [HostConfig.Ulimits], stop_signal [Config.StopSignal], log_type, log_max_size and log_max_file [HostConfig.LogConfig: Type, Config max-size, Config max-file; other LogConfig keys are not compared]; since 0.6.0 also tty [Config.Tty], open_stdin [Config.OpenStdin], binds [HostConfig.Binds], tmpfs [HostConfig.Tmpfs], port_bindings [HostConfig.PortBindings], runtime [HostConfig.Runtime], userns_mode [HostConfig.UsernsMode], device_requests [HostConfig.DeviceRequests], volumes_from [HostConfig.VolumesFrom], sysctls [HostConfig.Sysctls], restart_policy [HostConfig.RestartPolicy: Name, MaximumRetryCount; an empty Name is \"no\"] and cmd [Config.Cmd]. A null list or map of the Engine API is an empty list or map here.",
+      "description": "Container inspect after the create and before the start (Engine API names in brackets): image [Image], name [Name without the leading /], mounts [Mounts: Type, Name, Driver, RW, Destination], privileged, devices [HostConfig.Devices], pid_mode, ipc_mode, network_mode, security_opt, cap_add, cap_drop, readonly_rootfs, user [Config.User], memory, memory_swap, nano_cpus, pids_limit, ulimits [HostConfig.Ulimits], stop_signal [Config.StopSignal], log_type, log_max_size and log_max_file [HostConfig.LogConfig: Type, Config max-size, Config max-file; other LogConfig keys are not compared]; since 0.6.0 also tty [Config.Tty], open_stdin [Config.OpenStdin], binds [HostConfig.Binds], tmpfs [HostConfig.Tmpfs], port_bindings [HostConfig.PortBindings], runtime [HostConfig.Runtime], userns_mode [HostConfig.UsernsMode], device_requests [HostConfig.DeviceRequests], volumes_from [HostConfig.VolumesFrom], sysctls [HostConfig.Sysctls], restart_policy [HostConfig.RestartPolicy: Name, MaximumRetryCount; an empty Name is \"no\"] and cmd [Config.Cmd]; since 0.7.0 (sprut-contracts#15) also group_add [HostConfig.GroupAdd], cgroup_parent [HostConfig.CgroupParent], cgroup [HostConfig.Cgroup], cgroupns_mode [HostConfig.CgroupnsMode], uts_mode [HostConfig.UTSMode], device_cgroup_rules [HostConfig.DeviceCgroupRules], extra_hosts [HostConfig.ExtraHosts], dns [HostConfig.Dns], links [HostConfig.Links], init [HostConfig.Init; null when unset], shm_size [HostConfig.ShmSize], isolation [HostConfig.Isolation], entrypoint [Config.Entrypoint], working_dir [Config.WorkingDir], env [Config.Env] and labels [Config.Labels]. A null list or map of the Engine API is an empty list or map here.",
       "type": "object",
-      "required": ["image", "name", "mounts", "privileged", "devices", "pid_mode", "ipc_mode", "network_mode", "security_opt", "cap_add", "cap_drop", "readonly_rootfs", "user", "memory", "memory_swap", "nano_cpus", "pids_limit", "ulimits", "stop_signal", "log_type", "log_max_size", "log_max_file", "tty", "open_stdin", "binds", "tmpfs", "port_bindings", "runtime", "userns_mode", "device_requests", "volumes_from", "sysctls", "restart_policy", "cmd"],
+      "required": ["image", "name", "mounts", "privileged", "devices", "pid_mode", "ipc_mode", "network_mode", "security_opt", "cap_add", "cap_drop", "readonly_rootfs", "user", "memory", "memory_swap", "nano_cpus", "pids_limit", "ulimits", "stop_signal", "log_type", "log_max_size", "log_max_file", "tty", "open_stdin", "binds", "tmpfs", "port_bindings", "runtime", "userns_mode", "device_requests", "volumes_from", "sysctls", "restart_policy", "group_add", "cgroup_parent", "cgroup", "cgroupns_mode", "uts_mode", "device_cgroup_rules", "extra_hosts", "dns", "links", "init", "shm_size", "isolation", "entrypoint", "working_dir", "env", "labels", "cmd"],
       "additionalProperties": false,
       "properties": {
         "image": {"$ref": "#/$defs/image_id"},
@@ -59,9 +59,26 @@
           "additionalProperties": false,
           "properties": {"name": {"type": "string"}, "maximum_retry_count": {"type": "integer"}}
         },
+        "group_add": {"type": "array", "items": {"type": "string"}},
+        "cgroup_parent": {"type": "string"},
+        "cgroup": {"type": "string"},
+        "cgroupns_mode": {"type": "string"},
+        "uts_mode": {"type": "string"},
+        "device_cgroup_rules": {"type": "array", "items": {"type": "string"}},
+        "extra_hosts": {"type": "array", "items": {"type": "string"}},
+        "dns": {"type": "array", "items": {"type": "string"}},
+        "links": {"type": "array", "items": {"type": "string"}},
+        "init": {"type": ["boolean", "null"]},
+        "shm_size": {"type": "integer"},
+        "isolation": {"type": "string"},
+        "entrypoint": {"type": "array", "items": {"type": "string"}},
+        "working_dir": {"type": "string"},
+        "env": {"type": "array", "items": {"type": "string"}},
+        "labels": {"$ref": "#/$defs/labels"},
         "cmd": {"type": "array", "items": {"type": "string"}}
       }
-    }
+    },
+    "labels": {"type": "object", "additionalProperties": {"type": "string"}}
   },
   "type": "object",
   "required": ["description", "cases"],
@@ -73,7 +90,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["name", "mode", "nonce", "recorded", "observed", "expected"],
+        "required": ["name", "mode", "nonce", "recorded", "create_labels", "observed", "expected"],
         "additionalProperties": false,
         "properties": {
           "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
@@ -90,6 +107,7 @@
               "container_name": {"type": "string", "pattern": "^sprut-diag-[0-9a-f]{32}-(write|read)$"}
             }
           },
+          "create_labels": {"description": "0.7.0 (sprut-contracts#15): the labels the client passed with the create (the ownership labels of registry/ownership.json); with the image's labels they give the expected Config.Labels.", "$ref": "#/$defs/labels"},
           "observed": {
             "type": "object",
             "required": ["image", "container", "stderr", "exited_before_stop", "running_after_stop", "exit_code", "oom_killed"],
@@ -98,14 +116,18 @@
             "then": {"properties": {"running_after_stop": {"const": false}}},
             "properties": {
               "image": {
-                "description": "Image inspect before the create: Id, whether Config.Volumes is non-empty, whether Config.Healthcheck is set (a Healthcheck of NONE counts as not set).",
+                "description": "Image inspect before the create: Id, whether Config.Volumes is non-empty, whether Config.Healthcheck is set (a Healthcheck of NONE counts as not set); since 0.7.0 also Config.Entrypoint, Config.WorkingDir, Config.Env and Config.Labels, which the engine merges into the container's Config (null = empty).",
                 "type": "object",
-                "required": ["id", "volumes", "healthcheck"],
+                "required": ["id", "volumes", "healthcheck", "entrypoint", "working_dir", "env", "labels"],
                 "additionalProperties": false,
                 "properties": {
                   "id": {"$ref": "#/$defs/image_id"},
                   "volumes": {"type": "array", "items": {"type": "string"}},
-                  "healthcheck": {"type": "boolean"}
+                  "healthcheck": {"type": "boolean"},
+                  "entrypoint": {"type": "array", "items": {"type": "string"}},
+                  "working_dir": {"type": "string"},
+                  "env": {"type": "array", "items": {"type": "string"}},
+                  "labels": {"$ref": "#/$defs/labels"}
                 }
               },
               "container": {"$ref": "#/$defs/container"},
@@ -116,17 +138,21 @@
               "running_after_stop": {"type": "boolean"},
               "exit_code": {"type": "integer", "minimum": 0, "maximum": 255},
               "oom_killed": {"type": "boolean"},
+              "engine_time_unreadable": {"description": "0.7.0 (sprut-contracts#15, docs/diagnostic-protocol.md section 3 rule 4): the engine time could not be read: system_time = SystemTime of GET /info before the volume create, created_at = CreatedAt of the volume inspect after it (the call failed, the member is missing or empty, or it is not an RFC 3339 time). The smoke test ends with ENGINE_COMMAND_FAILED before any container is created; the other observations are not made and are ignored.", "enum": ["system_time", "created_at"]},
               "random_source_failed": {"description": "0.6.0: the operating system's cryptographic random source failed before the nonce or the volume name existed; nothing was created and the other observations are not made (they are present only to keep the format fixed and are ignored).", "type": "boolean"}
             }
           },
           "expected": {"enum": ["pass", "fail"]},
           "detail": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
-          "reason_code": {"const": "SMOKE_TEST_FAILED"},
+          "reason_code": {"description": "SMOKE_TEST_FAILED with a detail code; ENGINE_COMMAND_FAILED (0.7.0) without one, for an engine time that could not be read.", "enum": ["SMOKE_TEST_FAILED", "ENGINE_COMMAND_FAILED"]},
           "expected_next_state": {"const": "FAILED"},
           "expected_event": {"const": "error"}
         },
         "if": {"properties": {"expected": {"const": "fail"}}, "required": ["expected"]},
-        "then": {"required": ["detail", "reason_code", "expected_next_state", "expected_event"]},
+        "then": {"required": ["reason_code", "expected_next_state", "expected_event"],
+                 "if": {"properties": {"reason_code": {"const": "SMOKE_TEST_FAILED"}}},
+                 "then": {"required": ["detail"]},
+                 "else": {"not": {"required": ["detail"]}}},
         "else": {"not": {"anyOf": [{"required": ["detail"]}, {"required": ["reason_code"]}, {"required": ["expected_next_state"]}, {"required": ["expected_event"]}]}}
       }
     }

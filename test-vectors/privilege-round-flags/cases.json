@@ -1,0 +1,15 @@
+{
+  "description": "The round flag of one operation (0.7.0, sprut-contracts#15; docs/installation-plan.md section 9.2, S-3; schemas/privilege-round-flag-vector.schema.json): a request or re-ask while a round runs is ignored; the flag is cleared on every exit of the round (finally / defer), so a round that completed, threw, was cancelled or whose worker died never blocks the next one.",
+  "cases": [
+    {"name": "reask-during-round-ignored", "events": [{"event": "request"}, {"event": "reask"}], "expected": ["started", "ignored"]},
+    {"name": "reask-after-round-completed", "events": [{"event": "request"}, {"event": "round_ended", "how": "completed"}, {"event": "reask"}], "expected": ["started", "started"]},
+    {"name": "reask-after-round-threw", "note": "an exception left the round (for example a precondition probe threw): the flag is cleared in finally, so the re-ask starts a round", "events": [{"event": "request"}, {"event": "round_ended", "how": "threw"}, {"event": "reask"}], "expected": ["started", "started"]},
+    {"name": "reask-after-round-cancelled", "events": [{"event": "request"}, {"event": "round_ended", "how": "cancelled"}, {"event": "reask"}], "expected": ["started", "started"]},
+    {"name": "reask-after-worker-crashed", "note": "the worker that ran the round died (an unchecked Error, a recovered panic): the flag is still cleared", "events": [{"event": "request"}, {"event": "round_ended", "how": "worker_crashed"}, {"event": "reask"}], "expected": ["started", "started"]},
+    {"name": "reask-during-round-then-after-throw", "events": [{"event": "request"}, {"event": "reask"}, {"event": "round_ended", "how": "threw"}, {"event": "reask"}, {"event": "reask"}], "expected": ["started", "ignored", "started", "ignored"]},
+    {"name": "reask-without-a-running-round-starts", "events": [{"event": "reask"}], "expected": ["started"]},
+    {"name": "second-request-during-round-ignored", "note": "a second sprut setup of the same operation while its round runs is a re-ask: ignored", "events": [{"event": "request"}, {"event": "request"}], "expected": ["started", "ignored"]},
+    {"name": "request-after-round-threw", "note": "the next request (not only a re-ask) starts a round after an exception left the previous one", "events": [{"event": "request"}, {"event": "round_ended", "how": "threw"}, {"event": "request"}], "expected": ["started", "started"]},
+    {"name": "every-exit-in-a-row", "events": [{"event": "request"}, {"event": "round_ended", "how": "cancelled"}, {"event": "reask"}, {"event": "round_ended", "how": "worker_crashed"}, {"event": "reask"}, {"event": "reask"}, {"event": "round_ended", "how": "threw"}, {"event": "reask"}], "expected": ["started", "started", "started", "ignored", "started"]}
+  ]
+}

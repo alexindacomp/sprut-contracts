@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-setup-plan.schema.json",
+  "title": "sprut CLI result: setup_plan",
+  "description": "0.7.0 (sprut-contracts#14). The one result object of `sprut setup plan --json` (spec 7.1 item 3, 7.4): the outcome of PROBING and planning. state is the bootstrap state the command ended in (WAITING_FOR_CONSENT or PLAN_READY when a plan is shown; ACTION_REQUIRED, REBOOT_REQUIRED, FAILED or CANCELLED when it is not), reason_code the registered code of that outcome if any (for example PLAN_STALE next to a plan, CONFLICTING_PACKAGES without one). subjects are safe identifiers the message may name (missing pinned constants, conflicting package names), never free host text. When a plan is shown, plan_id, docker_access, required_acknowledgements and plan are present together: plan is the InstallationPlan document (schemas/installation-plan.schema.json, platform linux), plan_id its hash, docker_access its docker_access and required_acknowledgements the derived guard input of docs/installation-plan.md (the CLI flags that give them are in spec 7.4); alternatives are the other plans the user may choose (another docker access, the optional NVIDIA Container Toolkit plan), each in the same form, in the client's order, none with the plan_id of the shown plan. Without a plan none of the four is present and alternatives is empty. The format is closed.",
+  "type": "object",
+  "required": ["schema_version", "kind", "profile", "operation_id", "state", "subjects", "alternatives"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "kind": {"const": "setup_plan"},
+    "profile": {"$ref": "cli-host-probe.schema.json#/$defs/profile"},
+    "operation_id": {"$ref": "operation-event.schema.json#/properties/operation_id"},
+    "state": {"$ref": "operation-event.schema.json#/properties/state"},
+    "reason_code": {"$ref": "operation-event.schema.json#/properties/reason_code"},
+    "subjects": {"type": "array", "items": {"allOf": [{"$ref": "cli-host-probe.schema.json#/$defs/host_text"}, {"minLength": 1}]}},
+    "plan_id": {"$ref": "#/$defs/plan_id"},
+    "docker_access": {"$ref": "installation-plan.schema.json#/properties/docker_access"},
+    "required_acknowledgements": {"$ref": "#/$defs/acknowledgements"},
+    "plan": {"$ref": "installation-plan.schema.json"},
+    "alternatives": {"type": "array", "items": {"$ref": "#/$defs/plan_choice"}}
+  },
+  "anyOf": [
+    {"required": ["plan_id", "docker_access", "required_acknowledgements", "plan"]},
+    {
+      "not": {"anyOf": [{"required": ["plan_id"]}, {"required": ["docker_access"]}, {"required": ["required_acknowledgements"]}, {"required": ["plan"]}]},
+      "properties": {"alternatives": {"maxItems": 0}}
+    }
+  ],
+  "$defs": {
+    "plan_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "acknowledgements": {"description": "Acknowledgement ids of registry/plan-step-kinds.json the plan requires.", "type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"}},
+    "plan_choice": {
+      "type": "object",
+      "required": ["plan_id", "docker_access", "required_acknowledgements", "plan"],
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {"$ref": "#/$defs/plan_id"},
+        "docker_access": {"$ref": "installation-plan.schema.json#/properties/docker_access"},
+        "required_acknowledgements": {"$ref": "#/$defs/acknowledgements"},
+        "plan": {"$ref": "installation-plan.schema.json"}
+      }
+    }
+  }
+}

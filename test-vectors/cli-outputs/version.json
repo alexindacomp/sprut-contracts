@@ -1,0 +1,307 @@
+{
+  "description": "`sprut version --json` (schemas/cli-version.schema.json). The first case is the output of the Go client at sprut-client-linux 66914ea with the contracts version changed to 0.7.0.",
+  "schema": "schemas/cli-version.schema.json",
+  "cases": [
+    {
+      "name": "empty-allowlist",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "listed-allowlist",
+      "output": {
+        "client_version": "1.2.3",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [
+            {
+              "purpose": "diagnostic",
+              "reference": "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+            }
+          ],
+          "state": "listed"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "unavailable-allowlist",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "unavailable"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "listed-without-entries",
+      "output": {
+        "client_version": "1.2.3",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "listed"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.image_allowlist.entries"
+    },
+    {
+      "name": "empty-with-an-entry",
+      "output": {
+        "client_version": "1.2.3",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [
+            {
+              "purpose": "diagnostic",
+              "reference": "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+            }
+          ],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.image_allowlist.entries"
+    },
+    {
+      "name": "entry-by-tag",
+      "output": {
+        "client_version": "1.2.3",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [
+            {
+              "purpose": "diagnostic",
+              "reference": "ghcr.io/alexindacomp/sprut-worker:latest"
+            }
+          ],
+          "state": "listed"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.image_allowlist.entries[0].reference"
+    },
+    {
+      "name": "wrong-kind",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "client_version",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.kind"
+    },
+    {
+      "name": "schema-version-as-fraction",
+      "note": "1.0 is not the integer 1 (docs/canonical-json.md 3.3)",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 1.0
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "contracts-version-not-semantic",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.contracts_version"
+    },
+    {
+      "name": "extra-member",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 1,
+        "profile": "default"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.profile"
+    },
+    {
+      "name": "schema-version-2",
+      "note": "0.7.0 (sprut-contracts#14): only schema_version 1 is defined",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 2
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "schema-version-as-string",
+      "note": "0.7.0 (sprut-contracts#14): schema_version is the integer 1, not a string",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": "1"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.schema_version"
+    },
+    {
+      "name": "unknown-member",
+      "note": "0.7.0 (sprut-contracts#14): the format is closed: an unknown top-level member is refused",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 1,
+        "unknown": true
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-schema-version",
+      "note": "0.7.0 (sprut-contracts#14): the required member schema_version is absent",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version"
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-kind",
+      "note": "0.7.0 (sprut-contracts#14): the required member kind is absent",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-client-version",
+      "note": "0.7.0 (sprut-contracts#14): the required member client_version is absent",
+      "output": {
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-contracts-version",
+      "note": "0.7.0 (sprut-contracts#14): the required member contracts_version is absent",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "missing-image-allowlist",
+      "note": "0.7.0 (sprut-contracts#14): the required member image_allowlist is absent",
+      "output": {
+        "client_version": "0.0.0-dev",
+        "contracts_version": "0.7.0",
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$"
+    },
+    {
+      "name": "client-version-with-trailing-space",
+      "note": "0.7.0 (sprut-contracts#14): client_version with trailing space is refused",
+      "output": {
+        "client_version": "0.0.0-dev ",
+        "contracts_version": "0.7.0",
+        "image_allowlist": {
+          "entries": [],
+          "state": "empty"
+        },
+        "kind": "version",
+        "schema_version": 1
+      },
+      "expected": "invalid",
+      "invalid_at": "$.client_version"
+    }
+  ]
+}

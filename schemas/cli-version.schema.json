@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-version.schema.json",
+  "title": "sprut CLI result: version",
+  "description": "0.7.0 (sprut-contracts#14). The one result object of `sprut version --json` (spec 7.1 item 3, 7.5): the client version, the version of the bundled sprut-contracts (VERSION) and the bundled image allowlist for this client version: state listed with its entries (purpose and ImageReference), empty (every image is refused; no entries) or unavailable (the allowlist could not be read for this client; no entries). The format is closed.",
+  "type": "object",
+  "required": ["schema_version", "kind", "client_version", "contracts_version", "image_allowlist"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "kind": {"const": "version"},
+    "client_version": {"$ref": "cli-host-probe.schema.json#/$defs/version"},
+    "contracts_version": {"$ref": "cli-host-probe.schema.json#/$defs/version"},
+    "image_allowlist": {
+      "type": "object",
+      "required": ["state", "entries"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {"enum": ["listed", "empty", "unavailable"]},
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["purpose", "reference"],
+            "additionalProperties": false,
+            "properties": {
+              "purpose": {"$ref": "image-allowlist.schema.json#/$defs/entry/properties/purpose"},
+              "reference": {"$ref": "image-reference.schema.json#/$defs/image_reference"}
+            }
+          }
+        }
+      },
+      "if": {"properties": {"state": {"const": "listed"}}, "required": ["state"]},
+      "then": {"properties": {"entries": {"minItems": 1}}},
+      "else": {"properties": {"entries": {"maxItems": 0}}}
+    }
+  }
+}

@@ -7,11 +7,20 @@
   "state": {
     "volume_name_pattern": "^sprut-diag-[0-9a-f]{32}$",
     "container_name_pattern": "^sprut-diag-[0-9a-f]{32}-(write|read)$",
+    "container_id_pattern": "^[0-9a-f]{64}$",
     "volume_driver": "local",
     "mount_target": "/sprut/state",
     "file": "/sprut/state/diagnostic-token"
   },
   "nonce_pattern": "^[0-9a-f]{64}$",
+  "container_inspect": {
+    "identity": ["Image", "Name", "Mounts"],
+    "isolation": ["HostConfig.Privileged", "HostConfig.Devices", "HostConfig.PidMode", "HostConfig.IpcMode", "HostConfig.NetworkMode", "HostConfig.SecurityOpt", "HostConfig.CapAdd", "HostConfig.CapDrop", "HostConfig.ReadonlyRootfs", "Config.User"],
+    "limits": ["HostConfig.Memory", "HostConfig.MemorySwap", "HostConfig.NanoCpus", "HostConfig.PidsLimit", "HostConfig.Ulimits", "Config.StopSignal", "HostConfig.LogConfig"],
+    "defaults": ["Config.Tty", "Config.OpenStdin", "HostConfig.Binds", "HostConfig.Tmpfs", "HostConfig.PortBindings", "HostConfig.Runtime", "HostConfig.UsernsMode", "HostConfig.DeviceRequests", "HostConfig.VolumesFrom", "HostConfig.Sysctls", "HostConfig.RestartPolicy", "HostConfig.GroupAdd", "HostConfig.CgroupParent", "HostConfig.Cgroup", "HostConfig.CgroupnsMode", "HostConfig.UTSMode", "HostConfig.DeviceCgroupRules", "HostConfig.ExtraHosts", "HostConfig.Dns", "HostConfig.Links", "HostConfig.Init", "HostConfig.ShmSize", "HostConfig.Isolation"],
+    "image_config": ["Config.Entrypoint", "Config.WorkingDir", "Config.Env", "Config.Labels"],
+    "command": ["Config.Cmd"]
+  },
   "runs": [
     {"mode": "write", "arguments": ["write", "{nonce}"], "checks": ["compute", "state_write", "logs"], "verified_value": "compute"},
     {"mode": "read", "arguments": ["read"], "checks": ["state_read", "logs"], "verified_value": "state_read"}
@@ -29,7 +38,7 @@
   "details": [
     {"id": "random_source_failed", "description": {"ru": "До создания чего-либо: криптографический генератор случайных чисел операционной системы не выдал nonce или имя тома. Ничего не создаётся.", "en": "Before anything is created: the operating system's cryptographic random source failed to give the nonce or the volume name. Nothing is created.", "uk": "До створення будь-чого: криптографічний генератор випадкових чисел операційної системи не видав nonce або ім’я тому. Нічого не створюється."}},
     {"id": "image_config_invalid", "description": {"ru": "До создания контейнера: ID образа не равен ID, записанному при загрузке (IMAGE_PULL), или конфигурация образа объявляет Volumes или Healthcheck. Контейнер не создаётся.", "en": "Before the create: the image id differs from the id recorded at the pull (IMAGE_PULL), or the image config declares Volumes or a Healthcheck. No container is created.", "uk": "До створення контейнера: ID образу не дорівнює ID, записаному під час завантаження (IMAGE_PULL), або конфігурація образу оголошує Volumes чи Healthcheck. Контейнер не створюється."}},
-    {"id": "container_config_mismatch", "description": {"ru": "После создания и до запуска: inspect контейнера не совпадает с профилем diagnostic (образ, имя, единственный том, изоляция, лимиты). Контейнер не запускается и удаляется.", "en": "After the create and before the start: the container inspect differs from the diagnostic profile (image, name, the single volume, isolation, limits). The container is never started and is removed.", "uk": "Після створення й до запуску: inspect контейнера не збігається з профілем diagnostic (образ, ім’я, єдиний том, ізоляція, ліміти). Контейнер не запускається й видаляється."}},
+    {"id": "container_config_mismatch", "description": {"ru": "После создания и до запуска: inspect контейнера не совпадает с тем, что задают профиль diagnostic и конфигурация образа (container_inspect: образ, имя, единственный том, изоляция, лимиты, значения engine по умолчанию, объединённая конфигурация образа, команда). Контейнер не запускается и удаляется.", "en": "After the create and before the start: the container inspect differs from what the diagnostic profile and the image config give (container_inspect: image, name, the single volume, isolation, limits, engine defaults, the merged image config, the command). The container is never started and is removed.", "uk": "Після створення й до запуску: inspect контейнера не збігається з тим, що задають профіль diagnostic і конфігурація образу (container_inspect: образ, ім’я, єдиний том, ізоляція, ліміти, типові значення engine, об’єднана конфігурація образу, команда). Контейнер не запускається й видаляється."}},
     {"id": "oom_killed", "description": {"ru": "Контейнер был остановлен из-за нехватки памяти (inspect: State.OOMKilled).", "en": "The container was killed for lack of memory (inspect: State.OOMKilled).", "uk": "Контейнер було зупинено через нестачу пам’яті (inspect: State.OOMKilled)."}},
     {"id": "result_oversized", "description": {"ru": "stdout контейнера длиннее stdout_max_bytes.", "en": "The container's stdout is longer than stdout_max_bytes.", "uk": "stdout контейнера довший за stdout_max_bytes."}},
     {"id": "result_missing", "description": {"ru": "На stdout нет завершённой строки результата: истёк result_timeout_seconds или контейнер завершился раньше.", "en": "There is no complete result line on stdout: result_timeout_seconds expired or the container ended before.", "uk": "На stdout немає завершеного рядка результату: минув result_timeout_seconds або контейнер завершився раніше."}},

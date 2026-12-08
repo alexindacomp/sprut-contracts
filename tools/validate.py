@@ -35,7 +35,11 @@ Checks:
   * the diagnostic image protocol (docs/diagnostic-protocol.md): its registry
     against the diagnostic run profile, the result schema and the verdict of
     each diagnostic run vector; warning reason codes and effective WSL
-    resources (0.5.0).
+    resources (0.5.0);
+  * (0.7.0) the sprut CLI result objects and the BootstrapJournal against
+    their schemas and the rules outside them, the diagnostic cleanup of
+    recorded names, the privilege round flag, dpkg-query status lines; the
+    schema subset resolves sibling $refs and minContains/maxContains.
 
 Exits 0 when everything passes, 1 otherwise. Every failure is printed as
 "FAIL <file>: <message>".
@@ -58,6 +62,7 @@ UPPER_SNAKE = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$")
 PLATFORMS = ("windows", "linux")
 DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
+SCHEMA_ID_PREFIX = "https://github.com/alexindacomp/sprut-contracts/schemas/"
 
 P_STATE_MACHINES = "registry/state-machines.json"
 P_REASON_CODES = "registry/reason-codes.json"
@@ -97,6 +102,11 @@ P_HELPER_TIMEOUT_VECTORS = "test-vectors/helper-timeouts/cases.json"
 P_DIAGNOSTIC_PROTOCOL = "registry/diagnostic-protocol.json"
 P_DIAGNOSTIC_RESULT_SCHEMA = "schemas/diagnostic-result.schema.json"
 P_DIAGNOSTIC_VECTORS = "test-vectors/diagnostic-runs/cases.json"
+# 0.7.0 (sprut-contracts#14, #15)
+P_CLEANUP_VECTORS = "test-vectors/diagnostic-cleanup/cases.json"
+P_ROUND_FLAG_VECTORS = "test-vectors/privilege-round-flags/cases.json"
+P_DPKG_VECTORS = "test-vectors/dpkg-status/cases.json"
+D_CLI_OUTPUTS = "test-vectors/cli-outputs/"
 # Files parsed under the hashing restrictions of docs/canonical-json.md section 3 (hashed or
 # hash-parsed documents and the vectors that carry them).
 HASHABLE_PREFIXES = (D_CANONICAL, D_PLANS, P_ALLOWLIST, P_ALLOWLIST_VECTORS)
@@ -166,7 +176,14 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  # 0.6.0
                  "helper_batch_download_sum": True, "windows_boot_id_range": True,
                  "diagnostic_defaults_checked": True, "diagnostic_cmd_checked": True,
-                 "diagnostic_random_source_checked": True}
+                 "diagnostic_random_source_checked": True,
+                 # 0.7.0 (sprut-contracts#15)
+                 "diagnostic_image_config_checked": True, "diagnostic_image_labels_outside_namespace": True,
+                 "diagnostic_engine_time_checked": True, "diagnostic_cleanup_names_checked": True,
+                 "diagnostic_cleanup_names_bound_to_volume": True, "round_flag_cleared_on_every_exit": True,
+                 "dpkg_config_files_not_installed": True, "dpkg_reinst_flag_accepted": True,
+                 "dpkg_line_strict": True, "cli_plan_bound": True, "journal_containers_bound": True,
+                 "cli_error_texts_checked": True}
 _RULE_SWITCHES_DEFAULT = dict(RULE_SWITCHES)
 
 # InstallationPlan step kinds (docs/installation-plan.md, registry/plan-step-kinds.json): the closed
@@ -291,6 +308,8 @@ SPEC_DIAGNOSTIC_OPTIONS = [["--pull=never"], ["--network", "none"], ["--cap-drop
                            ["--memory-swap", "{memory_limit}"], ["--cpus", "{cpus}"], ["--stop-signal", "SIGTERM"],
                            # 0.6.0: the runtime is explicit, never the daemon default
                            ["--runtime", "runc"],
+                           # 0.7.0 (sprut-contracts#15 CR-1): the shm size is explicit, never the daemon default
+                           ["--shm-size", "64m"],
                            ["--log-driver", "json-file"],
                            # 0.6.0 (SR-9, sprut-contracts#13): the log keeps the result line
                            ["--log-opt", "max-size=4m"], ["--log-opt", "max-file=1"],
@@ -804,6 +823,7 @@ SCHEMA_KEYWORDS = {
     "type", "properties", "required", "additionalProperties", "items", "enum", "const",
     "pattern", "minLength", "maxLength", "minimum", "maximum", "minItems", "uniqueItems",
     "maxItems", "contains",  # 0.6.0 (SR-6)
+    "minContains", "maxContains",  # 0.7.0 (sprut-contracts#15 item 6)
     "allOf", "anyOf", "oneOf", "not", "if", "then", "else",
 }
 
@@ -826,9 +846,31 @@ def pattern_matches(pattern: str, text: str) -> bool:
     return compiled.search(text) is not None
 
 
+# 0.7.0 (sprut-contracts#14): the schemas of schemas/ by file name, for a $ref to a sibling schema
+# ("installation-plan.schema.json" or "image-reference.schema.json#/$defs/image_reference"). The
+# $id of every schema is .../schemas/<file>, so a draft 2020-12 library resolves the same reference
+# against the $id. Filled by check_schemas from the current context.
+SCHEMA_STORE: dict = {}
+_SIBLING_REF = re.compile(r"([a-z0-9]+(-[a-z0-9]+)*\.schema\.json)(#(/.*)?)?")
+
+
+def resolve_ref_root(root, ref: str):
+    """Resolve a local '#/...' ref in root, or a ref to a sibling schema file; (target, its root)."""
+    if not isinstance(ref, str):
+        raise SchemaRefError(f"unsupported $ref {ref!r}")
+    sibling = _SIBLING_REF.fullmatch(ref)
+    if sibling:
+        doc = SCHEMA_STORE.get("schemas/" + sibling.group(1))
+        if doc is None:
+            raise SchemaRefError(f"$ref {ref!r}: no schema {sibling.group(1)} in schemas/")
+        return (resolve_ref(doc, "#" + sibling.group(4)) if sibling.group(4) else doc), doc
+    return resolve_ref(root, ref), root
+
+
 def resolve_ref(root, ref: str):
     if not isinstance(ref, str) or not ref.startswith("#/"):
-        raise SchemaRefError(f"unsupported $ref {ref!r} (only local '#/...' refs)")
+        raise SchemaRefError(f"unsupported $ref {ref!r} (local '#/...' refs, or a sibling "
+                             "'<name>.schema.json[#/...]' since 0.7.0)")
     target = root
     for part in ref[2:].split("/"):
         if not isinstance(target, dict) or part not in target:
@@ -855,12 +897,14 @@ def check_schema_keywords(schema, root, where: str, report: Report) -> None:
             continue
         if key == "$ref":
             try:
-                resolve_ref(root, value)
+                resolve_ref_root(root, value)
             except SchemaRefError as exc:
                 report.error(where, str(exc))
         elif key in ("properties", "$defs"):
             for name, sub in value.items():
                 check_schema_keywords(sub, root, f"{where}/{key}/{name}", report)
+        elif key in ("minContains", "maxContains") and "contains" not in schema:
+            report.error(where, f"{key} without contains")
         elif key in ("items", "additionalProperties", "not", "if", "then", "else", "contains"):
             check_schema_keywords(value, root, f"{where}/{key}", report)
         elif key in ("allOf", "anyOf", "oneOf"):
@@ -885,6 +929,8 @@ SCHEMA_SEMANTICS = {
     "integer_accepts_integral_fraction": False,
     # const / enum compare numbers by mathematical value: 1.0 equals 1.
     "numbers_equal_by_value": True,
+    # 0.7.0: maxContains bounds the number of items that match contains (self-test switches it off).
+    "max_contains": True,
 }
 _SCHEMA_SEMANTICS_DEFAULT = dict(SCHEMA_SEMANTICS)
 
@@ -926,10 +972,10 @@ def schema_errors(instance, schema, root, path: str = "$") -> list[str]:
     errs: list[str] = []
     if "$ref" in schema:
         try:
-            target = resolve_ref(root, schema["$ref"])
+            target, target_root = resolve_ref_root(root, schema["$ref"])
         except SchemaRefError as exc:
             return [f"{path}: {exc}"]
-        errs += schema_errors(instance, target, root, path)
+        errs += schema_errors(instance, target, target_root, path)
     if "type" in schema:
         types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
         if not any(_type_ok(instance, t) for t in types):
@@ -955,9 +1001,14 @@ def schema_errors(instance, schema, root, path: str = "$") -> list[str]:
             errs.append(f"{path}: fewer than {schema['minItems']} items")
         if "maxItems" in schema and len(instance) > schema["maxItems"]:
             errs.append(f"{path}: more than {schema['maxItems']} items")
-        if "contains" in schema and not any(not schema_errors(item, schema["contains"], root, f"{path}[{i}]")
-                                            for i, item in enumerate(instance)):
-            errs.append(f"{path}: no item matches 'contains'")
+        if "contains" in schema:
+            # 0.7.0: minContains (default 1) and maxContains bound the number of matching items.
+            n = sum(1 for i, item in enumerate(instance)
+                    if not schema_errors(item, schema["contains"], root, f"{path}[{i}]"))
+            if n < schema.get("minContains", 1):
+                errs.append(f"{path}: {n} item(s) match 'contains', fewer than {schema.get('minContains', 1)}")
+            if "maxContains" in schema and SCHEMA_SEMANTICS["max_contains"] and n > schema["maxContains"]:
+                errs.append(f"{path}: {n} items match 'contains', more than {schema['maxContains']}")
         if schema.get("uniqueItems"):
             seen = [json.dumps(i, sort_keys=True) for i in instance]
             if len(seen) != len(set(seen)):
@@ -1078,14 +1129,21 @@ def check_version(ctx: dict, report: Report) -> None:
 
 
 def check_schemas(ctx: dict, report: Report) -> None:
+    valid = {}
     for name, data in ctx["files"].items():
         if name.startswith("schemas/"):
             if not isinstance(data, dict) or data.get("$schema") != DRAFT_2020_12:
                 report.error(name, "$schema must be draft 2020-12")
                 continue
-            check_schema_keywords(data, data, name, report)
-            ctx["schemas"][name] = data
-            report.ok()
+            if data.get("$id") != SCHEMA_ID_PREFIX + name[len("schemas/"):]:
+                report.error(name, f"$id must be {SCHEMA_ID_PREFIX}{name[len('schemas/'):]} (sibling $ref, 0.7.0)")
+            valid[name] = data
+    SCHEMA_STORE.clear()
+    SCHEMA_STORE.update(valid)
+    for name, data in valid.items():
+        check_schema_keywords(data, data, name, report)
+        ctx["schemas"][name] = data
+        report.ok()
 
 
 # Languages of every registry text (0.6.0, sprut-contracts#9: uk added; the schemas require all three).
@@ -2580,18 +2638,12 @@ def check_helper_result(result, plan_id: str, step_ids: list, ctx: dict):
     failed = rest[:1] == ["failed"]
     if any(s != "not_started" for s in rest[1 if failed else 0:]):
         return "steps must be completed, then at most one failed, then not_started"
-    outcome, reason = result["outcome"], result.get("reason_code")
     if result["reboot_required"] and done == 0:
         return "reboot_required without a completed step"
-    if outcome == "declined" and (done or failed or result["reboot_required"]):
-        return "declined, but something ran"
-    if outcome == "failed":
-        if failed and (result["steps"][done]["reason_code"] != reason or reason == "PLAN_INVALID"):
-            return "the failed step and the result must carry the same reason code, not PLAN_INVALID"
-        if not failed and (done or reason != "PLAN_INVALID"):
-            return "a failure before any step is a refusal of the plan (PLAN_INVALID)"
     # 0.6.0 (SR-6): the invariants of completed (no failed step, at least one completed, steps left only
-    # with reboot_required) and cancelled (rule 15: a step left over, none failed) are in the schema.
+    # with reboot_required) and cancelled (rule 15: a step left over, none failed) are in the schema;
+    # 0.7.0 (sprut-contracts#15) also those of declined (nothing ran) and failed (PLAN_INVALID before any
+    # step, otherwise exactly one failed step with the result's reason code).
     return None
 
 
@@ -2738,6 +2790,13 @@ def check_helper_result_vectors(ctx: dict, report: Report) -> None:
         if got != want:
             report.error(P_HELPER_RESULT_VECTORS, f"{where}: expected {want}, the rules give {got}")
             continue
+        if "result_schema_valid" in exp:
+            schema = ctx["schemas"][P_HELPER_RESULT_SCHEMA]
+            if (not schema_errors(case.get("result"), schema, schema)) != exp["result_schema_valid"]:
+                report.error(P_HELPER_RESULT_VECTORS, f"{where}: the result schema alone must "
+                                                      f"{'accept' if exp['result_schema_valid'] else 'refuse'} it")
+                continue
+            launches.add("schema_" + str(exp["result_schema_valid"]))
         if got[0] not in ("INSTALLING",) and ("WAITING_FOR_PRIVILEGE", got[0]) not in pairs \
                 and ("INSTALLING", got[0]) not in pairs:
             report.error(P_HELPER_RESULT_VECTORS, f"{where}: no transition to {got[0]}")
@@ -2755,7 +2814,15 @@ def check_helper_result_vectors(ctx: dict, report: Report) -> None:
                 and got[0] in ("CANCELLED", "REBOOT_REQUIRED")):
             launches.add("cancel_requested_completed_" + got[0])
         report.ok()
-    for need in ("timed_out", "forecast_reboot", "cancelled_CANCELLED", "cancelled_REBOOT_REQUIRED",
+    # 0.7.0 (sprut-contracts#15): one "failed step carries the result's code" rule per helper reason code
+    schema = ctx["schemas"][P_HELPER_RESULT_SCHEMA]
+    codes = schema.get("$defs", {}).get("helper_reason_code", {}).get("enum", [])
+    bound = {e.get("if", {}).get("properties", {}).get("reason_code", {}).get("const") for e in schema.get("allOf", [])
+             if "contains" in e.get("then", {}).get("properties", {}).get("steps", {})}
+    for code in codes:
+        if code != "PLAN_INVALID" and code not in bound:
+            report.error(P_HELPER_RESULT_SCHEMA, f"no allOf rule binding the failed step to the result's {code}")
+    for need in ("schema_True", "schema_False", "timed_out", "forecast_reboot", "cancelled_CANCELLED", "cancelled_REBOOT_REQUIRED",
                  "cancelled_unrequested", "cancel_requested_completed_CANCELLED",
                  "cancel_requested_completed_REBOOT_REQUIRED"):
         if need not in launches:
@@ -2764,6 +2831,97 @@ def check_helper_result_vectors(ctx: dict, report: Report) -> None:
               "PLAN_INVALID", "SOURCE_UNAVAILABLE", "INTEGRITY_MISMATCH"}
     for rc in sorted(needed - reasons, key=str):
         report.error(P_HELPER_RESULT_VECTORS, f"no case with the outcome {rc or 'continue in INSTALLING'}")
+
+
+def round_flag_trace(events: list) -> list:
+    """0.7.0 (sprut-contracts#15), section 9.2 S-3: the round flag of one operation. A request or re-ask
+    starts a round when none runs, otherwise it is ignored; every end of a round clears the flag."""
+    running, out = False, []
+    for e in events:
+        if e["event"] in ("request", "reask"):
+            out.append("ignored" if running else "started")
+            running = True
+        elif e["how"] == "completed" or RULE_SWITCHES["round_flag_cleared_on_every_exit"]:
+            running = False
+    return out
+
+
+def check_round_flag_vectors(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_ROUND_FLAG_VECTORS)
+    if vec is None:
+        report.error(P_ROUND_FLAG_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/privilege-round-flag-vector.schema.json", P_ROUND_FLAG_VECTORS, ctx, report):
+        return
+    ends = set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        running, well_formed = False, True
+        for e in case["events"]:
+            if e["event"] == "round_ended":
+                well_formed = well_formed and running
+                running = False
+            else:
+                running = True
+        if not well_formed:
+            report.error(P_ROUND_FLAG_VECTORS, f"{where}: round_ended without a running round")
+            continue
+        got = round_flag_trace(case["events"])
+        if got != case["expected"]:
+            report.error(P_ROUND_FLAG_VECTORS, f"{where}: expected {case['expected']}, the rule gives {got}")
+            continue
+        ends |= {e["how"] for e in case["events"] if e["event"] == "round_ended"}
+        report.ok()
+    for how in ("completed", "threw", "cancelled", "worker_crashed"):
+        if how not in ends:
+            report.error(P_ROUND_FLAG_VECTORS, f"no case where the round ends as {how}")
+
+
+# 0.7.0 (sprut-contracts#15 CR-10): one line of dpkg-query --showformat=${Package}\t${db:Status-Abbrev}\n.
+DPKG_LINE = re.compile(r"([a-z0-9][a-z0-9+.-]*)\t([uihrp])([ncHUFWti])([ R])")
+
+
+def dpkg_conflicting_packages(exit_code: int, stdout: str):
+    """docs/installation-plan.md 8.4: the conflicting packages dpkg lists as installed (state neither n nor
+    c), sorted; None (probe_failed) for a non-zero exit or output that is not the format asked for."""
+    if exit_code != 0 or (stdout and not stdout.endswith("\n")):
+        return None
+    found = set()
+    for line in stdout.split("\n")[:-1]:
+        m = DPKG_LINE.fullmatch(line)
+        if m is not None and m.group(4) == "R" and not RULE_SWITCHES["dpkg_reinst_flag_accepted"]:
+            m = None
+        if m is None:
+            if RULE_SWITCHES["dpkg_line_strict"]:
+                return None
+            continue
+        not_installed = "nc" if RULE_SWITCHES["dpkg_config_files_not_installed"] else "n"
+        if m.group(1) in CONFLICTING_PACKAGE_NAMES and m.group(3) not in not_installed:
+            found.add(m.group(1))
+    return sorted(found)
+
+
+def check_dpkg_vectors(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_DPKG_VECTORS)
+    if vec is None:
+        report.error(P_DPKG_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/dpkg-status-vector.schema.json", P_DPKG_VECTORS, ctx, report):
+        return
+    enum = ctx["schemas"]["schemas/dpkg-status-vector.schema.json"]["properties"]["cases"]["items"]["properties"][
+        "expected"]["properties"]["conflicting_packages"]["items"]["enum"]
+    if set(enum) != CONFLICTING_PACKAGE_NAMES:
+        report.error("schemas/dpkg-status-vector.schema.json", "the package names must be the conflicting packages")
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        got = dpkg_conflicting_packages(case["exit_code"], case["stdout"])
+        exp = case["expected"]
+        want = exp.get("conflicting_packages") if exp["result"] == "read" else None
+        if got != want:
+            report.error(P_DPKG_VECTORS, f"{where}: expected {want if want is not None else 'probe_failed'}, "
+                                         f"the rule gives {got if got is not None else 'probe_failed'}")
+            continue
+        report.ok()
 
 
 def check_round_vectors(ctx: dict, report: Report) -> None:
@@ -3784,8 +3942,12 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_grant_vectors(ctx, report)
     check_helper_result_vectors(ctx, report)
     check_round_vectors(ctx, report)
+    check_round_flag_vectors(ctx, report)
+    check_dpkg_vectors(ctx, report)
     check_helper_timeouts(ctx, report)
     check_diagnostic_protocol(ctx, report)
+    check_diagnostic_cleanup(ctx, report)
+    check_cli_outputs(ctx, report)
 
 
 # --------------------------------------------------------------------------
@@ -3807,6 +3969,50 @@ SPEC_DIAGNOSTIC_RUNS = [
 SPEC_DIAGNOSTIC_PROTOCOL_LIMITS = {"result_timeout_seconds": 60, "stop_timeout_seconds": 10, "stop_wait_seconds": 30,
                                    "stdout_max_bytes": 4096, "stderr_max_bytes": 65536, "self_stop_seconds": 300}
 _VALUE_MISMATCH = {"compute": "compute_mismatch", "state_read": "state_mismatch"}
+# 0.7.0 (sprut-contracts#15): the container inspect fields the client compares, by family (Engine API names),
+# and the member of each in the diagnostic run vectors (schemas/diagnostic-run-vector.schema.json).
+SPEC_DIAGNOSTIC_INSPECT = {
+    "identity": ["Image", "Name", "Mounts"],
+    "isolation": ["HostConfig.Privileged", "HostConfig.Devices", "HostConfig.PidMode", "HostConfig.IpcMode",
+                  "HostConfig.NetworkMode", "HostConfig.SecurityOpt", "HostConfig.CapAdd", "HostConfig.CapDrop",
+                  "HostConfig.ReadonlyRootfs", "Config.User"],
+    "limits": ["HostConfig.Memory", "HostConfig.MemorySwap", "HostConfig.NanoCpus", "HostConfig.PidsLimit",
+               "HostConfig.Ulimits", "Config.StopSignal", "HostConfig.LogConfig"],
+    "defaults": ["Config.Tty", "Config.OpenStdin", "HostConfig.Binds", "HostConfig.Tmpfs", "HostConfig.PortBindings",
+                 "HostConfig.Runtime", "HostConfig.UsernsMode", "HostConfig.DeviceRequests", "HostConfig.VolumesFrom",
+                 "HostConfig.Sysctls", "HostConfig.RestartPolicy",
+                 "HostConfig.GroupAdd", "HostConfig.CgroupParent", "HostConfig.Cgroup", "HostConfig.CgroupnsMode",
+                 "HostConfig.UTSMode", "HostConfig.DeviceCgroupRules", "HostConfig.ExtraHosts", "HostConfig.Dns",
+                 "HostConfig.Links", "HostConfig.Init", "HostConfig.ShmSize", "HostConfig.Isolation"],
+    "image_config": ["Config.Entrypoint", "Config.WorkingDir", "Config.Env", "Config.Labels"],
+    "command": ["Config.Cmd"],
+}
+INSPECT_MEMBERS = {
+    "Image": ["image"], "Name": ["name"], "Mounts": ["mounts"], "HostConfig.Privileged": ["privileged"],
+    "HostConfig.Devices": ["devices"], "HostConfig.PidMode": ["pid_mode"], "HostConfig.IpcMode": ["ipc_mode"],
+    "HostConfig.NetworkMode": ["network_mode"], "HostConfig.SecurityOpt": ["security_opt"],
+    "HostConfig.CapAdd": ["cap_add"], "HostConfig.CapDrop": ["cap_drop"], "HostConfig.ReadonlyRootfs": ["readonly_rootfs"],
+    "Config.User": ["user"], "HostConfig.Memory": ["memory"], "HostConfig.MemorySwap": ["memory_swap"],
+    "HostConfig.NanoCpus": ["nano_cpus"], "HostConfig.PidsLimit": ["pids_limit"], "HostConfig.Ulimits": ["ulimits"],
+    "Config.StopSignal": ["stop_signal"], "HostConfig.LogConfig": ["log_type", "log_max_size", "log_max_file"],
+    "Config.Tty": ["tty"], "Config.OpenStdin": ["open_stdin"], "HostConfig.Binds": ["binds"], "HostConfig.Tmpfs": ["tmpfs"],
+    "HostConfig.PortBindings": ["port_bindings"], "HostConfig.Runtime": ["runtime"], "HostConfig.UsernsMode": ["userns_mode"],
+    "HostConfig.DeviceRequests": ["device_requests"], "HostConfig.VolumesFrom": ["volumes_from"],
+    "HostConfig.Sysctls": ["sysctls"], "HostConfig.RestartPolicy": ["restart_policy"],
+    "HostConfig.GroupAdd": ["group_add"], "HostConfig.CgroupParent": ["cgroup_parent"], "HostConfig.Cgroup": ["cgroup"],
+    "HostConfig.CgroupnsMode": ["cgroupns_mode"], "HostConfig.UTSMode": ["uts_mode"],
+    "HostConfig.DeviceCgroupRules": ["device_cgroup_rules"], "HostConfig.ExtraHosts": ["extra_hosts"],
+    "HostConfig.Dns": ["dns"], "HostConfig.Links": ["links"], "HostConfig.Init": ["init"], "HostConfig.ShmSize": ["shm_size"],
+    "HostConfig.Isolation": ["isolation"], "Config.Entrypoint": ["entrypoint"], "Config.WorkingDir": ["working_dir"],
+    "Config.Env": ["env"], "Config.Labels": ["labels"], "Config.Cmd": ["cmd"],
+}
+# The engine's own defaults for what the profile does not set (docs/diagnostic-protocol.md 2.1): CgroupnsMode
+# is the daemon default (private on cgroup v2, host on cgroup v1); Isolation is empty or "default" on Linux.
+# ShmSize is set by the profile (--shm-size, like --runtime), so a daemon default-shm-size never applies.
+DIAGNOSTIC_ACCEPTED = {"cgroupns_mode": ("private", "host"), "isolation": ("", "default")}
+SPEC_CONTAINER_ID_PATTERN = "^[0-9a-f]{64}$"
+ENGINE_TIME_UNREADABLE = "engine_command_failed"  # failure class, not a detail of SMOKE_TEST_FAILED
+_INSPECT_IGNORED: set = set()  # --self-test only: members the reference stops comparing
 _COMPUTE_CACHE: dict = {}
 
 
@@ -3835,9 +4041,16 @@ def _docker_bytes(text: str) -> int:
     return int(match.group(1)) * {"": 1, "b": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3}[match.group(2)]
 
 
-def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict) -> dict:
+def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict, image=None, create_labels=None,
+                                  namespace: str = "") -> dict:
     """Reference for docs/diagnostic-protocol.md section 2.1 (SR-1): what the container inspect after
-    the create must show, by check family, derived from the run profile, its limits and the journal."""
+    the create must show, by check family, derived from the run profile, its limits, the journal and (0.7.0)
+    the image config the engine merges into the container: Entrypoint, WorkingDir, Env and Labels, with the
+    create labels over the image's labels and no image label inside the Sprut namespace."""
+    image = image or {}
+    image_labels = dict(image.get("labels", {}))
+    if RULE_SWITCHES["diagnostic_image_labels_outside_namespace"]:
+        image_labels = {k: v for k, v in image_labels.items() if not k.startswith(namespace + ".")}
     def value(flag):
         token = next((g[1] for g in profile["docker_run_options"] if g[0] == flag and len(g) == 2), None)
         if token is None:
@@ -3868,7 +4081,13 @@ def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict) ->
         # defaults; anything an engine default, plugin or daemon setting added is a mismatch
         "defaults": {"tty": False, "open_stdin": False, "binds": [], "tmpfs": {}, "port_bindings": {},
                      "runtime": value("--runtime"), "userns_mode": "", "device_requests": [], "volumes_from": [], "sysctls": {},
-                     "restart_policy": {"name": "no", "maximum_retry_count": 0}},
+                     "restart_policy": {"name": "no", "maximum_retry_count": 0},
+                     # 0.7.0 (sprut-contracts#15): the rest of HostConfig the profile leaves at the engine defaults
+                     "group_add": [], "cgroup_parent": "", "cgroup": "", "cgroupns_mode": DIAGNOSTIC_ACCEPTED["cgroupns_mode"],
+                     "uts_mode": "", "device_cgroup_rules": [], "extra_hosts": [], "dns": [], "links": [], "init": False,
+                     "shm_size": _docker_bytes(value("--shm-size")), "isolation": DIAGNOSTIC_ACCEPTED["isolation"]},
+        "image_config": {"entrypoint": image.get("entrypoint", []), "working_dir": image.get("working_dir", ""),
+                         "env": image.get("env", []), "labels": {**image_labels, **(create_labels or {})}},
     }
 
 
@@ -3882,38 +4101,55 @@ def _namespace_shared(mode: str) -> bool:
     return mode == "host" or mode.startswith("container:")
 
 
-def diagnostic_config_verdict(proto: dict, profile: dict, recorded: dict, observed: dict):
-    """The checks before the start (SR-1): image_config_invalid, container_config_mismatch or None."""
+def diagnostic_config_verdict(proto: dict, profile: dict, recorded: dict, observed: dict, create_labels=None,
+                              namespace: str = ""):
+    """The checks before the start (SR-1): image_config_invalid, container_config_mismatch or None. The
+    compared fields are those of container_inspect in the registry (0.7.0); Cmd is checked by the caller."""
     image = observed["image"]
     if RULE_SWITCHES["diagnostic_image_checked"] and \
             (image["id"] != recorded["image_id"] or image["volumes"] or image["healthcheck"]):
         return "image_config_invalid"
     container = observed["container"]
-    for family, fields in diagnostic_expected_container(proto, profile, recorded).items():
-        if not RULE_SWITCHES[f"diagnostic_{family}_checked"]:
+    expected = diagnostic_expected_container(proto, profile, recorded, image, create_labels, namespace)
+    for family, fields in proto["container_inspect"].items():
+        if family == "command" or not RULE_SWITCHES.get(f"diagnostic_{family}_checked", True):
             continue
-        for key, want in fields.items():
-            got = container[key]
-            if key == "ulimits":
-                got, want = sorted(got, key=lambda u: u["name"]), sorted(want, key=lambda u: u["name"])
-            if key == "restart_policy" and isinstance(got, dict) and got.get("name") == "":
-                got = {**got, "name": "no"}  # the engine reports an unset policy as "" or "no"
-            if got != want:
-                return "container_config_mismatch"
-        if family == "isolation" and (_namespace_shared(container["pid_mode"]) or _namespace_shared(container["ipc_mode"])):
-            return "container_config_mismatch"
+        for field in fields:
+            for key in INSPECT_MEMBERS.get(field, [field]):
+                if key in _INSPECT_IGNORED:
+                    continue
+                got = container.get(key)
+                if key in ("pid_mode", "ipc_mode"):
+                    if not isinstance(got, str) or _namespace_shared(got):  # the engine defaults are accepted
+                        return "container_config_mismatch"
+                    continue
+                want = expected.get(family, {}).get(key, "=")  # a field without a rule matches nothing
+                if key == "ulimits" and isinstance(got, list):
+                    got, want = sorted(got, key=lambda u: u["name"]), sorted(want, key=lambda u: u["name"])
+                if key == "restart_policy" and isinstance(got, dict) and got.get("name") == "":
+                    got = {**got, "name": "no"}  # the engine reports an unset policy as "" or "no"
+                if key == "init" and got is None:
+                    got = False  # an unset Init is null; a daemon-wide init is not shown in the inspect
+                if isinstance(want, tuple):
+                    if got not in want:
+                        return "container_config_mismatch"
+                elif got != want:
+                    return "container_config_mismatch"
     return None
 
 
-def diagnostic_run_verdict(proto: dict, result_schema: dict, profile: dict, case: dict):
+def diagnostic_run_verdict(proto: dict, result_schema: dict, profile: dict, case: dict, namespace: str = ""):
     """Reference for docs/diagnostic-protocol.md section 5: None when the run passes, otherwise the
-    detail code of SMOKE_TEST_FAILED (the first check that fails, in SPEC_DIAGNOSTIC_DETAILS order)."""
+    detail code of SMOKE_TEST_FAILED (the first check that fails, in SPEC_DIAGNOSTIC_DETAILS order), or
+    ENGINE_TIME_UNREADABLE (0.7.0) when the engine time of section 3 rule 4 could not be read."""
     mode, nonce, observed = case["mode"], case["nonce"], case["observed"]
     run = next(r for r in proto["runs"] if r["mode"] == mode)
     limits = proto["limits"]
     if observed.get("random_source_failed") and RULE_SWITCHES["diagnostic_random_source_checked"]:
         return "random_source_failed"  # nothing was created, nothing else was observed
-    config = diagnostic_config_verdict(proto, profile, case["recorded"], observed)
+    if observed.get("engine_time_unreadable") and RULE_SWITCHES["diagnostic_engine_time_checked"]:
+        return ENGINE_TIME_UNREADABLE  # fail closed before any container: ENGINE_COMMAND_FAILED
+    config = diagnostic_config_verdict(proto, profile, case["recorded"], observed, case.get("create_labels"), namespace)
     if config is None and RULE_SWITCHES["diagnostic_cmd_checked"] and \
             observed["container"]["cmd"] != diagnostic_expected_cmd(profile, mode, nonce):
         config = "container_config_mismatch"
@@ -3967,6 +4203,168 @@ def diagnostic_run_verdict(proto: dict, result_schema: dict, profile: dict, case
     return None
 
 
+def diagnostic_cleanup_targets(proto: dict, record) -> dict:
+    """0.7.0 (sprut-contracts#15), docs/diagnostic-protocol.md section 3 rule 6: the resources of a journal
+    record the cleanup may look up and remove. A recorded volume name, container name or container id that
+    does not match its pattern (or a container name that is not the recorded volume's name, - and a mode) is
+    never passed to any engine command; it is dropped from the record (like a resource that is not found)."""
+    state = proto["state"]
+    check = RULE_SWITCHES["diagnostic_cleanup_names_checked"]
+    record = record if isinstance(record, dict) else {}
+    volume = record.get("volume")
+    if not isinstance(volume, str) or (check and not pattern_matches(state["volume_name_pattern"], volume)):
+        return {"volume": None, "containers": []}
+    out, seen = [], set()
+    for entry in record.get("containers", []) if isinstance(record.get("containers"), list) else []:
+        name = entry.get("name") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or name in seen:
+            continue
+        if check and not pattern_matches(state["container_name_pattern"], name):
+            continue
+        if RULE_SWITCHES["diagnostic_cleanup_names_bound_to_volume"] and name not in (volume + "-write", volume + "-read"):
+            continue
+        cid = entry.get("id")
+        if not isinstance(cid, str) or (check and not pattern_matches(state["container_id_pattern"], cid)):
+            cid = None
+        seen.add(name)
+        out.append({"name": name, "id": cid})
+    return {"volume": volume, "containers": out}
+
+
+def check_diagnostic_cleanup(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_CLEANUP_VECTORS)
+    proto = ctx["files"].get(P_DIAGNOSTIC_PROTOCOL)
+    if vec is None or proto is None:
+        report.error(P_CLEANUP_VECTORS, "vectors or diagnostic protocol missing")
+        return
+    if not validate_against(vec, "schemas/diagnostic-cleanup-vector.schema.json", P_CLEANUP_VECTORS, ctx, report):
+        return
+    names, dropped = set(), False
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_CLEANUP_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        got = diagnostic_cleanup_targets(proto, case["record"])
+        if got != case["expected"]:
+            report.error(P_CLEANUP_VECTORS, f"{where}: expected {case['expected']}, the rule gives {got}")
+            continue
+        dropped = dropped or got["volume"] is None
+        report.ok()
+    if not dropped:
+        report.error(P_CLEANUP_VECTORS, "no case whose recorded volume name is dropped")
+
+
+# --------------------------------------------------------------------------
+# sprut CLI result objects and the BootstrapJournal (0.7.0, sprut-contracts#14)
+# --------------------------------------------------------------------------
+
+CLI_OUTPUT_SCHEMAS = {
+    "schemas/cli-host-probe.schema.json": ("host_probe", "doctor"), "schemas/cli-setup-plan.schema.json": ("setup_plan",),
+    "schemas/cli-setup-status.schema.json": ("setup_status",), "schemas/cli-error.schema.json": ("error",),
+    "schemas/cli-version.schema.json": ("version",), "schemas/bootstrap-journal.schema.json": ("bootstrap_journal",),
+}
+
+
+def cli_semantic_errors(schema_name: str, out: dict, ctx: dict) -> list:
+    """The checks of a CLI result object (or a journal) outside JSON Schema, as `<path>: <message>`."""
+    errs = []
+    codes = ctx.get("reason_codes", {})
+    states = ctx.get("machines", {}).get("bootstrap", {}).get("states", set())
+    proto = ctx["files"].get(P_DIAGNOSTIC_PROTOCOL, {})
+    details = {d["id"] for d in proto.get("details", [])}
+    rc = out.get("reason_code")
+    if isinstance(rc, str) and rc not in codes:
+        errs.append(f"$.reason_code: {rc} is not in {P_REASON_CODES}")
+    for i, code in enumerate(out.get("diagnoses", [])):
+        if code not in codes:
+            errs.append(f"$.diagnoses[{i}]: {code} is not in {P_REASON_CODES}")
+    if "state" in out and out["state"] not in states:
+        errs.append(f"$.state: {out['state']} is not a state of the bootstrap machine")
+    detail = out.get("smoke_test_detail")
+    if isinstance(detail, str) and detail.split("/", 1)[-1] not in details:
+        errs.append(f"$.smoke_test_detail: {detail} has no detail of {P_DIAGNOSTIC_PROTOCOL}")
+    if schema_name == "schemas/cli-error.schema.json" and rc in codes and RULE_SWITCHES["cli_error_texts_checked"]:
+        texts = codes[rc]
+        for member, field in (("message", "description"), ("next_action", "next_action")):
+            if out.get(member) != texts.get(field, {}).get("en", ""):
+                errs.append(f"$.{member}: not the en {field} of {rc}")
+    if schema_name == "schemas/cli-setup-plan.schema.json" and RULE_SWITCHES["cli_plan_bound"]:
+        choices = ([("$", out)] if "plan" in out else []) + \
+                  [(f"$.alternatives[{i}]", a) for i, a in enumerate(out.get("alternatives", []))]
+        seen = set()
+        for where, choice in choices:
+            try:
+                derived = validate_plan(choice["plan"], ctx)
+            except (ContractError, KeyError, TypeError, AttributeError, IndexError) as exc:
+                errs.append(f"{where}.plan: {exc}")
+                continue
+            if choice["plan"].get("platform") != "linux":
+                errs.append(f"{where}.plan: not a linux plan")
+            if choice.get("plan_id") != derived["plan_id"] or choice.get("plan_id") in seen:
+                errs.append(f"{where}.plan_id: not the plan's hash, or the plan_id of another choice")
+            seen.add(choice.get("plan_id"))
+            if choice.get("required_acknowledgements") != derived["required_acknowledgements"]:
+                errs.append(f"{where}.required_acknowledgements: not derived from the plan")
+            if choice.get("docker_access") != choice["plan"].get("docker_access"):
+                errs.append(f"{where}.docker_access: not the plan's docker_access")
+    if schema_name == "schemas/bootstrap-journal.schema.json":
+        ref_pattern = ctx["schemas"].get(P_IMAGE_SCHEMA, {}).get("$defs", {}).get("image_reference", {}).get("pattern", "^$")
+        if any(not pattern_matches(ref_pattern, k) for k in out.get("image_ids", {})):
+            errs.append("$.image_ids: a key is not an ImageReference")
+        diag = out.get("diagnostic")
+        if isinstance(diag, dict) and RULE_SWITCHES["journal_containers_bound"]:
+            for i, c in enumerate(diag.get("containers", [])):
+                if c.get("name") not in (diag.get("volume", "") + "-write", diag.get("volume", "") + "-read"):
+                    errs.append(f"$.diagnostic.containers[{i}].name: not the recorded volume's name and a mode")
+    return errs
+
+
+def _under(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith(prefix + ".") or path.startswith(prefix + "[")
+
+
+def check_cli_outputs(ctx: dict, report: Report) -> None:
+    files = {k: v for k, v in ctx["files"].items() if k.startswith(D_CLI_OUTPUTS)}
+    covered = set()
+    for path, vec in sorted(files.items()):
+        if not validate_against(vec, "schemas/cli-output-vector.schema.json", path, ctx, report):
+            continue
+        name = vec["schema"]
+        schema = ctx["schemas"].get(name)
+        if schema is None or name in covered:
+            report.error(path, f"{name}: missing, or a second vector file for it")
+            continue
+        kinds = CLI_OUTPUT_SCHEMAS[name]
+        kind_schema = schema.get("properties", {}).get("kind", {})
+        if set(kind_schema.get("enum", [kind_schema.get("const")])) != set(kinds) or \
+                schema.get("properties", {}).get("schema_version") != {"type": "integer", "const": 1} or \
+                schema.get("additionalProperties") is not False:
+            report.error(name, f"kind must be {list(kinds)}, schema_version the integer 1, and the format closed")
+        outcomes = set()
+        for i, case in enumerate(vec["cases"]):
+            where = f"cases[{i}] {case['name']}"
+            # the checks outside JSON Schema rely on the shape the schema guarantees
+            errs = schema_errors(case["output"], schema, schema) or cli_semantic_errors(name, case["output"], ctx)
+            if case["expected"] == "valid":
+                if errs:
+                    report.error(path, f"{where}: expected valid, got {errs[0]}")
+                    continue
+            elif not errs:
+                report.error(path, f"{where}: expected invalid at {case['invalid_at']}, but it is accepted")
+                continue
+            elif not any(_under(e.split(": ", 1)[0], case["invalid_at"]) for e in errs):
+                report.error(path, f"{where}: expected a failure at {case['invalid_at']}, got {errs[0]}")
+                continue
+            outcomes.add(case["expected"])
+            report.ok()
+        if outcomes != {"valid", "invalid"}:
+            report.error(path, "needs at least one valid and one invalid case")
+        covered.add(name)
+    for name in sorted(set(CLI_OUTPUT_SCHEMAS) - covered):
+        report.error(D_CLI_OUTPUTS, f"no vector file for {name}")
+
+
 def check_diagnostic_protocol(ctx: dict, report: Report) -> None:
     name = P_DIAGNOSTIC_PROTOCOL
     proto = ctx["files"].get(name)
@@ -4003,6 +4401,17 @@ def check_diagnostic_protocol(ctx: dict, report: Report) -> None:
                            "container_name parameter of the run profiles (CR-2)")
     if params.get("nonce") != proto["nonce_pattern"]:
         report.error(name, "nonce_pattern must equal the nonce parameter of the run profiles")
+    if state["container_id_pattern"] != SPEC_CONTAINER_ID_PATTERN:
+        report.error(name, f"container_id_pattern must be {SPEC_CONTAINER_ID_PATTERN} (0.7.0)")
+    if proto["container_inspect"] != SPEC_DIAGNOSTIC_INSPECT:
+        report.error(name, f"container_inspect must be exactly {SPEC_DIAGNOSTIC_INSPECT} (0.7.0)")
+    vector_members = set(ctx["schemas"].get("schemas/diagnostic-run-vector.schema.json", {})
+                         .get("$defs", {}).get("container", {}).get("properties", {}))
+    inspect_members = {m for fields in proto["container_inspect"].values() for f in fields
+                       for m in INSPECT_MEMBERS.get(f, [f])}
+    if inspect_members != vector_members:
+        report.error(name, f"container_inspect and the container members of the run vectors differ: "
+                           f"{sorted(inspect_members ^ vector_members)}")
     if proto["limits"] != SPEC_DIAGNOSTIC_PROTOCOL_LIMITS:
         report.error(name, f"limits must be exactly {SPEC_DIAGNOSTIC_PROTOCOL_LIMITS}")
     if [d["id"] for d in proto["details"]] != SPEC_DIAGNOSTIC_DETAILS:
@@ -4025,7 +4434,7 @@ def check_diagnostic_protocol(ctx: dict, report: Report) -> None:
         return
     if not validate_against(vec, "schemas/diagnostic-run-vector.schema.json", P_DIAGNOSTIC_VECTORS, ctx, report):
         return
-    names, details, passed = set(), set(), set()
+    names, details, passed, engine_times = set(), set(), set(), set()
     for i, case in enumerate(vec["cases"]):
         where = f"cases[{i}] {case['name']}"
         if case["name"] in names:
@@ -4039,8 +4448,9 @@ def check_diagnostic_protocol(ctx: dict, report: Report) -> None:
         if recorded["container_name"] != f"{recorded['volume']}-{case['mode']}":
             report.error(P_DIAGNOSTIC_VECTORS, f"{where}: the recorded container name must be the volume name and the mode")
             continue
-        got = diagnostic_run_verdict(proto, result_schema, profile, case)
-        want = case.get("detail")
+        namespace = ctx["files"].get(P_OWNERSHIP, {}).get("label_namespace", "")
+        got = diagnostic_run_verdict(proto, result_schema, profile, case, namespace)
+        want = ENGINE_TIME_UNREADABLE if case.get("reason_code") == "ENGINE_COMMAND_FAILED" else case.get("detail")
         if (case["expected"] == "pass") != (got is None) or got != want:
             report.error(P_DIAGNOSTIC_VECTORS, f"{where}: expected {case['expected']} {want or ''}".rstrip()
                                                + f", the protocol gives {got or 'pass'}")
@@ -4048,12 +4458,19 @@ def check_diagnostic_protocol(ctx: dict, report: Report) -> None:
         if got is None:
             passed.add(case["mode"])
         else:
-            details.add(got)
+            cls = "engine_command_failed" if got == ENGINE_TIME_UNREADABLE else "smoke_test_failed"
+            if got == ENGINE_TIME_UNREADABLE:
+                engine_times.add(observed["engine_time_unreadable"])
+            else:
+                details.add(got)
             outcome = (case["reason_code"], case["expected_next_state"], case["expected_event"])
-            if outcome != SPEC_FAILURE_CLASSES["smoke_test_failed"]:
-                report.error(P_DIAGNOSTIC_VECTORS, f"{where}: a failed run is {SPEC_FAILURE_CLASSES['smoke_test_failed']}")
+            if outcome != SPEC_FAILURE_CLASSES[cls]:
+                report.error(P_DIAGNOSTIC_VECTORS, f"{where}: this failure is {SPEC_FAILURE_CLASSES[cls]}")
                 continue
         report.ok()
+    for which in ("system_time", "created_at"):
+        if which not in engine_times:
+            report.error(P_DIAGNOSTIC_VECTORS, f"no case with an unreadable engine time ({which})")
     for mode in sorted({r["mode"] for r in proto["runs"]} - passed):
         report.error(P_DIAGNOSTIC_VECTORS, f"no passing case of the {mode} run")
     for detail in SPEC_DIAGNOSTIC_DETAILS:
@@ -4866,6 +5283,12 @@ def _helper_schema_rule(comment, keyword):
     return apply
 
 
+def _switch_off_semantics(name):
+    def apply(ctx):
+        SCHEMA_SEMANTICS[name] = False
+    return apply
+
+
 def _helper_result_steps_unbounded(ctx):
     del ctx["files"][P_HELPER_RESULT_SCHEMA]["properties"]["steps"]["maxItems"]
 
@@ -4887,6 +5310,106 @@ def _diagnostic_detail_dropped(detail):
         proto = ctx["files"][P_DIAGNOSTIC_PROTOCOL]
         proto["details"] = [d for d in proto["details"] if d["id"] != detail]
     return apply
+
+
+def _schema_member_opened(name, member):
+    def apply(ctx):
+        ctx["files"][name]["properties"][member] = {}
+    return apply
+
+
+def _schema_member_dropped(name, member):
+    def apply(ctx):
+        del ctx["files"][name][member]
+    return apply
+
+
+def _schema_allof_dropped(name, index):
+    def apply(ctx):
+        del ctx["files"][name]["allOf"][index]
+    return apply
+
+
+def _schema_required_dropped(name, member):
+    def apply(ctx):
+        ctx["files"][name]["required"].remove(member)
+    return apply
+
+
+def _journal_container_id_open(ctx):
+    item = ctx["files"]["schemas/bootstrap-journal.schema.json"]["properties"]["diagnostic"]["anyOf"][1]
+    item["properties"]["containers"]["items"]["properties"]["id"]["pattern"] = "^[0-9a-f]+$"
+
+
+def _plan_ref_ignored(ctx):
+    schema = ctx["files"]["schemas/cli-setup-plan.schema.json"]
+    schema["properties"]["plan"] = {"type": "object"}
+    RULE_SWITCHES["cli_plan_bound"] = False
+
+
+def _inspect_member_ignored(member):
+    def apply(ctx):
+        _INSPECT_IGNORED.add(member)
+    return apply
+
+
+def _diagnostic_accepted(member, values):
+    def apply(ctx):
+        DIAGNOSTIC_ACCEPTED[member] = values
+    return apply
+
+
+def _diagnostic_inspect_field_dropped(field):
+    def apply(ctx):
+        for fields in ctx["files"][P_DIAGNOSTIC_PROTOCOL]["container_inspect"].values():
+            if field in fields:
+                fields.remove(field)
+    return apply
+
+
+def _vector_cases_dropped(path, drop):
+    """0.7.0: remove the cases of one vector file for which drop(case) holds (a coverage rule must notice)."""
+    def apply(ctx):
+        vec = ctx["files"][path]
+        vec["cases"] = [c for c in vec["cases"] if not drop(c)]
+    return apply
+
+
+def _round_flag_end_without_round(ctx):
+    case = ctx["files"][P_ROUND_FLAG_VECTORS]["cases"][0]
+    case["events"].insert(0, {"event": "round_ended", "how": "completed"})
+
+
+def _dpkg_vector_names_extended(ctx):
+    schema = ctx["files"]["schemas/dpkg-status-vector.schema.json"]
+    schema["properties"]["cases"]["items"]["properties"]["expected"]["properties"]["conflicting_packages"]["items"][
+        "enum"].append("docker-ce")
+
+
+def _cleanup_case_name_repeated(ctx):
+    cases = ctx["files"][P_CLEANUP_VECTORS]["cases"]
+    cases[1]["name"] = cases[0]["name"]
+
+
+def _container_id_pattern_widened(ctx):
+    ctx["files"][P_DIAGNOSTIC_PROTOCOL]["state"]["container_id_pattern"] = "^[0-9a-f]{12,64}$"
+
+
+def _cli_schema_version_open(ctx):
+    ctx["files"]["schemas/cli-error.schema.json"]["properties"]["schema_version"] = {"type": "integer"}
+
+
+def _cli_schema_open(ctx):
+    ctx["files"]["schemas/cli-setup-status.schema.json"]["additionalProperties"] = True
+
+
+def _cli_vector_file_dropped(ctx):
+    del ctx["files"][D_CLI_OUTPUTS + "error.json"]
+
+
+def _cli_vector_invalid_cases_dropped(ctx):
+    vec = ctx["files"][D_CLI_OUTPUTS + "version.json"]
+    vec["cases"] = [c for c in vec["cases"] if c["expected"] == "valid"]
 
 
 def _conflicting_packages_dropped_from_kind(ctx):
@@ -5313,12 +5836,68 @@ SELF_TEST_MUTATIONS = [
      _helper_schema_rule("left over", None), "all"),
     ("SR-6: helper result schema: completed with a failed step accepted",
      _helper_schema_rule("completed has no failed step", "not"), "all"),
+    # 0.7.0: sprut-contracts#14, #15
+    ("#15: helper result schema: declined with a step that ran accepted", _helper_schema_rule("declined: nothing ran", None), "all"),
+    ("#15: helper result schema: PLAN_INVALID after a completed step accepted",
+     _helper_schema_rule("failed with PLAN_INVALID", None), "all"),
+    ("#15: helper result schema: failed with two failed steps accepted (maxContains)",
+     _helper_schema_rule("exactly one failed step", "maxContains"), "all"),
+    ("#15: helper result schema: failed without the exactly-one rule", _helper_schema_rule("exactly one failed step", None), "all"),
+    ("#15: helper result schema: SOURCE_UNAVAILABLE not bound to the failed step",
+     _helper_schema_rule("reason code SOURCE_UNAVAILABLE", None), "all"),
+    ("#15: helper result schema: INTEGRITY_MISMATCH not bound to the failed step",
+     _helper_schema_rule("reason code INTEGRITY_MISMATCH", None), "all"),
+    ("#15: helper result schema: ELEVATED_STEP_FAILED not bound to the failed step",
+     _helper_schema_rule("reason code ELEVATED_STEP_FAILED", None), "all"),
+    ("#15: maxContains ignored by the schema subset", _switch_off_semantics("max_contains"), "all"),
+    ("#15: diagnostic: the merged image config (Entrypoint, WorkingDir, Env, Labels) not checked",
+     _switch_off("diagnostic_image_config_checked"), "all"),
+    ("#15: diagnostic: an image label in the Sprut namespace accepted", _switch_off("diagnostic_image_labels_outside_namespace"), "all"),
+    *[(f"#15: diagnostic: container {m} not compared", _inspect_member_ignored(m), "all")
+      for m in ("group_add", "cgroup_parent", "cgroup", "cgroupns_mode", "uts_mode", "device_cgroup_rules", "extra_hosts",
+                "dns", "links", "init", "shm_size", "isolation", "entrypoint", "working_dir", "env", "labels")],
+    ("#15: diagnostic: cgroupns host (cgroup v1 default) refused", _diagnostic_accepted("cgroupns_mode", ("private",)), "all"),
+    ("#15: diagnostic: container_inspect without HostConfig.ShmSize", _diagnostic_inspect_field_dropped("HostConfig.ShmSize"), "all"),
+    ("#15: diagnostic: an unreadable engine time not checked", _switch_off("diagnostic_engine_time_checked"), "all"),
+    ("#15: cleanup: recorded names not matched against the patterns", _switch_off("diagnostic_cleanup_names_checked"), "all"),
+    ("#15: cleanup: container names not bound to the recorded volume", _switch_off("diagnostic_cleanup_names_bound_to_volume"), "all"),
+    ("#14: setup_plan plan_id, docker_access and acknowledgements not bound to the plan", _switch_off("cli_plan_bound"), "all"),
+    ("#14: journal container names not bound to the recorded volume", _switch_off("journal_containers_bound"), "all"),
+    ("#14: version schema: kind not fixed", _schema_member_opened("schemas/cli-version.schema.json", "kind"), "all"),
+    ("#14: error schema: any profile name accepted", _schema_member_opened("schemas/cli-error.schema.json", "profile"), "all"),
+    ("#14: error object: message and next_action not the registry texts", _switch_off("cli_error_texts_checked"), "all"),
+    ("#14: host probe: supported and unsupported members not tied", _schema_allof_dropped("schemas/cli-host-probe.schema.json", 0), "all"),
+    ("#14: host probe: doctor members not tied to the kind", _schema_allof_dropped("schemas/cli-host-probe.schema.json", 1), "all"),
+    ("#14: setup status: a status without a journal not fixed to NEW", _schema_member_dropped("schemas/cli-setup-status.schema.json", "else"), "all"),
+    ("#14: setup plan: the plan members not tied together", _schema_member_dropped("schemas/cli-setup-plan.schema.json", "anyOf"), "all"),
+    ("#14: journal: an absent value omitted instead of null", _schema_required_dropped("schemas/bootstrap-journal.schema.json", "plan_id"), "all"),
+    ("#14: journal: container id of any length", _journal_container_id_open, "all"),
+    ("#14: a sibling $ref to the plan schema ignored", _plan_ref_ignored, "all"),
+    ("#15 S-3: the round flag cleared only when the round completed", _switch_off("round_flag_cleared_on_every_exit"), "all"),
+    ("#15 CR-10: dpkg rc (config files) counted as installed", _switch_off("dpkg_config_files_not_installed"), "all"),
+    ("#15 CR-10: dpkg reinst-required flag R refused", _switch_off("dpkg_reinst_flag_accepted"), "all"),
+    ("#15 CR-10: a malformed dpkg line skipped instead of probe_failed", _switch_off("dpkg_line_strict"), "all"),
+    ("#15 S-3: no vector where the round ends by a worker crash",
+     _vector_cases_dropped(P_ROUND_FLAG_VECTORS, lambda c: any(e.get("how") == "worker_crashed" for e in c["events"])), "all"),
+    ("#15 S-3: a round_ended without a running round", _round_flag_end_without_round, "all"),
+    ("#15 CR-10: a dpkg vector may list a package that is not a conflicting package", _dpkg_vector_names_extended, "all"),
+    ("#15: cleanup: no vector whose recorded volume name is dropped",
+     _vector_cases_dropped(P_CLEANUP_VECTORS, lambda c: c["expected"]["volume"] is None), "all"),
+    ("#15: cleanup: a repeated case name", _cleanup_case_name_repeated, "all"),
+    ("#15: container_id_pattern widened to a 12-digit prefix", _container_id_pattern_widened, "all"),
+    ("#15: no run vector with an unreadable volume CreatedAt",
+     _vector_cases_dropped(P_DIAGNOSTIC_VECTORS, lambda c: c["observed"].get("engine_time_unreadable") == "created_at"), "all"),
+    ("#14: error schema: schema_version not fixed to 1", _cli_schema_version_open, "all"),
+    ("#14: setup status schema not closed", _cli_schema_open, "all"),
+    ("#14: no vector file for the error object", _cli_vector_file_dropped, "all"),
+    ("#14: version vectors without an invalid case", _cli_vector_invalid_cases_dropped, "all"),
     ("diagnostic: engine defaults (Tty, Binds, Runtime, RestartPolicy, ...) not checked",
      _switch_off("diagnostic_defaults_checked"), "all"),
     ("diagnostic: Cmd not checked", _switch_off("diagnostic_cmd_checked"), "all"),
     ("diagnostic: a failed random source not checked first", _switch_off("diagnostic_random_source_checked"), "all"),
     ("diagnostic: random_source_failed detail removed", _diagnostic_detail_dropped("random_source_failed"), "all"),
     ("run profile without --runtime runc", _diagnostic_drop_option(["--runtime", "runc"]), "all"),
+    ("#15 CR-1: run profile without --shm-size 64m", _diagnostic_drop_option(["--shm-size", "64m"]), "all"),
     ("SR-9: run profile without --log-opt max-file=1", _diagnostic_drop_option(["--log-opt", "max-file=1"]), "all"),
     ("SR-9: run profile without --log-opt max-size=4m", _diagnostic_drop_option(["--log-opt", "max-size=4m"]), "all"),
     ("#12: install_docker_engine without the conflicting-package check", _conflicting_packages_dropped_from_kind, "all"),
@@ -5335,6 +5914,7 @@ _STEP_PRECONDITIONS_DEFAULT = dict(STEP_PRECONDITIONS)
 _PRECONDITION_WSL_RESTART = _pc_wsl_restart_confirmed
 _IS_DOCKER_DESKTOP_DEFAULT = is_docker_desktop
 _SEMVER_DEFAULT = _semver
+_DIAGNOSTIC_ACCEPTED_DEFAULT = dict(DIAGNOSTIC_ACCEPTED)
 
 
 def self_test(base: dict) -> int:
@@ -5377,6 +5957,8 @@ def self_test(base: dict) -> int:
             STEP_PRECONDITIONS.update(_STEP_PRECONDITIONS_DEFAULT)
             _semver = _SEMVER_DEFAULT
             is_docker_desktop = _IS_DOCKER_DESKTOP_DEFAULT
+            _INSPECT_IGNORED.clear()
+            DIAGNOSTIC_ACCEPTED.update(_DIAGNOSTIC_ACCEPTED_DEFAULT)
         if r.errors:
             print(f"ok    {label}  ->  {r.errors[0].splitlines()[0]}")
         else:

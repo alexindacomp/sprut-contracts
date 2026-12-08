@@ -203,6 +203,7 @@ limits):
 | `--cpus 1` | `HostConfig.Resources.NanoCPUs = 1000000000` | bounded CPU |
 | `--stop-signal SIGTERM` | `Config.StopSignal = "SIGTERM"` | the graceful stop check; the image cannot change the signal |
 | `--runtime runc` | `HostConfig.Runtime = "runc"` | the OCI runtime is fixed, never the daemon's `default-runtime` (the NVIDIA Container Toolkit may set it to `nvidia`; 0.6.0) |
+| `--shm-size 64m` | `HostConfig.ShmSize = 67108864` | `/dev/shm` is fixed, never the daemon's `default-shm-size` (0.7.0, sprut-contracts#15 CR-1) |
 | `--log-driver json-file` | `HostConfig.LogConfig.Type = "json-file"` | the logs check reads the container log whatever the engine default is |
 | `--log-opt max-size=4m` | `HostConfig.LogConfig.Config["max-size"] = "4m"` | bounded log that still keeps the whole output of a conforming run (0.6.0, SR-9; `docs/diagnostic-protocol.md` section 2.2) |
 | `--log-opt max-file=1` | `HostConfig.LogConfig.Config["max-file"] = "1"` | one log file, set explicitly so that a daemon default cannot change it (0.6.0, SR-9) |
