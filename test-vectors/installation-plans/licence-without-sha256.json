@@ -23,7 +23,8 @@
         "kind": "unregister_distro",
         "title": {
           "ru": "Удалить повреждённый дистрибутив WSL Sprut (данные внутри него будут потеряны)",
-          "en": "Remove the damaged Sprut WSL distribution (data inside it will be lost)"
+          "en": "Remove the damaged Sprut WSL distribution (data inside it will be lost)",
+          "uk": "Видалити пошкоджений дистрибутив WSL Sprut (дані всередині нього буде втрачено)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -41,7 +42,8 @@
         "kind": "import_distro",
         "title": {
           "ru": "Создать дистрибутив WSL Sprut из образа Ubuntu",
-          "en": "Create the Sprut WSL distribution from the Ubuntu image"
+          "en": "Create the Sprut WSL distribution from the Ubuntu image",
+          "uk": "Створити дистрибутив WSL Sprut з образу Ubuntu"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -61,7 +63,8 @@
         "kind": "configure_distro",
         "title": {
           "ru": "Включить systemd в дистрибутиве Sprut (дистрибутив Sprut будет остановлен; его задачи сначала завершаются)",
-          "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)"
+          "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)",
+          "uk": "Увімкнути systemd у дистрибутиві Sprut (дистрибутив Sprut буде зупинено; його завдання спочатку завершуються)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -78,7 +81,7 @@
       }
     ],
     "disk_estimate_bytes": 1500000000,
-    "hash": "e159adb567adb4d97e308e7153f8b0d87a24dd29c5fd70f8fb8f45dbc8366021"
+    "hash": "88002953ee0b76f77b5ddaec0d6c23a61cce964d3c69c48a945c2875bf882019"
   },
   "expected": "invalid",
   "expected_error": "SCHEMA_VIOLATION"

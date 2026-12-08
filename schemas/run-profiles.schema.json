@@ -31,11 +31,12 @@
   "$defs": {
     "localized": {
       "type": "object",
-      "required": ["ru", "en"],
+      "required": ["ru", "en", "uk"],
       "additionalProperties": false,
       "properties": {
         "ru": {"type": "string", "minLength": 1},
-        "en": {"type": "string", "minLength": 1}
+        "en": {"type": "string", "minLength": 1},
+        "uk": {"type": "string", "minLength": 1}
       }
     },
     "profile": {

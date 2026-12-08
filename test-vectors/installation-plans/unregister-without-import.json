@@ -23,7 +23,8 @@
         "kind": "unregister_distro",
         "title": {
           "ru": "Удалить повреждённый дистрибутив WSL Sprut (данные внутри него будут потеряны)",
-          "en": "Remove the damaged Sprut WSL distribution (data inside it will be lost)"
+          "en": "Remove the damaged Sprut WSL distribution (data inside it will be lost)",
+          "uk": "Видалити пошкоджений дистрибутив WSL Sprut (дані всередині нього буде втрачено)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -41,7 +42,8 @@
         "kind": "configure_distro",
         "title": {
           "ru": "Включить systemd в дистрибутиве Sprut (дистрибутив Sprut будет остановлен; его задачи сначала завершаются)",
-          "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)"
+          "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)",
+          "uk": "Увімкнути systemd у дистрибутиві Sprut (дистрибутив Sprut буде зупинено; його завдання спочатку завершуються)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -59,7 +61,7 @@
       }
     ],
     "disk_estimate_bytes": 0,
-    "hash": "e1a734b9918eca3ed816ea20bae91372b4fb458c3abc36cfea049ee631c50701"
+    "hash": "6ace8ecc66ed542c1fc85edfcc1ef722c1458e695804c5d90cfaede359512b1d"
   },
   "expected": "invalid",
   "expected_error": "UNPAIRED_UNREGISTER"

@@ -21,7 +21,8 @@
         "kind": "image_pull",
         "title": {
           "ru": "Загрузить образ ghcr.io/alexindacomp/sprut-worker",
-          "en": "Download image ghcr.io/alexindacomp/sprut-worker"
+          "en": "Download image ghcr.io/alexindacomp/sprut-worker",
+          "uk": "Завантажити образ ghcr.io/alexindacomp/sprut-worker"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -35,7 +36,8 @@
         "kind": "image_pull",
         "title": {
           "ru": "Загрузить образ ghcr.io/alexindacomp/sprut-diagnostic",
-          "en": "Download image ghcr.io/alexindacomp/sprut-diagnostic"
+          "en": "Download image ghcr.io/alexindacomp/sprut-diagnostic",
+          "uk": "Завантажити образ ghcr.io/alexindacomp/sprut-diagnostic"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -52,11 +54,11 @@
     "licences": [],
     "docker_access": "docker_group",
     "disk_estimate_bytes": 3200000000,
-    "hash": "c3f9097e5e744a37620636ae7aaa5760ba9aa11a38c47fdad6ddd9e36c709bf0"
+    "hash": "0e69277443e6df13ea51da73945d10bf86a688b611d18ad3971ef7b303186a2b"
   },
   "expected": "valid",
   "derived": {
-    "plan_id": "c3f9097e5e744a37620636ae7aaa5760ba9aa11a38c47fdad6ddd9e36c709bf0",
+    "plan_id": "0e69277443e6df13ea51da73945d10bf86a688b611d18ad3971ef7b303186a2b",
     "plan_action_count": 2,
     "consented_image_references": [
       "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22",

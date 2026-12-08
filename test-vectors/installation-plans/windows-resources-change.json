@@ -23,7 +23,8 @@
         "kind": "write_wslconfig",
         "title": {
           "ru": "Изменить ресурсы WSL в .wslconfig (действует на все дистрибутивы WSL)",
-          "en": "Change WSL resources in .wslconfig (affects all WSL distributions)"
+          "en": "Change WSL resources in .wslconfig (affects all WSL distributions)",
+          "uk": "Змінити ресурси WSL у .wslconfig (діє на всі дистрибутиви WSL)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -48,7 +49,8 @@
         "kind": "resize_distro_disk",
         "title": {
           "ru": "Изменить максимальный размер диска дистрибутива Sprut (дистрибутив Sprut будет остановлен; его задачи сначала завершаются)",
-          "en": "Change the maximum disk size of the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)"
+          "en": "Change the maximum disk size of the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)",
+          "uk": "Змінити максимальний розмір диска дистрибутива Sprut (дистрибутив Sprut буде зупинено; його завдання спочатку завершуються)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -62,7 +64,8 @@
         "kind": "restart_wsl",
         "title": {
           "ru": "Перезапустить WSL (остановит все дистрибутивы WSL)",
-          "en": "Restart WSL (stops all WSL distributions)"
+          "en": "Restart WSL (stops all WSL distributions)",
+          "uk": "Перезапустити WSL (зупинить усі дистрибутиви WSL)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -76,11 +79,11 @@
     ],
     "licences": [],
     "disk_estimate_bytes": 0,
-    "hash": "410ab2fdc1de1d1d9f7fb13f9e0144ef5869f7a0a8a49b265684fb561482633e"
+    "hash": "b3673dfdcd4109111fd6cf85ba35d70c264c7b1ab41524686fbf69842ed01ad8"
   },
   "expected": "valid",
   "derived": {
-    "plan_id": "410ab2fdc1de1d1d9f7fb13f9e0144ef5869f7a0a8a49b265684fb561482633e",
+    "plan_id": "b3673dfdcd4109111fd6cf85ba35d70c264c7b1ab41524686fbf69842ed01ad8",
     "plan_action_count": 3,
     "consented_image_references": [],
     "privileged_step_ids": [],

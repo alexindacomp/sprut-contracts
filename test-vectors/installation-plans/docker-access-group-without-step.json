@@ -21,7 +21,8 @@
         "kind": "apt_add_docker_repo",
         "title": {
           "ru": "Подключить официальный apt-репозиторий Docker",
-          "en": "Add the official Docker apt repository"
+          "en": "Add the official Docker apt repository",
+          "uk": "Підключити офіційний apt-репозиторій Docker"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -38,7 +39,8 @@
         "kind": "install_docker_engine",
         "title": {
           "ru": "Установить Docker Engine",
-          "en": "Install Docker Engine"
+          "en": "Install Docker Engine",
+          "uk": "Встановити Docker Engine"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -51,7 +53,8 @@
         "kind": "start_engine",
         "title": {
           "ru": "Запустить Docker Engine и включить его автозапуск",
-          "en": "Start Docker Engine and enable it at boot"
+          "en": "Start Docker Engine and enable it at boot",
+          "uk": "Запустити Docker Engine та ввімкнути його автозапуск"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -64,7 +67,8 @@
         "kind": "image_pull",
         "title": {
           "ru": "Загрузить образ ghcr.io/alexindacomp/sprut-worker",
-          "en": "Download image ghcr.io/alexindacomp/sprut-worker"
+          "en": "Download image ghcr.io/alexindacomp/sprut-worker",
+          "uk": "Завантажити образ ghcr.io/alexindacomp/sprut-worker"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -80,7 +84,7 @@
     "licences": [],
     "docker_access": "docker_group",
     "disk_estimate_bytes": 3450004096,
-    "hash": "cd7f40a5912ad5112587a330e630111354b4243ff5f2ca760c0aacac62d03a31"
+    "hash": "e91793eab14f4f6a612df9dc977f889663f3b81b1add7b3bce14d6962ccfc54e"
   },
   "expected": "invalid",
   "expected_error": "DOCKER_ACCESS_MISMATCH"

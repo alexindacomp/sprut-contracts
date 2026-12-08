@@ -1,5 +1,252 @@
 # Changelog
 
+## 0.6.0 — Ukrainian texts, helper and grant hardening, Linux setup, diagnostic follow-ups
+
+sprut-contracts#9, #11, #12 and #13. **Breaking for clients that move their
+pin:** every localized text map of every registry and every plan step title
+now requires `uk`, so the `plan_id` of **every** plan changes (the titles are
+hashed) and the `steps_hash` of every grant with it; the reason-code registry
+has a new code, the step-failure registry two new classes, the bootstrap
+machine a new edge, the step-kind registry a new precondition, the diagnostic
+run profile a new log option, and the diagnostic protocol a new detail code
+and new inspect checks. `schema_version` of every registry, the
+InstallationPlan and OperationEvent stays 1. The image allowlist stays empty.
+
+### #9 — Ukrainian
+
+- **uk everywhere** (#9): every `{ru, en}` map in `registry/*.json`
+  (reason-code descriptions and next actions, exit codes and resolution
+  rules, state, guard and predicate descriptions, ownership, step kinds,
+  titles and preconditions, run profiles, step failures, diagnostic details)
+  now has `uk`, with the same placeholders as en and ru (`{repository}`).
+  Every schema that requires `ru` requires `uk`, including the plan step
+  `title` in `schemas/installation-plan.schema.json`. `tools/validate.py`
+  checks the placeholder set across ru, en and uk and the title templates in
+  all three languages. All plan vectors carry uk titles; their `hash`,
+  `derived.plan_id` and the grant `steps_hash` values were recomputed.
+- **DR-35 / CR-16 wording** (#9, #11): plain texts without internal names
+  for ENGINE_DAEMON_STOPPED, ENGINE_REMOTE_CONTEXT, WSL_DISTRO_BROKEN,
+  WSL_RESTART_REQUIRED, WSL_RESOURCES_INSUFFICIENT, INTEGRITY_MISMATCH,
+  PRIVILEGE_REQUIRED, IMAGE_NOT_ALLOWED, SMOKE_TEST_FAILED, DRAIN_TIMEOUT,
+  FOREIGN_RESOURCE, ENGINE_TCP_EXPOSED, STEP_FAILED, WSL_COMMAND_FAILED,
+  ENGINE_COMMAND_FAILED, ELEVATED_STEP_FAILED, ELEVATION_UNAVAILABLE,
+  ELEVATION_DECLINED, ELEVATION_GRANT_INVALID, ELEVATION_GRANT_EXPIRED,
+  PACKAGE_INSTALL_FAILED, PROBE_FAILED, LOCAL_STORAGE_FAILED,
+  ENGINE_DOCKER_DESKTOP and WSL_RESOURCES_MISMATCH (ru «Выгрузите
+  диагностику» throughout). Step titles are unchanged in en and ru.
+
+### #11 — elevated helper and grant (docs/installation-plan.md 9)
+
+- **S-1 / CR-11** (rule 14): the helper runs its children in a Job object
+  with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; work in the Windows Installer
+  service is not covered; the "never at the same time" sentence is weakened
+  accordingly.
+- **S-2** (rule 14): `HELPER_TOTAL_TIMEOUT_MS` = **3 900 000 (65 min)**:
+  prompt 10 + downloads 30 + run allowance 20 + margin ≥ 5 (snapshot, hash,
+  lock). The validator fails on a margin below 5 min.
+- **CR-13** (rule 14): the download limits of a batch are **summed**; new
+  `test-vectors/helper-timeouts/` and `schemas/helper-timeout-vector.schema.json`
+  (two downloads that fit, two that do not, the margin decides); every
+  batch of every valid Windows plan vector is checked. README S−1 note: if
+  `timeout_seconds` becomes a stall timeout, revisit the limit.
+- **CR-14** (rule 14): sleep and hibernation do not count —
+  `QueryUnbiasedInterruptTime` on Windows, `CLOCK_MONOTONIC` on Linux, in
+  client and helper.
+- **CR-17**: the "Who" of `HELPER_TOTAL_TIMEOUT_MS` is client and helper;
+  the note of WAITING_FOR_PRIVILEGE → PROBING names the re-ask PLAN_STALE.
+- **S-3** (9.2): at most one privilege round per `operation_id` at a time; a
+  re-ask during a round is ignored.
+- **CR-12**: re-ask vector `linux-reask-plan-stale` (PLAN_STALE →
+  PROBING); a registry check that every `on_reject` target of a
+  precondition of a privileged kind is an edge out of
+  WAITING_FOR_PRIVILEGE; a self-test mutation (scope `registry`, new) that
+  removes WAITING_FOR_PRIVILEGE → ACTION_REQUIRED and is caught by that
+  check alone.
+- **S-4** (9.2): a Windows `boot_id` above 4294967295 is refused; vectors
+  `windows-boot-id-above-dword` (4294967296, ELEVATION_GRANT_INVALID) and
+  `windows-boot-id-dword-maximum`.
+- **S-7** (9.2): the `Nonce` of the fallback key is made visible with the
+  key where possible; otherwise readers retry 5 × 50 ms, then unreadable.
+- **CR-15** (9.2): a pre-existing non-volatile `BootIdentity` key is
+  unreadable. Probe: create the subkey `VolatileProbe` with
+  `REG_OPTION_NON_VOLATILE`; `ERROR_CHILD_MUST_BE_VOLATILE` (1021) = the key
+  is volatile (accepted); success = not volatile (unreadable; a subkey the
+  call created is deleted right away; a crash before the delete is
+  harmless); any other error = unreadable. A volatile probe subkey proves
+  nothing (rework SEC-1).
+- **S-5** (rule 2): the reparse-point check covers every path component.
+- **S-6** (rule 13 (c)): the exact `FILETIME` comparison fails closed if the
+  clock is set back; accepted.
+- **SR-6**: the outcome invariants of the helper result are `allOf`
+  if/then rules of `schemas/elevated-helper-result.schema.json` (cancelled:
+  a step left over and none failed; completed: no failed step, at least one
+  completed, steps left over only with `reboot_required`), `steps` has
+  `maxItems` 64; the validator's schema subset gains `contains` and
+  `maxItems`. New vectors `result-with-too-many-steps`,
+  `result-cancelled-with-failed-and-left-step`,
+  `result-completed-with-failed-step`.
+- **Rule 15**: the reason for the Medium label; the result of
+  `CreateEventExW` (NULL / access denied, or `ERROR_ALREADY_EXISTS`) is read
+  right after the call and a handle to an existing object is closed. Vector
+  `cancel-and-reboot-stop-at-one-check` (a cancel found at the same check as
+  the pending-reboot stop: `completed` → REBOOT_REQUIRED).
+- **m2** (rule 13): a squatter holding a file open blocks the quarantine
+  rename; accepted fail-closed DoS. The long line in rule 13 is re-wrapped.
+- **SR-2** (rule 13, new paragraph): `%ProgramData%` must be
+  `<drive of GetSystemWindowsDirectoryW>\ProgramData`; the known folder and
+  `%SystemDrive%` are not trusted alone; another path or drive is refused.
+
+### #12 — Linux setup
+
+1. **Environment under sudo** (section 2):
+   `sudo --non-interactive -- /usr/bin/env VAR=value … argv`; sudoers is
+   never edited. Schema description of `environment` updated.
+2. **CONFLICTING_PACKAGES** (new code, Linux, `cli_exit_code` 1): failure
+   class `conflicting_packages` in PROBING (Linux) → ACTION_REQUIRED, error;
+   precondition `no_conflicting_packages` of `install_docker_engine`
+   (`/usr/bin/dpkg-query`; docker.io, docker-doc, docker-compose,
+   docker-compose-v2, podman-docker, containerd, runc; unreadable →
+   PROBE_FAILED). Sprut never removes packages. FOREIGN_RESOURCE stays for
+   containers and other resources. Vectors in `step-failures` and
+   `step-preconditions`; `conflicting_packages: []` added to the Linux
+   privilege-round facts. Rework CR-1: the PROBING check applies only when
+   the plan would contain `install_docker_engine`; a host with a working
+   engine is never refused (the plan installs the engine only when it is not installed, CR-8). Installed = the dpkg package state (second
+   letter of `${db:Status-Abbrev}`, from `dpkg-query --show` of all
+   packages) is neither `n` nor `c`: `ii` and half-installed or unpacked
+   states count, `rc` does not. New optional vector field
+   `plan_installs_engine` (required for that class in PROBING on Linux),
+   new vector `linux-probing-engine-present-conflicting-packages-not-applicable`.
+3. **PROBING → REBOOT_REQUIRED** (new edge) with RELOGIN_REQUIRED, exit 5;
+   transition sequence `linux-relogin-found-by-probe`, exit vector
+   `relogin-found-by-probe`.
+4. **Sudo lost mid-batch**: INSTALLING → ACTION_REQUIRED with
+   PRIVILEGE_REQUIRED, exit 3, no new edge; the re-ask is a new
+   `sprut setup apply` (9.3 item 5). Exit vector
+   `sudo-timestamp-lost-mid-batch`. Rework CR-4: detected with
+   `/usr/bin/sudo --non-interactive --validate` right before each step of
+   the batch (non-zero exit = lost; sudo's message is never parsed); a
+   refusal in the gap after it is `command_failed`.
+5. `sprut setup resume` stays in the texts.
+6. Note on `linux-reask-allowed` and 9.3: in a CLI the re-ask is the next
+   `setup apply`, which starts from NEW and writes its own `state` events.
+7. CLI JSON schemas: out of scope.
+8. Full-match patterns: vectors `source-url-trailing-newline` (plan,
+   SCHEMA_VIOLATION), `diagnostic-name-with-trailing-newline` and
+   `diagnostic-nonce-with-trailing-newline` (run profile); `docs/canonical-json.md` 3.2.
+
+### #13 — diagnostic follow-ups (docs/diagnostic-protocol.md)
+
+- **CR-3**: skipped (owner decision).
+- **CR-5** (section 5): the invalid-UTF-8 verdict applies to the bytes from
+  the engine's log API; json-file replaces invalid UTF-8 with U+FFFD.
+- **SR-3** (section 3 rule 4): the volume's `CreatedAt` must not be earlier
+  than the engine time recorded before the create; the volume is
+  re-inspected before each run's create; `Mounts[0].Name` is checked.
+- **SR-7** (`docs/wsl-resources.md`, reason-code schema): the event type and
+  state decide whether an event ends anything; the `cli_exit_code` of a
+  warning is marked unused.
+- **SR-8** (section 5): parser-parity vectors (lone surrogate, depth 65,
+  huge integer, CRLF, NUL on stdout, nested duplicate key); Go
+  `encoding/json` does not detect nested duplicates, a custom decoder is
+  required.
+- **SR-9** (section 2.2, run profile): `--log-opt max-size=4m` and
+  `--log-opt max-file=1` (replacing `max-size=1m`); `Tty` and `OpenStdin`
+  false; checked by the inspect. Run-profile vectors without max-file, with
+  max-file twice, with the old 1m.
+- **SR-10** (`docs/installation-plan.md` section 2): `wsl.exe --import`
+  reads an ACL-restricted private copy, re-hashed after the copy.
+- **FOREIGN_RESOURCE in SMOKE_TEST**: failure class `foreign_resource`
+  (ACTION_REQUIRED, error) on both platforms, with vectors.
+- **Create form**: `docker create` omits run-only flags such as `--detach`.
+- **Random source**: detail `random_source_failed` (first in the order),
+  FAILED with SMOKE_TEST_FAILED; vector `write-random-source-failed`;
+  optional `observed.random_source_failed` in the run vectors.
+- **Container inspect** (section 2.1): new `defaults` family — `Tty`,
+  `OpenStdin`, `Binds`, `Tmpfs`, `PortBindings`, `Runtime` (`runc`, set
+  explicitly by the new profile option `--runtime runc`, so a daemon
+  `default-runtime` such as `nvidia` from the NVIDIA Container Toolkit does
+  not fail the smoke test),
+  `UsernsMode`, `DeviceRequests`, `VolumesFrom`, `Sysctls`, `RestartPolicy`
+  — plus `Cmd` and `log_max_file`; all diagnostic run vectors carry the new
+  fields, with mismatch vectors for a bind, a TTY, another runtime, a
+  restart policy, another `Cmd` and another `max-file`.
+- Provisional S−1 values unchanged.
+
+### Validator
+
+New checks and rule switches (`helper_batch_download_sum`,
+`windows_boot_id_range`, `diagnostic_defaults_checked`,
+`diagnostic_cmd_checked`, `diagnostic_random_source_checked`); the switches
+of the helper-result invariants moved into the schema were removed. The
+step-failure vectors check `plan_installs_engine` (`STATE_FAILURE_CONDITIONS`,
+CR-1). Every new check has a self-test mutation (292 in total).
+
+### Docs
+
+- README, S−1 checks (CR-2, #11): cross-user `OpenProcess` /
+  `OpenProcessToken(TOKEN_QUERY)` from the elevated helper when another
+  administrator's credentials were used at the UAC prompt; `SetSecurityInfo`
+  replacing the inherited ACEs of existing entries; the quarantine rename
+  under backup semantics.
+
+### Adoption
+
+**Java (Windows client, sprut-client-windows).**
+- Read `uk` from the registries and delete
+  `desktop/src/main/resources/.../registry-texts_uk.properties` with its
+  fallback in `Ui.java`; render step titles in ru, en and uk and include
+  `uk` in the plan document before hashing (every `plan_id` changes; update
+  any fixtures that pin plan ids or steps hashes to the new vectors).
+- Helper (9.4): Job object with kill-on-close for children; total limit
+  65 min on `QueryUnbiasedInterruptTime` in client and helper; read the
+  `CreateEventExW` result immediately and close a handle to an existing
+  object; reparse check on every component of the plan path;
+  `%ProgramData%` pinned to the drive of `GetSystemWindowsDirectoryW`.
+- Grant (9.2): refuse a `BootId` above 4294967295; volatile-key write order
+  and 5 × 50 ms retry; refuse a non-volatile `BootIdentity` key; one
+  privilege round per operation at a time.
+- Helper result: validate against the schema's new `allOf` rules and
+  `maxItems` (or the same rules in code).
+- Diagnostic: profile options `--runtime runc` (also in the `docker create`
+  form; `HostConfig.Runtime = "runc"` with the API), `--log-opt
+  max-size=4m`, `--log-opt max-file=1`; `docker create` without `--detach`; inspect checks of the
+  defaults family, `Cmd` and `max-file`; `random_source_failed`; volume
+  `CreatedAt` against the engine time; strict JSON parser parity (SR-8).
+- New failure class `foreign_resource` in SMOKE_TEST; import from a private
+  ACL-restricted copy re-hashed after the copy (SR-10).
+- Mirror the new reason code and failure classes in the registry readers
+  (CONFLICTING_PACKAGES is Linux-only and never raised on Windows).
+- The precondition evaluator must know `no_conflicting_packages` of
+  `install_docker_engine` (on Windows it always holds); if transitions are
+  hard-coded, add the edge PROBING → REBOOT_REQUIRED (Linux-only use, but
+  part of the shared bootstrap machine).
+
+**Go (Linux client, sprut-client-linux).**
+- Read `uk` from the registries; include `uk` titles in the plan document
+  (every `plan_id` changes).
+- Privileged steps with `environment`: `sudo --non-interactive --
+  /usr/bin/env VAR=value … argv`.
+- CONFLICTING_PACKAGES: probe with `/usr/bin/dpkg-query` in PROBING
+  (failure class `conflicting_packages`) only when the plan would contain
+  `install_docker_engine`, and again as the precondition
+  `no_conflicting_packages` of that step; installed = package state not
+  `n`/`c` (`rc` does not count, half-installed does).
+- Sudo lost mid-batch: `/usr/bin/sudo --non-interactive --validate` before
+  each step of a batch; non-zero → PRIVILEGE_REQUIRED.
+- PROBING → REBOOT_REQUIRED with RELOGIN_REQUIRED (exit 5) when the group is
+  in `/etc/group` but not in the session.
+- Sudo refused mid-batch: INSTALLING → ACTION_REQUIRED with
+  PRIVILEGE_REQUIRED (exit 3).
+- Regexp patterns as full matches (`\z` or anchored `^...$` in RE2) for
+  plan and run-profile values.
+- Diagnostic: the same profile (including `--runtime runc` /
+  `HostConfig.Runtime = "runc"`), inspect, random-source and volume changes
+  as Java; a strict JSON decoder (nested duplicate keys, surrogates, depth,
+  integer range) instead of plain `encoding/json`; new class
+  `foreign_resource`.
+- One privilege round per operation; `CLOCK_MONOTONIC` for time limits.
+
 ## 0.5.0 — diagnostic image protocol, engine conditions after PROBING, CR05 warning
 
 sprut-contracts#4 and #7. **Breaking for clients that move their pin:** the

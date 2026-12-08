@@ -5,11 +5,13 @@
       "code": "UNSUPPORTED_PROFILE",
       "description": {
         "ru": "Операционная система, архитектура или движок не входят в поддерживаемый профиль.",
-        "en": "The operating system, architecture or engine is not in a supported profile."
+        "en": "The operating system, architecture or engine is not in a supported profile.",
+        "uk": "Операційна система, архітектура або рушій не входять до підтримуваного профілю."
       },
       "next_action": {
         "ru": "Используйте поддерживаемую платформу: Windows x86-64 для Sprut Desktop или Ubuntu LTS x86-64 для sprut CLI.",
-        "en": "Use a supported platform: Windows x86-64 for Sprut Desktop or Ubuntu LTS x86-64 for the sprut CLI."
+        "en": "Use a supported platform: Windows x86-64 for Sprut Desktop or Ubuntu LTS x86-64 for the sprut CLI.",
+        "uk": "Використовуйте підтримувану платформу: Windows x86-64 для Sprut Desktop або Ubuntu LTS x86-64 для sprut CLI."
       },
       "retryable": false,
       "cli_exit_code": 7,
@@ -20,11 +22,13 @@
       "code": "ENGINE_CLI_MISSING",
       "description": {
         "ru": "Docker CLI не найден.",
-        "en": "The Docker CLI was not found."
+        "en": "The Docker CLI was not found.",
+        "uk": "Docker CLI не знайдено."
       },
       "next_action": {
         "ru": "Запустите подготовку окружения: план предложит установку Docker Engine из официального источника.",
-        "en": "Run environment setup: the plan will offer to install Docker Engine from the official source."
+        "en": "Run environment setup: the plan will offer to install Docker Engine from the official source.",
+        "uk": "Запустіть підготовку середовища: план запропонує встановити Docker Engine з офіційного джерела."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -34,12 +38,14 @@
     {
       "code": "ENGINE_DAEMON_STOPPED",
       "description": {
-        "ru": "Docker daemon не запущен.",
-        "en": "The Docker daemon is not running."
+        "ru": "Docker Engine не запущен.",
+        "en": "Docker Engine is not running.",
+        "uk": "Docker Engine не запущено."
       },
       "next_action": {
         "ru": "Запустите Docker Engine или повторите подготовку окружения, чтобы клиент проверил его заново.",
-        "en": "Start Docker Engine or run environment setup again so that the client re-checks it."
+        "en": "Start Docker Engine or run environment setup again so that the client re-checks it.",
+        "uk": "Запустіть Docker Engine або повторіть підготовку середовища, щоб клієнт перевірив його заново."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -50,11 +56,13 @@
       "code": "ENGINE_PERMISSION_DENIED",
       "description": {
         "ru": "Нет прав доступа к Docker Engine.",
-        "en": "Access to Docker Engine is denied."
+        "en": "Access to Docker Engine is denied.",
+        "uk": "Немає прав доступу до Docker Engine."
       },
       "next_action": {
         "ru": "Выберите способ доступа в плане подготовки (членство в группе docker равносильно правам root) и после изменения войдите в сессию заново.",
-        "en": "Choose an access option in the setup plan (membership in the docker group is equivalent to root) and log in again after the change."
+        "en": "Choose an access option in the setup plan (membership in the docker group is equivalent to root) and log in again after the change.",
+        "uk": "Виберіть спосіб доступу в плані підготовки (членство в групі docker рівнозначне правам root) і після зміни ввійдіть у сесію заново."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -64,12 +72,14 @@
     {
       "code": "ENGINE_REMOTE_CONTEXT",
       "description": {
-        "ru": "Docker endpoint не локальный (удалённый context); Sprut его не использует.",
-        "en": "The Docker endpoint is not local (remote context); Sprut does not use it."
+        "ru": "Docker настроен на Docker Engine на другом компьютере (удалённый Docker context); Sprut его не использует.",
+        "en": "Docker is set to use an engine on another computer (a remote Docker context); Sprut does not use it.",
+        "uk": "Docker налаштовано на Docker Engine на іншому комп’ютері (віддалений Docker context); Sprut його не використовує."
       },
       "next_action": {
         "ru": "Используйте локальный Docker Engine. Sprut не переключает глобальный Docker context за вас.",
-        "en": "Use a local Docker Engine. Sprut does not switch the global Docker context for you."
+        "en": "Use a local Docker Engine. Sprut does not switch the global Docker context for you.",
+        "uk": "Використовуйте локальний Docker Engine. Sprut не перемикає глобальний Docker context за вас."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -80,11 +90,13 @@
       "code": "ENGINE_WRONG_MODE",
       "description": {
         "ru": "Docker Engine работает не в режиме Linux-контейнеров.",
-        "en": "Docker Engine is not running in Linux-container mode."
+        "en": "Docker Engine is not running in Linux-container mode.",
+        "uk": "Docker Engine працює не в режимі Linux-контейнерів."
       },
       "next_action": {
         "ru": "Используйте Docker Engine в режиме Linux-контейнеров и повторите проверку.",
-        "en": "Use Docker Engine in Linux-container mode and run the check again."
+        "en": "Use Docker Engine in Linux-container mode and run the check again.",
+        "uk": "Використовуйте Docker Engine у режимі Linux-контейнерів і повторіть перевірку."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -95,11 +107,13 @@
       "code": "VIRTUALIZATION_DISABLED",
       "description": {
         "ru": "Аппаратная виртуализация отключена.",
-        "en": "Hardware virtualization is disabled."
+        "en": "Hardware virtualization is disabled.",
+        "uk": "Апаратну віртуалізацію вимкнено."
       },
       "next_action": {
         "ru": "Включите виртуализацию (Intel VT-x или AMD-V) в настройках BIOS/UEFI и повторите проверку.",
-        "en": "Enable virtualization (Intel VT-x or AMD-V) in the BIOS/UEFI settings and run the check again."
+        "en": "Enable virtualization (Intel VT-x or AMD-V) in the BIOS/UEFI settings and run the check again.",
+        "uk": "Увімкніть віртуалізацію (Intel VT-x або AMD-V) у налаштуваннях BIOS/UEFI і повторіть перевірку."
       },
       "retryable": false,
       "cli_exit_code": 3,
@@ -110,11 +124,13 @@
       "code": "WSL_MISSING",
       "description": {
         "ru": "WSL не установлен.",
-        "en": "WSL is not installed."
+        "en": "WSL is not installed.",
+        "uk": "WSL не встановлено."
       },
       "next_action": {
         "ru": "Согласуйте план подготовки: он установит WSL2 официальным способом (нужны права администратора и, возможно, перезагрузка).",
-        "en": "Approve the setup plan: it installs WSL2 the official way (administrator rights and possibly a reboot are needed)."
+        "en": "Approve the setup plan: it installs WSL2 the official way (administrator rights and possibly a reboot are needed).",
+        "uk": "Погодьте план підготовки: він установить WSL2 офіційним способом (потрібні права адміністратора і, можливо, перезавантаження)."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -125,11 +141,13 @@
       "code": "WSL_OUTDATED",
       "description": {
         "ru": "Установлен только WSL1 или устаревший компонент WSL.",
-        "en": "Only WSL1 or an outdated WSL component is installed."
+        "en": "Only WSL1 or an outdated WSL component is installed.",
+        "uk": "Встановлено лише WSL1 або застарілий компонент WSL."
       },
       "next_action": {
         "ru": "Согласуйте шаг обновления WSL в плане подготовки.",
-        "en": "Approve the WSL update step in the setup plan."
+        "en": "Approve the WSL update step in the setup plan.",
+        "uk": "Погодьте крок оновлення WSL у плані підготовки."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -140,11 +158,13 @@
       "code": "WSL_POLICY_BLOCKED",
       "description": {
         "ru": "Использование WSL запрещено политикой организации.",
-        "en": "WSL is blocked by an organization policy."
+        "en": "WSL is blocked by an organization policy.",
+        "uk": "Використання WSL заборонено політикою організації."
       },
       "next_action": {
         "ru": "Обратитесь к администратору, чтобы разрешить WSL2 на этом компьютере, затем повторите проверку.",
-        "en": "Ask your administrator to allow WSL2 on this computer, then run the check again."
+        "en": "Ask your administrator to allow WSL2 on this computer, then run the check again.",
+        "uk": "Зверніться до адміністратора, щоб дозволити WSL2 на цьому комп’ютері, потім повторіть перевірку."
       },
       "retryable": false,
       "cli_exit_code": 3,
@@ -154,12 +174,14 @@
     {
       "code": "WSL_DISTRO_BROKEN",
       "description": {
-        "ru": "WSL-дистрибутив Sprut зарегистрирован, но есть положительное свидетельство того, что он непригоден. Свидетельством считается только: версия в регистрации не равна 2; файл VHDX дистрибутива отсутствует (оба факта берутся из регистрации и файловой системы, а не из команды); либо проверка внутри дистрибутива завершилась с кодом 0 и вернула полный, правильно оформленный вывод, который не является ожидаемым ответом. Любой другой результат проверки (ненулевой код, код вне 0–255, таймаут, неполный вывод) — это WSL_COMMAND_FAILED, а не этот код.",
-        "en": "The Sprut WSL distribution is registered, but there is positive evidence that it is unusable. Only this counts as evidence: the registered WSL version is not 2; the VHDX file of the distribution is missing (both facts come from the registration and the file system, not from a command); or a probe inside the distribution exited with status 0 and returned complete, well-formed output that is not the expected answer. Any other probe result (a non-zero status, a status outside 0-255, a timeout, incomplete output) is WSL_COMMAND_FAILED, never this code."
+        "ru": "Дистрибутив WSL Sprut повреждён: его версия WSL не 2, его файл диска отсутствует или проверка внутри него дала полный, но неверный ответ. Проверка, которая не выполнилась или не дала полного ответа, — это другая ошибка, а не повреждение.",
+        "en": "The Sprut WSL distribution is damaged: its WSL version is not 2, its disk file is missing, or a check inside it gave a complete but wrong answer. A check that could not run or gave no complete answer is a different error and is not counted as damage.",
+        "uk": "Дистрибутив WSL Sprut пошкоджено: його версія WSL не 2, його файл диска відсутній або перевірка всередині нього дала повну, але неправильну відповідь. Перевірка, яка не виконалася або не дала повної відповіді, — це інша помилка, а не пошкодження."
       },
       "next_action": {
         "ru": "Согласуйте пересоздание дистрибутива Sprut; план покажет, какие данные будут потеряны. Дистрибутив удаляется только по этому плану и только после того, как образ для замены загружен и проверен.",
-        "en": "Approve re-creating the Sprut distribution; the plan shows which data will be lost. The distribution is removed only by that plan, and only after the replacement image has been downloaded and verified."
+        "en": "Approve re-creating the Sprut distribution; the plan shows which data will be lost. The distribution is removed only by that plan, and only after the replacement image has been downloaded and verified.",
+        "uk": "Погодьте перестворення дистрибутива Sprut; план покаже, які дані буде втрачено. Дистрибутив видаляється лише за цим планом і лише після того, як образ для заміни завантажено та перевірено."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -170,11 +192,13 @@
       "code": "WSL_RESTART_REQUIRED",
       "description": {
         "ru": "Шаг, который останавливает все дистрибутивы WSL, ждёт отдельного подтверждения: перезапуск WSL, после которого вступают в силу новые настройки WSL, либо установка или обновление WSL.",
-        "en": "A step that stops all WSL distributions is waiting for a separate confirmation: the WSL restart that applies new WSL settings, or installing or updating WSL."
+        "en": "A step that stops all WSL distributions is waiting for a separate confirmation: the WSL restart that applies new WSL settings, or installing or updating WSL.",
+        "uk": "Крок, який зупиняє всі дистрибутиви WSL, чекає окремого підтвердження: перезапуск WSL, після якого набувають чинності нові налаштування WSL, або встановлення чи оновлення WSL."
       },
       "next_action": {
-        "ru": "Подтвердите действие в диалоге со списком дистрибутивов WSL. Оно остановит все дистрибутивы WSL; при активных задачах Sprut сначала выполнит drain. Если список дистрибутивов прочитать не удалось, повторите проверку.",
-        "en": "Confirm the action in the dialog that lists the WSL distributions. It stops all WSL distributions; with active tasks Sprut drains them first. If the list of distributions could not be read, run the check again."
+        "ru": "Подтвердите действие в диалоге со списком дистрибутивов WSL. Оно остановит все дистрибутивы WSL; запущенные задачи Sprut сначала завершаются или останавливаются. Если список дистрибутивов прочитать не удалось, повторите проверку.",
+        "en": "Confirm the action in the dialog that lists the WSL distributions. It stops all WSL distributions; running Sprut tasks are finished or stopped first. If the list of distributions could not be read, run the check again.",
+        "uk": "Підтвердьте дію в діалозі зі списком дистрибутивів WSL. Вона зупинить усі дистрибутиви WSL; запущені завдання Sprut спочатку завершуються або зупиняються. Якщо список дистрибутивів прочитати не вдалося, повторіть перевірку."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -185,11 +209,13 @@
       "code": "WSL_CONFIG_CONFLICT",
       "description": {
         "ru": "В .wslconfig уже есть значения, заданные не Sprut.",
-        "en": ".wslconfig already contains values not set by Sprut."
+        "en": ".wslconfig already contains values not set by Sprut.",
+        "uk": "У .wslconfig уже є значення, задані не Sprut."
       },
       "next_action": {
         "ru": "Проверьте показанные значения и подтвердите их замену либо оставьте текущие.",
-        "en": "Review the values shown and confirm replacing them, or keep the current ones."
+        "en": "Review the values shown and confirm replacing them, or keep the current ones.",
+        "uk": "Перевірте показані значення і підтвердьте їх заміну або залиште поточні."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -199,12 +225,14 @@
     {
       "code": "WSL_RESOURCES_INSUFFICIENT",
       "description": {
-        "ru": "Ресурсов WSL VM недостаточно для заданных лимитов.",
-        "en": "The WSL VM resources are insufficient for the configured limits."
+        "ru": "Ресурсов виртуальной машины WSL недостаточно для заданных лимитов.",
+        "en": "The resources of the WSL virtual machine are not enough for the configured limits.",
+        "uk": "Ресурсів віртуальної машини WSL недостатньо для заданих лімітів."
       },
       "next_action": {
         "ru": "Увеличьте память или число процессоров WSL в настройках Sprut либо уменьшите лимиты задач.",
-        "en": "Increase WSL memory or processors in Sprut settings, or lower the task limits."
+        "en": "Increase WSL memory or processors in Sprut settings, or lower the task limits.",
+        "uk": "Збільште пам’ять або кількість процесорів WSL у налаштуваннях Sprut або зменште ліміти завдань."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -215,11 +243,13 @@
       "code": "INSUFFICIENT_DISK",
       "description": {
         "ru": "Недостаточно места на диске.",
-        "en": "Not enough disk space."
+        "en": "Not enough disk space.",
+        "uk": "Недостатньо місця на диску."
       },
       "next_action": {
         "ru": "Освободите место (нужный объём указан в плане) или выберите другой каталог данных.",
-        "en": "Free up space (the plan shows how much is needed) or choose another data directory."
+        "en": "Free up space (the plan shows how much is needed) or choose another data directory.",
+        "uk": "Звільніть місце (потрібний обсяг указано в плані) або виберіть інший каталог даних."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -230,11 +260,13 @@
       "code": "SOURCE_UNAVAILABLE",
       "description": {
         "ru": "Официальный источник установщика, пакета или образа недоступен.",
-        "en": "The official source of the installer, package or image is unavailable."
+        "en": "The official source of the installer, package or image is unavailable.",
+        "uk": "Офіційне джерело інсталятора, пакета або образу недоступне."
       },
       "next_action": {
         "ru": "Проверьте подключение к сети и повторите. На Linux также проверьте, что доступны все настроенные источники apt: Sprut не изменяет и не отключает чужие источники.",
-        "en": "Check the network connection and try again. On Linux also check that every configured apt source is reachable: Sprut never changes or disables sources it did not add."
+        "en": "Check the network connection and try again. On Linux also check that every configured apt source is reachable: Sprut never changes or disables sources it did not add.",
+        "uk": "Перевірте підключення до мережі та повторіть. На Linux також перевірте, що доступні всі налаштовані джерела apt: Sprut не змінює і не вимикає чужі джерела."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -244,12 +276,14 @@
     {
       "code": "INTEGRITY_MISMATCH",
       "description": {
-        "ru": "Хеш или подпись загруженного артефакта не совпадает с ожидаемым; артефакт не используется.",
-        "en": "The hash or signature of a downloaded artifact does not match; the artifact is not used."
+        "ru": "Контрольная сумма или подпись загруженного файла не совпадает с ожидаемой; файл не используется.",
+        "en": "The checksum or signature of a downloaded file does not match the expected one; the file is not used.",
+        "uk": "Контрольна сума або підпис завантаженого файлу не збігається з очікуваними; файл не використовується."
       },
       "next_action": {
         "ru": "Повторите загрузку. Если ошибка повторяется, источник может быть повреждён или подменён — сообщите о проблеме.",
-        "en": "Retry the download. If it fails again, the source may be corrupted or tampered with; report the problem."
+        "en": "Retry the download. If it fails again, the source may be corrupted or tampered with; report the problem.",
+        "uk": "Повторіть завантаження. Якщо помилка повторюється, джерело може бути пошкоджене або підмінене — повідомте про проблему."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -260,11 +294,13 @@
       "code": "CONSENT_REQUIRED",
       "description": {
         "ru": "Действие требует явного согласия пользователя.",
-        "en": "The action requires the user's explicit consent."
+        "en": "The action requires the user's explicit consent.",
+        "uk": "Дія потребує явної згоди користувача."
       },
       "next_action": {
         "ru": "Просмотрите план и подтвердите именно его: в Sprut Desktop кнопкой «Продолжить», в CLI интерактивно в терминале или командой sprut setup apply --plan-id <plan_id показанного плана> --yes (--yes без --plan-id не действует).",
-        "en": "Review the plan and approve exactly that plan: in Sprut Desktop with Continue, in the CLI interactively in a terminal or with sprut setup apply --plan-id <plan_id of the plan shown> --yes (--yes without --plan-id is not accepted)."
+        "en": "Review the plan and approve exactly that plan: in Sprut Desktop with Continue, in the CLI interactively in a terminal or with sprut setup apply --plan-id <plan_id of the plan shown> --yes (--yes without --plan-id is not accepted).",
+        "uk": "Перегляньте план і підтвердьте саме його: у Sprut Desktop кнопкою «Продовжити», у CLI інтерактивно в терміналі або командою sprut setup apply --plan-id <plan_id показаного плану> --yes (--yes без --plan-id не діє)."
       },
       "retryable": false,
       "cli_exit_code": 4,
@@ -275,11 +311,13 @@
       "code": "PRIVILEGE_REQUIRED",
       "description": {
         "ru": "Шагу плана нужны права администратора (UAC или sudo).",
-        "en": "A plan step needs administrator rights (UAC or sudo)."
+        "en": "A plan step needs administrator rights (UAC or sudo).",
+        "uk": "Кроку плану потрібні права адміністратора (UAC або sudo)."
       },
       "next_action": {
-        "ru": "Подтвердите запрос прав для этого шага; для CLI запустите команду в терминале, где возможен ввод sudo.",
-        "en": "Approve the privilege request for this step; for the CLI run the command in a terminal where sudo can prompt."
+        "ru": "Подтвердите запрос прав администратора для этого шага; для CLI запустите команду в терминале, где sudo может запросить пароль.",
+        "en": "Approve the request for administrator rights for this step; for the CLI run the command in a terminal where sudo can ask for the password.",
+        "uk": "Підтвердьте запит прав адміністратора для цього кроку; для CLI запустіть команду в терміналі, де sudo може запитати пароль."
       },
       "retryable": false,
       "cli_exit_code": 4,
@@ -290,11 +328,13 @@
       "code": "REBOOT_REQUIRED",
       "description": {
         "ru": "Для продолжения нужна перезагрузка компьютера. Sprut не перезагружает компьютер сам.",
-        "en": "A computer reboot is needed to continue. Sprut never reboots the computer by itself."
+        "en": "A computer reboot is needed to continue. Sprut never reboots the computer by itself.",
+        "uk": "Для продовження потрібне перезавантаження комп’ютера. Sprut не перезавантажує комп’ютер сам."
       },
       "next_action": {
         "ru": "Перезагрузите компьютер, когда удобно; после этого подготовка продолжится с перепроверкой состояния.",
-        "en": "Reboot when convenient; setup then continues after re-checking the system."
+        "en": "Reboot when convenient; setup then continues after re-checking the system.",
+        "uk": "Перезавантажте комп’ютер, коли зручно; після цього підготовка продовжиться з повторною перевіркою стану."
       },
       "retryable": false,
       "cli_exit_code": 5,
@@ -305,11 +345,13 @@
       "code": "RELOGIN_REQUIRED",
       "description": {
         "ru": "Изменения прав вступят в силу после повторного входа в сессию.",
-        "en": "Permission changes take effect after logging in again."
+        "en": "Permission changes take effect after logging in again.",
+        "uk": "Зміни прав наберуть чинності після повторного входу в сесію."
       },
       "next_action": {
         "ru": "Выйдите из сессии и войдите снова (или переподключитесь по SSH), затем продолжите подготовку (sprut setup resume).",
-        "en": "Log out and log in again (or reconnect over SSH), then continue setup (sprut setup resume)."
+        "en": "Log out and log in again (or reconnect over SSH), then continue setup (sprut setup resume).",
+        "uk": "Вийдіть із сесії та ввійдіть знову (або перепідключіться через SSH), потім продовжте підготовку (sprut setup resume)."
       },
       "retryable": false,
       "cli_exit_code": 5,
@@ -320,11 +362,13 @@
       "code": "PLAN_STALE",
       "description": {
         "ru": "Фактическое состояние изменилось после построения плана; согласие к нему больше не применимо.",
-        "en": "The actual state changed after the plan was built; the consent no longer applies."
+        "en": "The actual state changed after the plan was built; the consent no longer applies.",
+        "uk": "Фактичний стан змінився після побудови плану; згода до нього більше не застосовна."
       },
       "next_action": {
         "ru": "Постройте новый план и согласуйте его заново.",
-        "en": "Build a new plan and approve it again."
+        "en": "Build a new plan and approve it again.",
+        "uk": "Побудуйте новий план і погодьте його заново."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -334,12 +378,14 @@
     {
       "code": "IMAGE_NOT_ALLOWED",
       "description": {
-        "ru": "Образ не входит в allowlist или не задан неизменяемым digest.",
-        "en": "The image is not in the allowlist or is not pinned by an immutable digest."
+        "ru": "Образа нет в списке одобренных образов Sprut, или он не закреплён за точной версией (digest).",
+        "en": "The image is not on the list of images approved for Sprut or is not pinned to an exact version (digest).",
+        "uk": "Образу немає в списку схвалених образів Sprut, або його не закріплено за точною версією (digest)."
       },
       "next_action": {
-        "ru": "Используйте образ из встроенного allowlist; для нового образа обновите клиент.",
-        "en": "Use an image from the built-in allowlist; update the client to get a new image."
+        "ru": "Используйте одобренный образ; чтобы получить новый образ, обновите Sprut.",
+        "en": "Use an approved image; to get a new image, update Sprut.",
+        "uk": "Використовуйте схвалений образ; щоб отримати новий образ, оновіть Sprut."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -350,11 +396,13 @@
       "code": "MANIFEST_POLICY_VIOLATION",
       "description": {
         "ru": "Manifest задачи нарушает политику: произвольный образ, Dockerfile, mount, socket, privileged, shell или URL.",
-        "en": "The task manifest violates the policy: arbitrary image, Dockerfile, mount, socket, privileged, shell or URL."
+        "en": "The task manifest violates the policy: arbitrary image, Dockerfile, mount, socket, privileged, shell or URL.",
+        "uk": "Manifest завдання порушує політику: довільний образ, Dockerfile, mount, socket, privileged, shell або URL."
       },
       "next_action": {
         "ru": "Исправьте manifest: допускаются только разрешённые entrypoints одобренных образов.",
-        "en": "Fix the manifest: only allowed entrypoints of approved images are permitted."
+        "en": "Fix the manifest: only allowed entrypoints of approved images are permitted.",
+        "uk": "Виправте manifest: допускаються лише дозволені entrypoints схвалених образів."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -364,12 +412,14 @@
     {
       "code": "SMOKE_TEST_FAILED",
       "description": {
-        "ru": "Диагностический контейнер не прошёл проверку (вычисления, запись и чтение состояния, logs, stop).",
-        "en": "The diagnostic container failed its check (compute, state write/read, logs, stop)."
+        "ru": "Диагностический контейнер не прошёл проверку (вычисления, запись и чтение данных, журнал, остановка).",
+        "en": "The diagnostic container failed its check (computation, saving and reading data, logs, stopping).",
+        "uk": "Діагностичний контейнер не пройшов перевірку (обчислення, запис і читання даних, журнал, зупинка)."
       },
       "next_action": {
-        "ru": "Экспортируйте диагностику, проверьте Docker Engine и повторите подготовку.",
-        "en": "Export diagnostics, check Docker Engine and run setup again."
+        "ru": "Выгрузите диагностику, проверьте Docker Engine и повторите подготовку.",
+        "en": "Export diagnostics, check Docker Engine and run setup again.",
+        "uk": "Вивантажте діагностику, перевірте Docker Engine і повторіть підготовку."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -380,11 +430,13 @@
       "code": "CUDA_UNAVAILABLE",
       "description": {
         "ru": "CUDA непригодна: реальный шаг вычислений на GPU внутри контейнера не прошёл.",
-        "en": "CUDA is not usable: a real compute step on the GPU inside the container failed."
+        "en": "CUDA is not usable: a real compute step on the GPU inside the container failed.",
+        "uk": "CUDA непридатна: реальний крок обчислень на GPU всередині контейнера не пройшов."
       },
       "next_action": {
         "ru": "Проверьте драйвер NVIDIA и NVIDIA Container Toolkit. Политика auto может использовать CPU.",
-        "en": "Check the NVIDIA driver and the NVIDIA Container Toolkit. The auto policy can use the CPU."
+        "en": "Check the NVIDIA driver and the NVIDIA Container Toolkit. The auto policy can use the CPU.",
+        "uk": "Перевірте драйвер NVIDIA та NVIDIA Container Toolkit. Політика auto може використати CPU."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -395,11 +447,13 @@
       "code": "DEVICE_UNAVAILABLE",
       "description": {
         "ru": "Запрошенное устройство недоступно; переход на другое устройство не выполняется.",
-        "en": "The requested device is unavailable; there is no fallback to another device."
+        "en": "The requested device is unavailable; there is no fallback to another device.",
+        "uk": "Запитаний пристрій недоступний; перехід на інший пристрій не виконується."
       },
       "next_action": {
         "ru": "Выберите политику устройства auto или cpu либо устраните причину недоступности устройства.",
-        "en": "Choose the auto or cpu device policy, or fix the reason the device is unavailable."
+        "en": "Choose the auto or cpu device policy, or fix the reason the device is unavailable.",
+        "uk": "Виберіть політику пристрою auto або cpu або усуньте причину недоступності пристрою."
       },
       "retryable": false,
       "cli_exit_code": 6,
@@ -410,11 +464,13 @@
       "code": "MEMORY_BUDGET",
       "description": {
         "ru": "Потребность в памяти превышает бюджет с учётом запаса 20%.",
-        "en": "The memory requirement exceeds the budget including the 20% reserve."
+        "en": "The memory requirement exceeds the budget including the 20% reserve.",
+        "uk": "Потреба в пам’яті перевищує бюджет з урахуванням запасу 20%."
       },
       "next_action": {
         "ru": "Уменьшите context, выберите другое устройство, квантованную или меньшую модель либо увеличьте лимиты.",
-        "en": "Use a smaller context, another device, a quantized or smaller model, or raise the limits."
+        "en": "Use a smaller context, another device, a quantized or smaller model, or raise the limits.",
+        "uk": "Зменште context, виберіть інший пристрій, квантовану або меншу модель або збільште ліміти."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -425,11 +481,13 @@
       "code": "MODEL_INTEGRITY_FAILED",
       "description": {
         "ru": "Веса, tokenizer или chat template модели повреждены: hash не совпадает.",
-        "en": "The model weights, tokenizer or chat template are damaged: the hash does not match."
+        "en": "The model weights, tokenizer or chat template are damaged: the hash does not match.",
+        "uk": "Ваги, tokenizer або chat template моделі пошкоджено: hash не збігається."
       },
       "next_action": {
         "ru": "Удалите модель и добавьте её заново.",
-        "en": "Remove the model and add it again."
+        "en": "Remove the model and add it again.",
+        "uk": "Видаліть модель і додайте її заново."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -440,11 +498,13 @@
       "code": "MODEL_IN_USE",
       "description": {
         "ru": "Модель используется (загружена в память или нужна задаче) и не может быть удалена.",
-        "en": "The model is in use (loaded or needed by a task) and cannot be removed."
+        "en": "The model is in use (loaded or needed by a task) and cannot be removed.",
+        "uk": "Модель використовується (завантажена в пам’ять або потрібна завданню) і не може бути видалена."
       },
       "next_action": {
         "ru": "Выгрузите модель или дождитесь завершения задач, затем повторите.",
-        "en": "Unload the model or wait for the tasks to finish, then try again."
+        "en": "Unload the model or wait for the tasks to finish, then try again.",
+        "uk": "Вивантажте модель або дочекайтеся завершення завдань, потім повторіть."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -455,11 +515,13 @@
       "code": "MODEL_FORMAT_UNSUPPORTED",
       "description": {
         "ru": "Формат модели не поддерживается; pickle-форматы (.bin, .pt, .pth, .ckpt) не принимаются.",
-        "en": "The model format is not supported; pickle formats (.bin, .pt, .pth, .ckpt) are not accepted."
+        "en": "The model format is not supported; pickle formats (.bin, .pt, .pth, .ckpt) are not accepted.",
+        "uk": "Формат моделі не підтримується; pickle-формати (.bin, .pt, .pth, .ckpt) не приймаються."
       },
       "next_action": {
         "ru": "Используйте веса safetensors с config и tokenizer или одиночный файл GGUF.",
-        "en": "Use safetensors weights with config and tokenizer, or a single GGUF file."
+        "en": "Use safetensors weights with config and tokenizer, or a single GGUF file.",
+        "uk": "Використовуйте ваги safetensors з config і tokenizer або одиночний файл GGUF."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -470,11 +532,13 @@
       "code": "MODEL_ARCH_UNSUPPORTED",
       "description": {
         "ru": "Архитектура модели не поддерживается локальным backend.",
-        "en": "The model architecture is not supported by the local backend."
+        "en": "The model architecture is not supported by the local backend.",
+        "uk": "Архітектура моделі не підтримується локальним backend."
       },
       "next_action": {
         "ru": "Выберите модель поддерживаемой архитектуры.",
-        "en": "Choose a model with a supported architecture."
+        "en": "Choose a model with a supported architecture.",
+        "uk": "Виберіть модель підтримуваної архітектури."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -485,11 +549,13 @@
       "code": "MODEL_REMOTE_CODE_REQUIRED",
       "description": {
         "ru": "Модель требует исполнения стороннего кода (trust_remote_code); такие модели отклоняются.",
-        "en": "The model requires executing third-party code (trust_remote_code); such models are rejected."
+        "en": "The model requires executing third-party code (trust_remote_code); such models are rejected.",
+        "uk": "Модель потребує виконання стороннього коду (trust_remote_code); такі моделі відхиляються."
       },
       "next_action": {
         "ru": "Выберите модель, которой не нужен сторонний код.",
-        "en": "Choose a model that does not need third-party code."
+        "en": "Choose a model that does not need third-party code.",
+        "uk": "Виберіть модель, якій не потрібен сторонній код."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -500,11 +566,13 @@
       "code": "MODEL_TEMPLATE_MISSING",
       "description": {
         "ru": "У модели нет chat template.",
-        "en": "The model has no chat template."
+        "en": "The model has no chat template.",
+        "uk": "Модель не має chat template."
       },
       "next_action": {
         "ru": "Выберите встроенный шаблон или используйте модель только в режиме generate.",
-        "en": "Choose a built-in template or use the model in generate mode only."
+        "en": "Choose a built-in template or use the model in generate mode only.",
+        "uk": "Виберіть вбудований шаблон або використовуйте модель лише в режимі generate."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -515,11 +583,13 @@
       "code": "MODEL_SOURCE_AUTH_REQUIRED",
       "description": {
         "ru": "Репозиторий модели закрыт и требует токен доступа.",
-        "en": "The model repository is private and needs an access token."
+        "en": "The model repository is private and needs an access token.",
+        "uk": "Репозиторій моделі закритий і потребує токена доступу."
       },
       "next_action": {
         "ru": "Войдите в Hugging Face (sprut model hf-login или в настройках Sprut Desktop) и повторите.",
-        "en": "Log in to Hugging Face (sprut model hf-login or in Sprut Desktop settings) and try again."
+        "en": "Log in to Hugging Face (sprut model hf-login or in Sprut Desktop settings) and try again.",
+        "uk": "Увійдіть у Hugging Face (sprut model hf-login або в налаштуваннях Sprut Desktop) і повторіть."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -530,11 +600,13 @@
       "code": "MODEL_NOT_ALLOWED_IN_MODE",
       "description": {
         "ru": "Модель нельзя использовать в текущем режиме: непроверенные модели работают только в single.",
-        "en": "The model cannot be used in the current mode: unverified models work only in single mode."
+        "en": "The model cannot be used in the current mode: unverified models work only in single mode.",
+        "uk": "Модель не можна використовувати в поточному режимі: неперевірені моделі працюють лише в single."
       },
       "next_action": {
         "ru": "Переключитесь в режим single или выберите проверенную модель из каталога.",
-        "en": "Switch to single mode or choose a verified model from the catalog."
+        "en": "Switch to single mode or choose a verified model from the catalog.",
+        "uk": "Перейдіть у режим single або виберіть перевірену модель із каталогу."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -545,11 +617,13 @@
       "code": "PROFILE_LOCKED",
       "description": {
         "ru": "Профиль заблокирован другим процессом или операция уже выполняется.",
-        "en": "The profile is locked by another process or the operation is already running."
+        "en": "The profile is locked by another process or the operation is already running.",
+        "uk": "Профіль заблоковано іншим процесом або операція вже виконується."
       },
       "next_action": {
         "ru": "Дождитесь завершения текущей операции или проверьте её статус.",
-        "en": "Wait for the current operation to finish or check its status."
+        "en": "Wait for the current operation to finish or check its status.",
+        "uk": "Дочекайтеся завершення поточної операції або перевірте її стан."
       },
       "retryable": true,
       "cli_exit_code": 8,
@@ -559,12 +633,14 @@
     {
       "code": "DRAIN_TIMEOUT",
       "description": {
-        "ru": "Задачи не завершились за время, отведённое на drain; узел остаётся в DRAINING, а шаг плана, который остановил бы дистрибутив Sprut, не выполняется.",
-        "en": "Tasks did not finish within the drain timeout; the node stays in DRAINING, and a plan step that would stop the Sprut distribution is not run."
+        "ru": "Задачи Sprut не завершились за время, отведённое на их остановку; узел остаётся в состоянии остановки, а шаг подготовки, который остановил бы дистрибутив Sprut, не выполняется.",
+        "en": "Sprut tasks did not finish in the time allowed for stopping them; the node stays in the stopping state, and a setup step that would stop the Sprut distribution is not run.",
+        "uk": "Завдання Sprut не завершилися за час, відведений на їх зупинку; вузол залишається в стані зупинки, а крок підготовки, який зупинив би дистрибутив Sprut, не виконується."
       },
       "next_action": {
-        "ru": "Повторите drain с большим таймаутом или остановите задачи явно.",
-        "en": "Repeat the drain with a longer timeout or stop the tasks explicitly."
+        "ru": "Повторите с более долгим ожиданием или остановите задачи сами.",
+        "en": "Try again with a longer wait or stop the tasks yourself.",
+        "uk": "Повторіть із довшим очікуванням або зупиніть завдання самі."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -575,11 +651,13 @@
       "code": "AUTH_REJECTED",
       "description": {
         "ru": "Координатор отклонил идентичность узла (сертификат или допуск).",
-        "en": "The coordinator rejected the node identity (certificate or admission)."
+        "en": "The coordinator rejected the node identity (certificate or admission).",
+        "uk": "Координатор відхилив ідентичність вузла (сертифікат або допуск)."
       },
       "next_action": {
         "ru": "Проверьте сертификаты узла и допуск оператором.",
-        "en": "Check the node certificates and operator admission."
+        "en": "Check the node certificates and operator admission.",
+        "uk": "Перевірте сертифікати вузла та допуск оператором."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -590,11 +668,13 @@
       "code": "VERSION_MISMATCH",
       "description": {
         "ru": "Версия протокола или схемы несовместима.",
-        "en": "The protocol or schema version is incompatible."
+        "en": "The protocol or schema version is incompatible.",
+        "uk": "Версія протоколу або схеми несумісна."
       },
       "next_action": {
         "ru": "Обновите клиент или координатор до совместимых версий.",
-        "en": "Update the client or the coordinator to compatible versions."
+        "en": "Update the client or the coordinator to compatible versions.",
+        "uk": "Оновіть клієнт або координатор до сумісних версій."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -605,11 +685,13 @@
       "code": "COORDINATOR_UNREACHABLE",
       "description": {
         "ru": "Координатор недоступен.",
-        "en": "The coordinator is unreachable."
+        "en": "The coordinator is unreachable.",
+        "uk": "Координатор недоступний."
       },
       "next_action": {
         "ru": "Проверьте адрес координатора и сетевое подключение, затем повторите.",
-        "en": "Check the coordinator address and the network connection, then try again."
+        "en": "Check the coordinator address and the network connection, then try again.",
+        "uk": "Перевірте адресу координатора та мережеве підключення, потім повторіть."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -620,11 +702,13 @@
       "code": "DATA_HASH_MISMATCH",
       "description": {
         "ru": "Hash данных задачи не совпадает с указанным в manifest.",
-        "en": "The task data hash does not match the manifest."
+        "en": "The task data hash does not match the manifest.",
+        "uk": "Hash даних завдання не збігається із зазначеним у manifest."
       },
       "next_action": {
         "ru": "Получите данные задачи заново; если ошибка повторяется, сообщите оператору.",
-        "en": "Fetch the task data again; if the error repeats, inform the operator."
+        "en": "Fetch the task data again; if the error repeats, inform the operator.",
+        "uk": "Отримайте дані завдання заново; якщо помилка повторюється, повідомте оператора."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -635,11 +719,13 @@
       "code": "PEER_UNREACHABLE",
       "description": {
         "ru": "Другой участник группы недоступен.",
-        "en": "Another member of the group is unreachable."
+        "en": "Another member of the group is unreachable.",
+        "uk": "Інший учасник групи недоступний."
       },
       "next_action": {
         "ru": "Проверьте сеть LAN/VPN между узлами; координатор может начать новую попытку.",
-        "en": "Check the LAN/VPN between the nodes; the coordinator may start a new attempt."
+        "en": "Check the LAN/VPN between the nodes; the coordinator may start a new attempt.",
+        "uk": "Перевірте мережу LAN/VPN між вузлами; координатор може почати нову спробу."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -650,11 +736,13 @@
       "code": "PROFILE_EXPIRED",
       "description": {
         "ru": "Профиль производительности (TaskProfile или LinkProfile) устарел.",
-        "en": "The performance profile (TaskProfile or LinkProfile) has expired."
+        "en": "The performance profile (TaskProfile or LinkProfile) has expired.",
+        "uk": "Профіль продуктивності (TaskProfile або LinkProfile) застарів."
       },
       "next_action": {
         "ru": "Выполните профилирование заново.",
-        "en": "Run profiling again."
+        "en": "Run profiling again.",
+        "uk": "Виконайте профілювання заново."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -665,11 +753,13 @@
       "code": "PLAN_CONFLICT",
       "description": {
         "ru": "План попытки конфликтует с текущим состоянием или другим планом.",
-        "en": "The attempt plan conflicts with the current state or another plan."
+        "en": "The attempt plan conflicts with the current state or another plan.",
+        "uk": "План спроби конфліктує з поточним станом або іншим планом."
       },
       "next_action": {
         "ru": "Дождитесь нового плана от координатора.",
-        "en": "Wait for a new plan from the coordinator."
+        "en": "Wait for a new plan from the coordinator.",
+        "uk": "Дочекайтеся нового плану від координатора."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -680,11 +770,13 @@
       "code": "COUNT_MISMATCH",
       "description": {
         "ru": "Счётчики примеров или назначений не совпадают с планом попытки.",
-        "en": "Example or assignment counts do not match the attempt plan."
+        "en": "Example or assignment counts do not match the attempt plan.",
+        "uk": "Лічильники прикладів або призначень не збігаються з планом спроби."
       },
       "next_action": {
         "ru": "Сообщите оператору; попытка будет прервана.",
-        "en": "Inform the operator; the attempt will be aborted."
+        "en": "Inform the operator; the attempt will be aborted.",
+        "uk": "Повідомте оператора; спробу буде перервано."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -695,11 +787,13 @@
       "code": "NONFINITE_GRADIENT",
       "description": {
         "ru": "В градиенте обнаружено нечисловое значение (NaN или Inf).",
-        "en": "A non-finite value (NaN or Inf) was found in the gradient."
+        "en": "A non-finite value (NaN or Inf) was found in the gradient.",
+        "uk": "У градієнті виявлено нечислове значення (NaN або Inf)."
       },
       "next_action": {
         "ru": "Попытка прервана; продолжение возможно с последнего committed checkpoint по решению оператора.",
-        "en": "The attempt is aborted; it can resume from the last committed checkpoint at the operator's decision."
+        "en": "The attempt is aborted; it can resume from the last committed checkpoint at the operator's decision.",
+        "uk": "Спробу перервано; продовження можливе з останнього committed checkpoint за рішенням оператора."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -710,11 +804,13 @@
       "code": "COLLECTIVE_TIMEOUT",
       "description": {
         "ru": "Коллективная операция не завершилась в отведённое время.",
-        "en": "A collective operation did not complete in time."
+        "en": "A collective operation did not complete in time.",
+        "uk": "Колективна операція не завершилася у відведений час."
       },
       "next_action": {
         "ru": "Проверьте сеть между узлами; возобновление выполняется новой попыткой из committed checkpoint.",
-        "en": "Check the network between the nodes; work resumes as a new attempt from the committed checkpoint."
+        "en": "Check the network between the nodes; work resumes as a new attempt from the committed checkpoint.",
+        "uk": "Перевірте мережу між вузлами; відновлення виконується новою спробою з committed checkpoint."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -725,11 +821,13 @@
       "code": "CHECKPOINT_INCOMPLETE",
       "description": {
         "ru": "Контрольная точка неполна: не хватает файлов или подтверждений всех ranks.",
-        "en": "The checkpoint is incomplete: files or acknowledgements from all ranks are missing."
+        "en": "The checkpoint is incomplete: files or acknowledgements from all ranks are missing.",
+        "uk": "Контрольна точка неповна: бракує файлів або підтверджень усіх ranks."
       },
       "next_action": {
         "ru": "Используйте последний committed checkpoint.",
-        "en": "Use the last committed checkpoint."
+        "en": "Use the last committed checkpoint.",
+        "uk": "Використовуйте останній committed checkpoint."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -740,11 +838,13 @@
       "code": "STALE_ATTEMPT",
       "description": {
         "ru": "Сообщение относится к устаревшей попытке и не принимается.",
-        "en": "The message belongs to a stale attempt and is not accepted."
+        "en": "The message belongs to a stale attempt and is not accepted.",
+        "uk": "Повідомлення стосується застарілої спроби й не приймається."
       },
       "next_action": {
         "ru": "Действие не требуется: узел перейдёт к текущей попытке.",
-        "en": "No action needed: the node moves on to the current attempt."
+        "en": "No action needed: the node moves on to the current attempt.",
+        "uk": "Дія не потрібна: вузол перейде до поточної спроби."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -754,12 +854,14 @@
     {
       "code": "FOREIGN_RESOURCE",
       "description": {
-        "ru": "Ресурс, который Sprut собирался изменить (контейнер, volume, сеть или дистрибутив WSL), существует, но не принадлежит Sprut; ничего не изменено.",
-        "en": "A resource Sprut was about to change (container, volume, network or WSL distribution) exists but is not owned by Sprut; nothing was changed."
+        "ru": "Ресурс, который Sprut собирался изменить (контейнер, том, сеть или дистрибутив WSL), существует, но не принадлежит Sprut; ничего не изменено.",
+        "en": "A resource Sprut was about to change (container, volume, network or WSL distribution) exists but is not owned by Sprut; nothing was changed.",
+        "uk": "Ресурс, який Sprut збирався змінити (контейнер, том, мережа або дистрибутив WSL), існує, але не належить Sprut; нічого не змінено."
       },
       "next_action": {
         "ru": "Sprut не изменяет и не удаляет чужие ресурсы. Если конфликтующий ресурс вам не нужен, переименуйте или удалите его сами и повторите проверку.",
-        "en": "Sprut never changes or removes resources it does not own. If you do not need the conflicting resource, rename or remove it yourself, then run the check again."
+        "en": "Sprut never changes or removes resources it does not own. If you do not need the conflicting resource, rename or remove it yourself, then run the check again.",
+        "uk": "Sprut не змінює і не видаляє чужі ресурси. Якщо конфліктний ресурс вам не потрібен, перейменуйте або видаліть його самі та повторіть перевірку."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -769,12 +871,14 @@
     {
       "code": "ENGINE_TCP_EXPOSED",
       "description": {
-        "ru": "Docker Engine принимает подключения по TCP (в том числе на localhost); Sprut с таким engine не работает.",
-        "en": "Docker Engine accepts TCP connections (including on localhost); Sprut does not use such an engine."
+        "ru": "Docker Engine принимает подключения по TCP (в том числе на localhost); Sprut с таким Docker Engine не работает.",
+        "en": "Docker Engine accepts TCP connections (including on localhost); Sprut does not use such an engine.",
+        "uk": "Docker Engine приймає підключення по TCP (зокрема на localhost); Sprut з таким Docker Engine не працює."
       },
       "next_action": {
-        "ru": "Отключите TCP-адреса в настройках dockerd (hosts в daemon.json, флаги -H) так, чтобы остался только локальный unix-сокет, и повторите проверку. Sprut не меняет настройки существующего engine за вас.",
-        "en": "Remove the TCP addresses from the dockerd configuration (hosts in daemon.json, -H flags) so that only the local unix socket remains, then run the check again. Sprut does not change the settings of an existing engine for you."
+        "ru": "Отключите TCP-адреса в настройках dockerd (hosts в daemon.json, флаги -H) так, чтобы остался только локальный unix-сокет, и повторите проверку. Sprut не меняет настройки существующего Docker Engine за вас.",
+        "en": "Remove the TCP addresses from the dockerd configuration (hosts in daemon.json, -H flags) so that only the local unix socket remains, then run the check again. Sprut does not change the settings of an existing engine for you.",
+        "uk": "Вимкніть TCP-адреси в налаштуваннях dockerd (hosts у daemon.json, прапорці -H) так, щоб залишився лише локальний unix-сокет, і повторіть перевірку. Sprut не змінює налаштування наявного Docker Engine за вас."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -785,11 +889,13 @@
       "code": "PLAN_INVALID",
       "description": {
         "ru": "Документ плана установки нарушает контракт InstallationPlan; план не показан и не выполнен.",
-        "en": "The installation plan document violates the InstallationPlan contract; the plan was not shown or executed."
+        "en": "The installation plan document violates the InstallationPlan contract; the plan was not shown or executed.",
+        "uk": "Документ плану встановлення порушує контракт InstallationPlan; план не показано і не виконано."
       },
       "next_action": {
         "ru": "Повторите проверку. Если ошибка повторяется, выгрузите диагностику и сообщите о проблеме.",
-        "en": "Run the check again. If the error repeats, export diagnostics and report the problem."
+        "en": "Run the check again. If the error repeats, export diagnostics and report the problem.",
+        "uk": "Повторіть перевірку. Якщо помилка повторюється, вивантажте діагностику та повідомте про проблему."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -799,12 +905,14 @@
     {
       "code": "STEP_FAILED",
       "description": {
-        "ru": "Команда или действие шага плана не выполнились, и более точного кода причины для этого сбоя нет: программа завершилась с ненулевым кодом возврата, действие клиента не удалось либо (на Linux) программа не запустилась или не уложилась в отведённое время. Шаг не выполнен.",
-        "en": "A command or action of a plan step failed and no more specific reason code applies: a program exited with a non-zero status, a client action failed, or (on Linux) a program could not be started or did not finish in time. The step did not complete."
+        "ru": "Шаг подготовки не выполнен: программа, которую он запускает, завершилась с ошибкой, не запустилась или не уложилась в отведённое время, и более точной причины нет.",
+        "en": "A setup step did not complete: a program it runs failed, could not be started or did not finish in time, and there is no more specific reason.",
+        "uk": "Крок підготовки не виконано: програма, яку він запускає, завершилася з помилкою, не запустилася або не вклалася у відведений час, і точнішої причини немає."
       },
       "next_action": {
         "ru": "Повторите подготовку окружения: она начнётся с новой проверки состояния. Если ошибка повторяется, выгрузите диагностику и сообщите о проблеме.",
-        "en": "Run environment setup again; it starts with a new check of the host. If the error repeats, export diagnostics and report the problem."
+        "en": "Run environment setup again; it starts with a new check of the host. If the error repeats, export diagnostics and report the problem.",
+        "uk": "Повторіть підготовку середовища: вона почнеться з нової перевірки стану. Якщо помилка повторюється, вивантажте діагностику та повідомте про проблему."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -814,12 +922,14 @@
     {
       "code": "WSL_COMMAND_FAILED",
       "description": {
-        "ru": "Не удалось выполнить wsl.exe или команду внутри дистрибутива Sprut: процесс, запущенный через wsl.exe, не запустился, не завершился за отведённое время или завершился с кодом возврата вне 0–255 (ошибка самого wsl.exe, например -1); либо проверка внутри дистрибутива не дала полного ответа (ненулевой код или неполный вывод). Это не свидетельство повреждения дистрибутива: он не считается повреждённым (WSL_DISTRO_BROKEN) и из-за этого не удаляется.",
-        "en": "wsl.exe or a command inside the Sprut distribution could not be run: a process started through wsl.exe did not start, did not finish in time or ended with an exit status outside 0-255 (an error of wsl.exe itself, for example -1); or a probe inside the distribution gave no complete answer (a non-zero status or incomplete output). This is not evidence of a damaged distribution: it is not treated as broken (WSL_DISTRO_BROKEN) and is never removed because of it."
+        "ru": "Sprut не смог выполнить wsl.exe или команду внутри дистрибутива Sprut, команда не завершилась за отведённое время или не дала полного ответа. Это не означает, что дистрибутив повреждён, и из-за этой ошибки он не удаляется.",
+        "en": "Sprut could not run wsl.exe or a command inside the Sprut distribution, the command did not finish in time, or it gave no complete answer. This does not mean that the distribution is damaged, and it is never removed because of this error.",
+        "uk": "Sprut не зміг виконати wsl.exe або команду всередині дистрибутива Sprut, команда не завершилася за відведений час або не дала повної відповіді. Це не означає, що дистрибутив пошкоджено, і через цю помилку він не видаляється."
       },
       "next_action": {
         "ru": "Повторите проверку. Если ошибка повторяется, перезапустите WSL или компьютер сами, затем выгрузите диагностику.",
-        "en": "Run the check again. If the error repeats, restart WSL or the computer yourself, then export diagnostics."
+        "en": "Run the check again. If the error repeats, restart WSL or the computer yourself, then export diagnostics.",
+        "uk": "Повторіть перевірку. Якщо помилка повторюється, перезапустіть WSL або комп’ютер самі, потім вивантажте діагностику."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -829,12 +939,14 @@
     {
       "code": "ENGINE_COMMAND_FAILED",
       "description": {
-        "ru": "Команда Docker Engine (запрос к API или вызов docker) не выполнилась, не завершилась за отведённое время или вернула ошибку без более точной причины. Это не означает, что daemon остановлен (ENGINE_DAEMON_STOPPED).",
-        "en": "A Docker Engine command (an API request or a docker call) could not be run, did not finish in time or failed without a more specific reason. It does not mean that the daemon is stopped (ENGINE_DAEMON_STOPPED)."
+        "ru": "Команда Docker Engine не выполнилась, не завершилась за отведённое время или вернула ошибку без более точной причины. Это не означает, что Docker Engine остановлен.",
+        "en": "A Docker Engine command failed, did not finish in time or returned an error without a more specific reason. It does not mean that Docker Engine is stopped.",
+        "uk": "Команда Docker Engine не виконалася, не завершилася за відведений час або повернула помилку без точнішої причини. Це не означає, що Docker Engine зупинено."
       },
       "next_action": {
         "ru": "Повторите операцию. Если ошибка повторяется, проверьте состояние Docker Engine и выгрузите диагностику.",
-        "en": "Try the operation again. If the error repeats, check the state of Docker Engine and export diagnostics."
+        "en": "Try the operation again. If the error repeats, check the state of Docker Engine and export diagnostics.",
+        "uk": "Повторіть операцію. Якщо помилка повторюється, перевірте стан Docker Engine і вивантажте діагностику."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -844,12 +956,14 @@
     {
       "code": "ELEVATED_STEP_FAILED",
       "description": {
-        "ru": "Помощник с правами администратора запустился, но шаг плана завершился с ошибкой, помощник не сообщил корректный результат или не завершился за отведённое ему время (60 минут). Это не отсутствие прав (PRIVILEGE_REQUIRED) и не отказ пользователя (ELEVATION_DECLINED).",
-        "en": "The elevated helper ran, but a plan step failed, the helper reported no valid result, or it did not exit within its time limit (60 minutes). This is neither missing privileges (PRIVILEGE_REQUIRED) nor a decline by the user (ELEVATION_DECLINED)."
+        "ru": "Помощник с правами администратора запустился, но шаг подготовки не завершился: шаг завершился с ошибкой, помощник не сообщил корректный результат или не уложился в отведённое время. Это не означает, что прав не хватило или что запрос был отклонён.",
+        "en": "The helper with administrator rights started, but a setup step did not complete: the step failed, the helper did not report a valid result, or it did not finish in the time allowed. This does not mean that rights were missing or that the request was declined.",
+        "uk": "Помічник із правами адміністратора запустився, але крок підготовки не завершився: крок завершився з помилкою, помічник не повідомив коректного результату або не вклався у відведений час. Це не означає, що прав забракло чи що запит було відхилено."
       },
       "next_action": {
         "ru": "Повторите подготовку окружения: она начнётся с новой проверки состояния. Если ошибка повторяется, выгрузите диагностику и сообщите о проблеме.",
-        "en": "Run environment setup again; it starts with a new check of the host. If the error repeats, export diagnostics and report the problem."
+        "en": "Run environment setup again; it starts with a new check of the host. If the error repeats, export diagnostics and report the problem.",
+        "uk": "Повторіть підготовку середовища: вона почнеться з нової перевірки стану. Якщо помилка повторюється, вивантажте діагностику та повідомте про проблему."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -859,12 +973,14 @@
     {
       "code": "ELEVATION_UNAVAILABLE",
       "description": {
-        "ru": "Помощник с правами администратора недоступен: его нет в установке Sprut или его не удаётся запустить. Шаг не выполнялся, запрос прав не показывался.",
-        "en": "The elevated helper is unavailable: it is missing from the Sprut installation or cannot be started. The step was not run and no privilege request was shown."
+        "ru": "Помощник с правами администратора недоступен: его нет в установке Sprut или его не удаётся запустить. Шаг не выполнялся, запрос прав администратора не показывался.",
+        "en": "The helper with administrator rights is unavailable: it is missing from the Sprut installation or cannot be started. The step was not run and no request for administrator rights was shown.",
+        "uk": "Помічник із правами адміністратора недоступний: його немає в установленні Sprut або його не вдається запустити. Крок не виконувався, запит прав адміністратора не показувався."
       },
       "next_action": {
         "ru": "Восстановите или переустановите Sprut Desktop из официального установщика, затем повторите подготовку окружения.",
-        "en": "Repair or reinstall Sprut Desktop from the official installer, then run environment setup again."
+        "en": "Repair or reinstall Sprut Desktop from the official installer, then run environment setup again.",
+        "uk": "Відновіть або перевстановіть Sprut Desktop з офіційного інсталятора, потім повторіть підготовку середовища."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -874,12 +990,14 @@
     {
       "code": "ELEVATION_DECLINED",
       "description": {
-        "ru": "Пользователь отклонил запрос прав администратора: запрос UAC Windows или собственный запрос помощника Sprut. Ни один шаг группы не выполнялся, подготовка отменена.",
-        "en": "The user declined the administrator prompt: the Windows UAC prompt or the Sprut helper's own prompt. No step of the batch was run; setup was cancelled."
+        "ru": "Пользователь отклонил запрос прав администратора: запрос UAC Windows или собственный запрос помощника Sprut. Ни один шаг этой группы не выполнялся, подготовка отменена.",
+        "en": "The user declined the request for administrator rights: the Windows UAC prompt or the Sprut helper's own prompt. No step of this group was run; setup was cancelled.",
+        "uk": "Користувач відхилив запит прав адміністратора: запит UAC Windows або власний запит помічника Sprut. Жоден крок цієї групи не виконувався, підготовку скасовано."
       },
       "next_action": {
         "ru": "Чтобы продолжить, запустите подготовку снова и подтвердите запрос Windows для шагов, которым нужны права администратора.",
-        "en": "To continue, start setup again and approve the Windows prompt for the steps that need administrator rights."
+        "en": "To continue, start setup again and approve the Windows prompt for the steps that need administrator rights.",
+        "uk": "Щоб продовжити, запустіть підготовку знову й підтвердьте запит Windows для кроків, яким потрібні права адміністратора."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -889,12 +1007,14 @@
     {
       "code": "ELEVATION_GRANT_INVALID",
       "description": {
-        "ru": "Разрешение на повышение прав не соответствует согласованному плану: другой план, шаги не образуют группу этого плана (другой порядок, пропуск, лишний шаг или не все шаги группы) или не совпадает хеш шагов; либо идентификатор текущей загрузки отсутствует или имеет неверный формат (на Windows не прочитаны ни значение BootId, ни его замена — volatile-ключ Sprut, поэтому разрешение не выдано). Запрос прав не показывался, ничего не выполнялось.",
-        "en": "The elevation grant does not match the consented plan: another plan, steps that are not a batch of this plan (another order, a gap, an extra step or part of a batch) or a different steps hash; or the identity of the current boot is missing or malformed (on Windows neither the BootId value nor its fallback, the volatile Sprut key, could be read, so no grant was issued). No privilege prompt was shown and nothing was run."
+        "ru": "Sprut остановился до запроса прав администратора: запрос не соответствует согласованному плану подготовки или Sprut не смог проверить, перезагружался ли компьютер после согласования плана. Запрос прав администратора не показывался, ничего не изменено.",
+        "en": "Sprut stopped before asking for administrator rights: the request did not match the setup plan you approved, or Sprut could not check whether the computer has restarted since the plan was approved. No request for administrator rights was shown and nothing was changed.",
+        "uk": "Sprut зупинився до запиту прав адміністратора: запит не відповідає погодженому плану підготовки або Sprut не зміг перевірити, чи перезавантажувався комп’ютер після погодження плану. Запит прав адміністратора не показувався, нічого не змінено."
       },
       "next_action": {
-        "ru": "Запустите подготовку снова: план будет перепроверен и понадобится новое согласие. Если ошибка повторяется, экспортируйте диагностику и сообщите о ней.",
-        "en": "Start setup again: the plan is re-checked and needs a new consent. If the error repeats, export diagnostics and report it."
+        "ru": "Запустите подготовку снова: план будет проверен заново и понадобится новое согласие. Если ошибка повторяется, выгрузите диагностику и сообщите о проблеме.",
+        "en": "Start setup again: the plan is checked again and needs a new approval. If the error repeats, export diagnostics and report the problem.",
+        "uk": "Запустіть підготовку знову: план буде перевірено заново й знадобиться нова згода. Якщо помилка повторюється, вивантажте діагностику та повідомте про проблему."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -904,12 +1024,14 @@
     {
       "code": "ELEVATION_GRANT_EXPIRED",
       "description": {
-        "ru": "Разрешение на повышение прав больше не действует: оно уже использовано, с момента выдачи прошло больше 30 секунд или после выдачи были перезагрузка, возобновление, перезапуск приложения либо новое согласие. Запрос прав не показывался, ничего не выполнялось.",
-        "en": "The elevation grant is no longer valid: it was already used, more than 30 seconds passed since it was issued, or a reboot, resume, application restart or new consent happened after it was issued. No privilege prompt was shown and nothing was run."
+        "ru": "Разрешение на запрос прав администратора больше не действует: оно уже использовано, прошло слишком много времени или после его выдачи компьютер перезагружался или выходил из сна, приложение перезапускалось либо план был согласован заново. Запрос прав администратора не показывался, ничего не изменено.",
+        "en": "The permission to ask for administrator rights is no longer valid: it was already used, too much time passed, or since then the computer restarted or woke from sleep, the application restarted or the plan was approved again. No request for administrator rights was shown and nothing was changed.",
+        "uk": "Дозвіл на запит прав адміністратора більше не діє: його вже використано, минуло забагато часу або після його видачі комп’ютер перезавантажувався чи виходив зі сну, застосунок перезапускався або план було погоджено заново. Запит прав адміністратора не показувався, нічого не змінено."
       },
       "next_action": {
-        "ru": "Запустите подготовку снова: план будет перепроверен и понадобится новое согласие.",
-        "en": "Start setup again: the plan is re-checked and needs a new consent."
+        "ru": "Запустите подготовку снова: план будет проверен заново и понадобится новое согласие.",
+        "en": "Start setup again: the plan is checked again and needs a new approval.",
+        "uk": "Запустіть підготовку знову: план буде перевірено заново й знадобиться нова згода."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -920,11 +1042,13 @@
       "code": "SECRET_STORE_FAILED",
       "description": {
         "ru": "Защищённое хранилище секретов ОС не смогло сохранить, прочитать или удалить секрет (Windows: защищённое хранилище ОС; Linux: файл с правами 0600). Значение секрета не попадает в журнал и диагностику.",
-        "en": "The OS secret storage failed to store, read or delete a secret (Windows: the protected OS storage; Linux: a file with mode 0600). The secret value is never written to logs or diagnostics."
+        "en": "The OS secret storage failed to store, read or delete a secret (Windows: the protected OS storage; Linux: a file with mode 0600). The secret value is never written to logs or diagnostics.",
+        "uk": "Захищене сховище секретів ОС не змогло зберегти, прочитати або видалити секрет (Windows: захищене сховище ОС; Linux: файл із правами 0600). Значення секрету не потрапляє до журналу та діагностики."
       },
       "next_action": {
         "ru": "Повторите операцию. Если ошибка повторяется, проверьте доступ к профилю пользователя и каталогу состояния Sprut и выгрузите диагностику.",
-        "en": "Try the operation again. If the error repeats, check access to the user profile and the Sprut state directory and export diagnostics."
+        "en": "Try the operation again. If the error repeats, check access to the user profile and the Sprut state directory and export diagnostics.",
+        "uk": "Повторіть операцію. Якщо помилка повторюється, перевірте доступ до профілю користувача та каталогу стану Sprut і вивантажте діагностику."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -934,12 +1058,14 @@
     {
       "code": "PACKAGE_INSTALL_FAILED",
       "description": {
-        "ru": "Команда apt-get install завершилась с ошибкой в дистрибутиве Sprut или на Linux-хосте: пакеты не удалось загрузить или установить. Индекс репозитория при этом был получен (иначе это SOURCE_UNAVAILABLE).",
-        "en": "apt-get install failed inside the Sprut distribution or on the Linux host: packages could not be downloaded or installed. The repository index had been fetched (otherwise it is SOURCE_UNAVAILABLE)."
+        "ru": "Установка пакетов через apt-get завершилась с ошибкой в дистрибутиве Sprut или на этом Linux-компьютере: пакеты не удалось загрузить или установить.",
+        "en": "Installing packages with apt-get failed in the Sprut distribution or on this Linux computer: the packages could not be downloaded or installed.",
+        "uk": "Встановлення пакетів через apt-get завершилося з помилкою в дистрибутиві Sprut або на цьому Linux-комп’ютері: пакети не вдалося завантажити або встановити."
       },
       "next_action": {
         "ru": "Проверьте подключение к сети и состояние пакетов (незавершённая установка, конфликтующие пакеты, блокировка dpkg), затем повторите подготовку окружения. Sprut не удаляет и не заменяет конфликтующие пакеты сам. Если ошибка повторяется, выгрузите диагностику.",
-        "en": "Check the network connection and the package state (an unfinished installation, conflicting packages, a dpkg lock), then run environment setup again. Sprut never removes or replaces conflicting packages by itself. If the error repeats, export diagnostics."
+        "en": "Check the network connection and the package state (an unfinished installation, conflicting packages, a dpkg lock), then run environment setup again. Sprut never removes or replaces conflicting packages by itself. If the error repeats, export diagnostics.",
+        "uk": "Перевірте підключення до мережі та стан пакетів (незавершене встановлення, конфліктні пакети, блокування dpkg), потім повторіть підготовку середовища. Sprut не видаляє і не замінює конфліктні пакети сам. Якщо помилка повторюється, вивантажте діагностику."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -949,12 +1075,14 @@
     {
       "code": "PROBE_FAILED",
       "description": {
-        "ru": "Проверку состояния хоста не удалось выполнить: команда проверки или запрос к системе не выполнились, не уложились в отведённое время либо вернули неполный ответ. Это не свидетельство о состоянии хоста; план по такой проверке не строится.",
-        "en": "A check of the host state could not be performed: a probe command or a system query did not run, did not finish in time or returned an incomplete answer. This is not evidence about the host; no plan is built from such a check."
+        "ru": "Sprut не смог проверить состояние этого компьютера: проверка не выполнилась, не уложилась в отведённое время или вернула неполный ответ. Это ничего не говорит о самом компьютере; план по такой проверке не строится.",
+        "en": "Sprut could not check the state of this computer: a check did not run, did not finish in time or returned an incomplete answer. This says nothing about the computer itself; no plan is built from such a check.",
+        "uk": "Sprut не зміг перевірити стан цього комп’ютера: перевірка не виконалася, не вклалася у відведений час або повернула неповну відповідь. Це нічого не говорить про сам комп’ютер; план за такою перевіркою не будується."
       },
       "next_action": {
         "ru": "Повторите проверку. Если ошибка повторяется, выгрузите диагностику и сообщите о проблеме.",
-        "en": "Run the check again. If the error repeats, export diagnostics and report the problem."
+        "en": "Run the check again. If the error repeats, export diagnostics and report the problem.",
+        "uk": "Повторіть перевірку. Якщо помилка повторюється, вивантажте діагностику та повідомте про проблему."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -964,12 +1092,14 @@
     {
       "code": "LOCAL_STORAGE_FAILED",
       "description": {
-        "ru": "Клиент не смог записать собственные файлы (загруженный файл в каталоге загрузок, копию rootfs, проверенную копию): отказано в доступе или ошибка ввода-вывода. Если система сообщила, что на диске закончилось место, это INSUFFICIENT_DISK, а не этот код.",
-        "en": "The client could not write its own files (the staged download, the rootfs copy, a verified copy): access was denied or an I/O error occurred. When the system reported that the disk is full it is INSUFFICIENT_DISK, not this code."
+        "ru": "Sprut не смог записать собственные файлы (загруженные файлы и их проверенные копии): отказано в доступе или произошла ошибка чтения или записи диска. Нехватка места на диске сообщается отдельной ошибкой.",
+        "en": "Sprut could not write its own files (downloaded files and their checked copies): access was denied or a disk read or write error occurred. A full disk is reported as a separate error.",
+        "uk": "Sprut не зміг записати власні файли (завантажені файли та їх перевірені копії): відмовлено в доступі або сталася помилка читання чи запису диска. Про нестачу місця на диску повідомляє окрема помилка."
       },
       "next_action": {
         "ru": "Проверьте права доступа к каталогу данных Sprut и состояние диска, затем повторите подготовку окружения. Если ошибка повторяется, выгрузите диагностику.",
-        "en": "Check the access rights of the Sprut data directory and the health of the disk, then run environment setup again. If the error repeats, export diagnostics."
+        "en": "Check the access rights of the Sprut data directory and the health of the disk, then run environment setup again. If the error repeats, export diagnostics.",
+        "uk": "Перевірте права доступу до каталогу даних Sprut і стан диска, потім повторіть підготовку середовища. Якщо помилка повторюється, вивантажте діагностику."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -979,12 +1109,14 @@
     {
       "code": "ENGINE_DOCKER_DESKTOP",
       "description": {
-        "ru": "Docker Engine, доступный клиенту, сообщает о себе как Docker Desktop (на Windows — в дистрибутиве Sprut включена интеграция Docker Desktop с WSL). Sprut такой engine не использует и ничего в нём не изменяет.",
-        "en": "The Docker Engine the client reaches identifies itself as Docker Desktop (on Windows: the Docker Desktop WSL integration is enabled for the Sprut distribution). Sprut does not use such an engine and changes nothing in it."
+        "ru": "Docker Engine, к которому подключается Sprut, сообщает о себе как Docker Desktop (на Windows — для дистрибутива Sprut включена интеграция Docker Desktop с WSL). Sprut его не использует и ничего в нём не меняет.",
+        "en": "The Docker Engine that Sprut connects to identifies itself as Docker Desktop (on Windows: the Docker Desktop WSL integration is enabled for the Sprut distribution). Sprut does not use it and changes nothing in it.",
+        "uk": "Docker Engine, до якого підключається Sprut, повідомляє про себе як Docker Desktop (на Windows — для дистрибутива Sprut увімкнено інтеграцію Docker Desktop з WSL). Sprut його не використовує і нічого в ньому не змінює."
       },
       "next_action": {
         "ru": "На Windows отключите интеграцию Docker Desktop с WSL для дистрибутива Sprut (Docker Desktop: Settings, Resources, WSL integration) и повторите проверку. На Linux используйте Docker Engine, а не Docker Desktop. Sprut не изменяет настройки Docker Desktop за вас.",
-        "en": "On Windows disable the Docker Desktop WSL integration for the Sprut distribution (Docker Desktop: Settings, Resources, WSL integration) and run the check again. On Linux use Docker Engine, not Docker Desktop. Sprut does not change Docker Desktop settings for you."
+        "en": "On Windows disable the Docker Desktop WSL integration for the Sprut distribution (Docker Desktop: Settings, Resources, WSL integration) and run the check again. On Linux use Docker Engine, not Docker Desktop. Sprut does not change Docker Desktop settings for you.",
+        "uk": "На Windows вимкніть інтеграцію Docker Desktop з WSL для дистрибутива Sprut (Docker Desktop: Settings, Resources, WSL integration) і повторіть перевірку. На Linux використовуйте Docker Engine, а не Docker Desktop. Sprut не змінює налаштування Docker Desktop за вас."
       },
       "retryable": false,
       "cli_exit_code": 1,
@@ -995,17 +1127,36 @@
       "code": "WSL_RESOURCES_MISMATCH",
       "severity": "warning",
       "description": {
-        "ru": "Фактические ресурсы WSL VM (память или число процессоров, прочитанные внутри дистрибутива Sprut) отличаются от значений, заданных в .wslconfig. Бюджет задач считается по фактическим ресурсам.",
-        "en": "The actual WSL VM resources (memory or processor count, read inside the Sprut distribution) differ from the values set in .wslconfig. Task budgets use the actual resources."
+        "ru": "Фактические ресурсы виртуальной машины WSL (память или число процессоров, прочитанные внутри дистрибутива Sprut) отличаются от значений, заданных в .wslconfig. Лимиты задач считаются по фактическим ресурсам.",
+        "en": "The actual resources of the WSL virtual machine (memory or number of processors, read inside the Sprut distribution) differ from the values set in .wslconfig. Task limits are based on the actual resources.",
+        "uk": "Фактичні ресурси віртуальної машини WSL (пам’ять або кількість процесорів, прочитані всередині дистрибутива Sprut) відрізняються від значень, заданих у .wslconfig. Ліміти завдань рахуються за фактичними ресурсами."
       },
       "next_action": {
         "ru": "Проверьте значения в настройках «Ресурсы WSL»: число процессоров не может превышать число логических процессоров компьютера, а новые значения действуют только после перезапуска WSL.",
-        "en": "Check the values in the WSL resources settings: the processor count cannot exceed the computer's logical processors, and new values take effect only after WSL is restarted."
+        "en": "Check the values in the WSL resources settings: the processor count cannot exceed the computer's logical processors, and new values take effect only after WSL is restarted.",
+        "uk": "Перевірте значення в налаштуваннях «Ресурси WSL»: кількість процесорів не може перевищувати кількість логічних процесорів комп’ютера, а нові значення діють лише після перезапуску WSL."
       },
       "retryable": false,
       "cli_exit_code": 1,
       "platforms": ["windows"],
       "spec_refs": ["CR05", "CF24", "sprut-contracts docs/wsl-resources.md"]
+    },
+    {
+      "code": "CONFLICTING_PACKAGES",
+      "description": {
+        "ru": "На этом компьютере установлены пакеты, которые конфликтуют с Docker Engine (например, docker.io, podman-docker, containerd или runc). Sprut их не удаляет и ничего не меняет.",
+        "en": "Packages that conflict with Docker Engine are installed on this computer (for example docker.io, podman-docker, containerd or runc). Sprut does not remove them and changes nothing.",
+        "uk": "На цьому комп’ютері встановлено пакети, які конфліктують з Docker Engine (наприклад, docker.io, podman-docker, containerd або runc). Sprut їх не видаляє і нічого не змінює."
+      },
+      "next_action": {
+        "ru": "Удалите перечисленные пакеты сами (например, командой sudo apt-get remove с именами пакетов), затем повторите подготовку окружения. Sprut не удаляет пакеты, которые он не устанавливал.",
+        "en": "Remove the listed packages yourself (for example with sudo apt-get remove and the package names), then run environment setup again. Sprut never removes packages it did not install.",
+        "uk": "Видаліть перелічені пакети самі (наприклад, командою sudo apt-get remove з іменами пакетів), потім повторіть підготовку середовища. Sprut не видаляє пакети, які він не встановлював."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["linux"],
+      "spec_refs": ["SPRUT-CLIENT-SPECIFICATION 7.4 item 2", "CF10", "sprut-contracts docs/installation-plan.md"]
     }
   ]
 }

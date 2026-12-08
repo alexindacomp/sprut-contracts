@@ -22,6 +22,10 @@
           "step_kind": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
           "state": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
           "failure": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+          "plan_installs_engine": {
+            "description": "Only and always for conflicting_packages in PROBING on Linux (0.6.0, CR-1): whether the plan built from the other answers of the probe would contain install_docker_engine (Docker Engine is not installed; a stopped engine or one with a permission problem is never reinstalled). The class applies only when true; false: not_applicable, the host is never refused for these packages (docs/installation-plan.md section 8.4).",
+            "type": "boolean"
+          },
           "expected": {"enum": ["mapped", "not_applicable"]},
           "reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
           "expected_next_state": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},

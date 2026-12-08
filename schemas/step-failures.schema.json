@@ -27,11 +27,12 @@
   "$defs": {
     "localized": {
       "type": "object",
-      "required": ["ru", "en"],
+      "required": ["ru", "en", "uk"],
       "additionalProperties": false,
       "properties": {
         "ru": {"type": "string", "minLength": 1},
-        "en": {"type": "string", "minLength": 1}
+        "en": {"type": "string", "minLength": 1},
+        "uk": {"type": "string", "minLength": 1}
       }
     },
     "class_id": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},

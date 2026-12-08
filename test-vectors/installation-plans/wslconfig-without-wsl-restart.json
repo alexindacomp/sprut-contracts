@@ -23,7 +23,8 @@
         "kind": "enable_wsl_features",
         "title": {
           "ru": "Включить компонент Windows «Подсистема Windows для Linux»",
-          "en": "Enable the Windows feature Windows Subsystem for Linux"
+          "en": "Enable the Windows feature Windows Subsystem for Linux",
+          "uk": "Увімкнути компонент Windows «Підсистема Windows для Linux»"
         },
         "privileged": true,
         "requires_reboot": true,
@@ -36,7 +37,8 @@
         "kind": "enable_vm_platform",
         "title": {
           "ru": "Включить компонент Windows «Платформа виртуальной машины»",
-          "en": "Enable the Windows feature Virtual Machine Platform"
+          "en": "Enable the Windows feature Virtual Machine Platform",
+          "uk": "Увімкнути компонент Windows «Платформа віртуальної машини»"
         },
         "privileged": true,
         "requires_reboot": true,
@@ -49,7 +51,8 @@
         "kind": "install_wsl",
         "title": {
           "ru": "Установить WSL из официального источника (запущенные дистрибутивы WSL могут быть остановлены)",
-          "en": "Install WSL from the official source (running WSL distributions may be stopped)"
+          "en": "Install WSL from the official source (running WSL distributions may be stopped)",
+          "uk": "Встановити WSL з офіційного джерела (запущені дистрибутиви WSL може бути зупинено)"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -66,7 +69,8 @@
         "kind": "import_distro",
         "title": {
           "ru": "Создать дистрибутив WSL Sprut из образа Ubuntu",
-          "en": "Create the Sprut WSL distribution from the Ubuntu image"
+          "en": "Create the Sprut WSL distribution from the Ubuntu image",
+          "uk": "Створити дистрибутив WSL Sprut з образу Ubuntu"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -86,7 +90,8 @@
         "kind": "configure_distro",
         "title": {
           "ru": "Включить systemd в дистрибутиве Sprut (дистрибутив Sprut будет остановлен; его задачи сначала завершаются)",
-          "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)"
+          "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)",
+          "uk": "Увімкнути systemd у дистрибутиві Sprut (дистрибутив Sprut буде зупинено; його завдання спочатку завершуються)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -99,7 +104,8 @@
         "kind": "apt_add_docker_repo",
         "title": {
           "ru": "Подключить официальный apt-репозиторий Docker",
-          "en": "Add the official Docker apt repository"
+          "en": "Add the official Docker apt repository",
+          "uk": "Підключити офіційний apt-репозиторій Docker"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -116,7 +122,8 @@
         "kind": "install_docker_engine",
         "title": {
           "ru": "Установить Docker Engine",
-          "en": "Install Docker Engine"
+          "en": "Install Docker Engine",
+          "uk": "Встановити Docker Engine"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -129,7 +136,8 @@
         "kind": "start_engine",
         "title": {
           "ru": "Запустить Docker Engine и включить его автозапуск",
-          "en": "Start Docker Engine and enable it at boot"
+          "en": "Start Docker Engine and enable it at boot",
+          "uk": "Запустити Docker Engine та ввімкнути його автозапуск"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -142,7 +150,8 @@
         "kind": "write_wslconfig",
         "title": {
           "ru": "Изменить ресурсы WSL в .wslconfig (действует на все дистрибутивы WSL)",
-          "en": "Change WSL resources in .wslconfig (affects all WSL distributions)"
+          "en": "Change WSL resources in .wslconfig (affects all WSL distributions)",
+          "uk": "Змінити ресурси WSL у .wslconfig (діє на всі дистрибутиви WSL)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -163,7 +172,8 @@
         "kind": "restart_wsl",
         "title": {
           "ru": "Перезапустить WSL (остановит все дистрибутивы WSL)",
-          "en": "Restart WSL (stops all WSL distributions)"
+          "en": "Restart WSL (stops all WSL distributions)",
+          "uk": "Перезапустити WSL (зупинить усі дистрибутиви WSL)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -176,7 +186,8 @@
         "kind": "image_pull",
         "title": {
           "ru": "Загрузить образ ghcr.io/alexindacomp/sprut-worker",
-          "en": "Download image ghcr.io/alexindacomp/sprut-worker"
+          "en": "Download image ghcr.io/alexindacomp/sprut-worker",
+          "uk": "Завантажити образ ghcr.io/alexindacomp/sprut-worker"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -197,7 +208,7 @@
       }
     ],
     "disk_estimate_bytes": 5200004096,
-    "hash": "bb08533ab47f39ca5d7f91784237635c0a602f03e20947744c63ae75079faa25"
+    "hash": "8cd763ae5eaf60737fdc6a3f7588589f3e00bdb31c986622ab1447b88337dcc2"
   },
   "expected": "invalid",
   "expected_error": "FLAG_MISMATCH"

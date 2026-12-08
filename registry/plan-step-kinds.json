@@ -17,30 +17,34 @@
   "preconditions": [
     {"id": "source_verified", "reads": ["downloaded_sha256", "staged_sha256"],
      "fails_with": ["INTEGRITY_MISMATCH"], "on_reject": {"INTEGRITY_MISMATCH": {"to": "FAILED", "event": "error"}},
-     "description": {"ru": "SHA-256 проверенной копии (downloaded_sha256), вычисленный процессом, который её использует (для шагов с правами — сам elevated helper/процесс под sudo, в дистрибутиве Sprut — root внутри него), равен step.source.sha256. Если копию проверяет root внутри дистрибутива Sprut (Windows, {verified_file} использует Linux-программа), клиент до передачи файла в дистрибутив сам вычисляет SHA-256 загруженного файла (staged_sha256), и он тоже обязан быть равен step.source.sha256: совпасть должны оба значения (SEC-12). Шаг без source допустим только для kind с необязательным source (загрузку выполняет wsl.exe, это указано в заголовке).", "en": "The SHA-256 of the verified copy (downloaded_sha256), computed by the process that uses it (for privileged steps the elevated helper / the sudo process itself, in the Sprut distribution root inside it), equals step.source.sha256. When the copy is verified by root inside the Sprut distribution (Windows, {verified_file} is used by a Linux program), the client also computes the SHA-256 of the staged download itself before handing the file to the distribution (staged_sha256), and it must equal step.source.sha256 as well: both values must match (SEC-12). A step without source is allowed only for kinds whose source is optional (wsl.exe downloads; the title says so)."}},
+     "description": {"ru": "SHA-256 проверенной копии (downloaded_sha256), вычисленный процессом, который её использует (для шагов с правами — сам elevated helper/процесс под sudo, в дистрибутиве Sprut — root внутри него), равен step.source.sha256. Если копию проверяет root внутри дистрибутива Sprut (Windows, {verified_file} использует Linux-программа), клиент до передачи файла в дистрибутив сам вычисляет SHA-256 загруженного файла (staged_sha256), и он тоже обязан быть равен step.source.sha256: совпасть должны оба значения (SEC-12). Шаг без source допустим только для kind с необязательным source (загрузку выполняет wsl.exe, это указано в заголовке).", "en": "The SHA-256 of the verified copy (downloaded_sha256), computed by the process that uses it (for privileged steps the elevated helper / the sudo process itself, in the Sprut distribution root inside it), equals step.source.sha256. When the copy is verified by root inside the Sprut distribution (Windows, {verified_file} is used by a Linux program), the client also computes the SHA-256 of the staged download itself before handing the file to the distribution (staged_sha256), and it must equal step.source.sha256 as well: both values must match (SEC-12). A step without source is allowed only for kinds whose source is optional (wsl.exe downloads; the title says so).", "uk": "SHA-256 перевіреної копії (downloaded_sha256), обчислений процесом, який її використовує (для кроків із правами — сам elevated helper/процес під sudo, у дистрибутиві Sprut — root усередині нього), дорівнює step.source.sha256. Якщо копію перевіряє root усередині дистрибутива Sprut (Windows, {verified_file} використовує Linux-програма), клієнт до передачі файлу в дистрибутив сам обчислює SHA-256 завантаженого файлу (staged_sha256), і він теж має дорівнювати step.source.sha256: мають збігтися обидва значення (SEC-12). Крок без source допустимий лише для kind з необов’язковим source (завантаження виконує wsl.exe, це вказано в заголовку)."}},
     {"id": "ubuntu_supported", "reads": ["ubuntu_codename", "architecture"],
      "fails_with": ["UNSUPPORTED_PROFILE"], "on_reject": {"UNSUPPORTED_PROFILE": {"to": "FAILED", "event": "error"}},
-     "description": {"ru": "Кодовое имя Ubuntu есть в supported_ubuntu.codenames, архитектура — supported_ubuntu.architecture.", "en": "The Ubuntu codename is in supported_ubuntu.codenames and the architecture equals supported_ubuntu.architecture."}},
+     "description": {"ru": "Кодовое имя Ubuntu есть в supported_ubuntu.codenames, архитектура — supported_ubuntu.architecture.", "en": "The Ubuntu codename is in supported_ubuntu.codenames and the architecture equals supported_ubuntu.architecture.", "uk": "Кодове ім’я Ubuntu є в supported_ubuntu.codenames, архітектура — supported_ubuntu.architecture."}},
     {"id": "target_user_current", "reads": ["process_user"],
      "fails_with": ["PLAN_STALE"], "on_reject": {"PLAN_STALE": {"to": "PROBING", "event": "state"}},
-     "description": {"ru": "Пользователь процесса клиента ({name, uid} по uid процесса, не из переменных окружения) равен step.target_user.", "en": "The user of the client process ({name, uid} from the process uid, never from environment variables) equals step.target_user."}},
+     "description": {"ru": "Пользователь процесса клиента ({name, uid} по uid процесса, не из переменных окружения) равен step.target_user.", "en": "The user of the client process ({name, uid} from the process uid, never from environment variables) equals step.target_user.", "uk": "Користувач процесу клієнта ({name, uid} за uid процесу, не зі змінних середовища) дорівнює step.target_user."}},
     {"id": "distro_owned", "reads": ["registered_distro"],
      "fails_with": ["PLAN_STALE", "FOREIGN_RESOURCE"],
      "on_reject": {"PLAN_STALE": {"to": "PROBING", "event": "state"}, "FOREIGN_RESOURCE": {"to": "ACTION_REQUIRED", "event": "error"}},
-     "description": {"ru": "Дистрибутив, зарегистрированный под step.distro.name, перечитан перед вызовом и его BasePath равен step.distro.base_path (иначе FOREIGN_RESOURCE); если он не зарегистрирован — PLAN_STALE.", "en": "The distribution registered under step.distro.name is re-read before the call and its BasePath equals step.distro.base_path (otherwise FOREIGN_RESOURCE); if it is not registered, PLAN_STALE."}},
+     "description": {"ru": "Дистрибутив, зарегистрированный под step.distro.name, перечитан перед вызовом и его BasePath равен step.distro.base_path (иначе FOREIGN_RESOURCE); если он не зарегистрирован — PLAN_STALE.", "en": "The distribution registered under step.distro.name is re-read before the call and its BasePath equals step.distro.base_path (otherwise FOREIGN_RESOURCE); if it is not registered, PLAN_STALE.", "uk": "Дистрибутив, зареєстрований під step.distro.name, перечитано перед викликом, і його BasePath дорівнює step.distro.base_path (інакше FOREIGN_RESOURCE); якщо його не зареєстровано — PLAN_STALE."}},
     {"id": "wslconfig_unchanged", "reads": ["wslconfig_sha256"],
      "fails_with": ["PLAN_STALE"], "on_reject": {"PLAN_STALE": {"to": "PROBING", "event": "state"}},
-     "description": {"ru": "SHA-256 текущего .wslconfig (или absent) равен step.wslconfig_file.sha256: файл не менялся после показа плана.", "en": "The SHA-256 of the current .wslconfig (or absent) equals step.wslconfig_file.sha256: the file did not change since the plan was shown."}},
+     "description": {"ru": "SHA-256 текущего .wslconfig (или absent) равен step.wslconfig_file.sha256: файл не менялся после показа плана.", "en": "The SHA-256 of the current .wslconfig (or absent) equals step.wslconfig_file.sha256: the file did not change since the plan was shown.", "uk": "SHA-256 поточного .wslconfig (або absent) дорівнює step.wslconfig_file.sha256: файл не змінювався після показу плану."}},
     {"id": "wsl_restart_confirmed", "reads": ["sprut_drained", "wsl_restart_confirmed", "registered_distributions", "running_distributions"],
      "fails_with": ["WSL_RESTART_REQUIRED"], "on_reject": {"WSL_RESTART_REQUIRED": {"to": "ACTION_REQUIRED", "event": "state"}},
-     "description": {"ru": "Шаг останавливает все дистрибутивы WSL. restart_wsl: список запущенных дистрибутивов WSL прочитан (running_distributions — массив имён), задачи Sprut завершены (drain), и непосредственно перед перезапуском пользователь отдельно подтвердил его в диалоге, показывающем этот список (CR04). install_wsl и update_wsl (SEC-5: установка пакета WSL и wsl --update могут остановить все запущенные дистрибутивы): список зарегистрированных дистрибутивов прочитан (registered_distributions — массив имён); если у текущего пользователя нет ни одного зарегистрированного дистрибутива, условие выполнено без диалога (регистрации других пользователей компьютера клиенту не видны; что происходит с их дистрибутивами — проверка S-1); иначе нужны drain и такое же отдельное подтверждение в диалоге, показывающем зарегистрированные дистрибутивы. Список, который не удалось прочитать (факт отсутствует или не массив), — отказ (fail closed). Согласие с планом это подтверждение не заменяет.", "en": "The step stops all WSL distributions. restart_wsl: the list of running WSL distributions was read (running_distributions is an array of names), Sprut tasks were drained, and right before the restart the user separately confirmed it in a dialog that shows that list (CR04). install_wsl and update_wsl (SEC-5: installing the WSL package and wsl --update can stop every running distribution): the list of registered distributions was read (registered_distributions is an array of names); when the current user has no registered distribution the precondition holds without a dialog (registrations of other users of the computer are not visible to the client; what happens to their distributions is an S-1 check); otherwise the drain and the same separate confirmation are needed, in a dialog that shows the registered distributions. A list that could not be read (the fact is missing or not an array) fails closed. Plan consent does not replace this confirmation."}},
+     "description": {"ru": "Шаг останавливает все дистрибутивы WSL. restart_wsl: список запущенных дистрибутивов WSL прочитан (running_distributions — массив имён), задачи Sprut завершены (drain), и непосредственно перед перезапуском пользователь отдельно подтвердил его в диалоге, показывающем этот список (CR04). install_wsl и update_wsl (SEC-5: установка пакета WSL и wsl --update могут остановить все запущенные дистрибутивы): список зарегистрированных дистрибутивов прочитан (registered_distributions — массив имён); если у текущего пользователя нет ни одного зарегистрированного дистрибутива, условие выполнено без диалога (регистрации других пользователей компьютера клиенту не видны; что происходит с их дистрибутивами — проверка S-1); иначе нужны drain и такое же отдельное подтверждение в диалоге, показывающем зарегистрированные дистрибутивы. Список, который не удалось прочитать (факт отсутствует или не массив), — отказ (fail closed). Согласие с планом это подтверждение не заменяет.", "en": "The step stops all WSL distributions. restart_wsl: the list of running WSL distributions was read (running_distributions is an array of names), Sprut tasks were drained, and right before the restart the user separately confirmed it in a dialog that shows that list (CR04). install_wsl and update_wsl (SEC-5: installing the WSL package and wsl --update can stop every running distribution): the list of registered distributions was read (registered_distributions is an array of names); when the current user has no registered distribution the precondition holds without a dialog (registrations of other users of the computer are not visible to the client; what happens to their distributions is an S-1 check); otherwise the drain and the same separate confirmation are needed, in a dialog that shows the registered distributions. A list that could not be read (the fact is missing or not an array) fails closed. Plan consent does not replace this confirmation.", "uk": "Крок зупиняє всі дистрибутиви WSL. restart_wsl: список запущених дистрибутивів WSL прочитано (running_distributions — масив імен), завдання Sprut завершено (drain), і безпосередньо перед перезапуском користувач окремо підтвердив його в діалозі, що показує цей список (CR04). install_wsl і update_wsl (SEC-5: встановлення пакета WSL і wsl --update можуть зупинити всі запущені дистрибутиви): список зареєстрованих дистрибутивів прочитано (registered_distributions — масив імен); якщо в поточного користувача немає жодного зареєстрованого дистрибутива, умову виконано без діалогу (реєстрації інших користувачів комп’ютера клієнту не видно; що відбувається з їхніми дистрибутивами — перевірка S-1); інакше потрібні drain і таке саме окреме підтвердження в діалозі, що показує зареєстровані дистрибутиви. Список, який не вдалося прочитати (факт відсутній або не масив), — відмова (fail closed). Згода з планом це підтвердження не замінює."}},
     {"id": "sprut_drained", "reads": ["sprut_drained"],
      "fails_with": ["DRAIN_TIMEOUT"], "on_reject": {"DRAIN_TIMEOUT": {"to": "ACTION_REQUIRED", "event": "error"}},
-     "description": {"ru": "Шаг останавливает дистрибутив Sprut (wsl --terminate, wsl --unregister) или останавливает либо перезапускает Docker Engine (systemctl stop/restart docker.service): задачи Sprut завершены (drain: приём задач прекращён, задачи завершены или остановлены по политике, освобождение ресурсов подтверждено). Пока это не так, шаг не выполняется (CR-49, CR-72).", "en": "The step stops the Sprut distribution (wsl --terminate, wsl --unregister) or stops or restarts Docker Engine (systemctl stop/restart docker.service): Sprut tasks were drained (no new tasks accepted, tasks finished or stopped per policy, the release of resources confirmed). Until then the step is not run (CR-49, CR-72)."}},
+     "description": {"ru": "Шаг останавливает дистрибутив Sprut (wsl --terminate, wsl --unregister) или останавливает либо перезапускает Docker Engine (systemctl stop/restart docker.service): задачи Sprut завершены (drain: приём задач прекращён, задачи завершены или остановлены по политике, освобождение ресурсов подтверждено). Пока это не так, шаг не выполняется (CR-49, CR-72).", "en": "The step stops the Sprut distribution (wsl --terminate, wsl --unregister) or stops or restarts Docker Engine (systemctl stop/restart docker.service): Sprut tasks were drained (no new tasks accepted, tasks finished or stopped per policy, the release of resources confirmed). Until then the step is not run (CR-49, CR-72).", "uk": "Крок зупиняє дистрибутив Sprut (wsl --terminate, wsl --unregister) або зупиняє чи перезапускає Docker Engine (systemctl stop/restart docker.service): завдання Sprut завершено (drain: приймання завдань припинено, завдання завершено або зупинено за політикою, звільнення ресурсів підтверджено). Доки це не так, крок не виконується (CR-49, CR-72)."}},
     {"id": "replacement_source_verified", "reads": ["replacement_downloaded_sha256"],
      "fails_with": ["SOURCE_UNAVAILABLE", "INTEGRITY_MISMATCH"],
      "on_reject": {"SOURCE_UNAVAILABLE": {"to": "FAILED", "event": "error"}, "INTEGRITY_MISMATCH": {"to": "FAILED", "event": "error"}},
-     "description": {"ru": "До удаления дистрибутива источник парного шага import_distro (следующий шаг согласованного плана) уже загружен и проверен: SHA-256 его проверенной копии (replacement_downloaded_sha256) равен source.sha256 этого следующего шага. Копии нет (загрузка не удалась, факт отсутствует, следующий шаг — не import_distro с source) — SOURCE_UNAVAILABLE; хеш другой — INTEGRITY_MISMATCH. В обоих случаях ничего не удаляется. Проверенная копия хранится до завершения импорта, и import_distro использует именно её (SEC-1).", "en": "Before the distribution is removed, the source of the paired import_distro step (the next step of the consented plan) is already downloaded and verified: the SHA-256 of its verified copy (replacement_downloaded_sha256) equals source.sha256 of that next step. No copy (the download failed, the fact is missing, the next step is not an import_distro with a source) is SOURCE_UNAVAILABLE; another hash is INTEGRITY_MISMATCH. In both cases nothing is removed. The verified copy is kept until the import ends, and import_distro uses exactly that copy (SEC-1)."}}
+     "description": {"ru": "До удаления дистрибутива источник парного шага import_distro (следующий шаг согласованного плана) уже загружен и проверен: SHA-256 его проверенной копии (replacement_downloaded_sha256) равен source.sha256 этого следующего шага. Копии нет (загрузка не удалась, факт отсутствует, следующий шаг — не import_distro с source) — SOURCE_UNAVAILABLE; хеш другой — INTEGRITY_MISMATCH. В обоих случаях ничего не удаляется. Проверенная копия хранится до завершения импорта, и import_distro использует именно её (SEC-1).", "en": "Before the distribution is removed, the source of the paired import_distro step (the next step of the consented plan) is already downloaded and verified: the SHA-256 of its verified copy (replacement_downloaded_sha256) equals source.sha256 of that next step. No copy (the download failed, the fact is missing, the next step is not an import_distro with a source) is SOURCE_UNAVAILABLE; another hash is INTEGRITY_MISMATCH. In both cases nothing is removed. The verified copy is kept until the import ends, and import_distro uses exactly that copy (SEC-1).", "uk": "До видалення дистрибутива джерело парного кроку import_distro (наступний крок погодженого плану) уже завантажено й перевірено: SHA-256 його перевіреної копії (replacement_downloaded_sha256) дорівнює source.sha256 цього наступного кроку. Копії немає (завантаження не вдалося, факт відсутній, наступний крок — не import_distro з source) — SOURCE_UNAVAILABLE; хеш інший — INTEGRITY_MISMATCH. В обох випадках нічого не видаляється. Перевірена копія зберігається до завершення імпорту, і import_distro використовує саме її (SEC-1)."}},
+    {"id": "no_conflicting_packages", "reads": ["conflicting_packages"],
+     "fails_with": ["CONFLICTING_PACKAGES", "PROBE_FAILED"],
+     "on_reject": {"CONFLICTING_PACKAGES": {"to": "ACTION_REQUIRED", "event": "error"}, "PROBE_FAILED": {"to": "FAILED", "event": "error"}},
+     "description": {"ru": "Только Linux (0.6.0, sprut-contracts#12): непосредственно перед шагом клиент читает установленные пакеты через `/usr/bin/dpkg-query` (conflicting_packages — имена установленных пакетов из docker.io, docker-doc, docker-compose, docker-compose-v2, podman-docker, containerd и runc; установлен — состояние пакета, вторая буква `${db:Status-Abbrev}`, не `n` и не `c`: `ii`, а также частично установленные и распакованные пакеты считаются, `rc` — нет; docs/installation-plan.md, раздел 8.4). Условие есть только у install_docker_engine, поэтому хост с установленным engine из-за этих пакетов не отклоняется. Пустой список — условие выполнено; непустой — CONFLICTING_PACKAGES (пакеты удаляет пользователь, Sprut — никогда); список, который не удалось прочитать (факт отсутствует или не массив имён), — PROBE_FAILED. На Windows шаг выполняется внутри дистрибутива Sprut, который Sprut создал сам, и условие выполнено.", "en": "Linux only (0.6.0, sprut-contracts#12): right before the step the client reads the installed packages with `/usr/bin/dpkg-query` (conflicting_packages: the names of the installed packages among docker.io, docker-doc, docker-compose, docker-compose-v2, podman-docker, containerd and runc; installed means the package state, the second letter of `${db:Status-Abbrev}`, is neither `n` nor `c`: `ii` and half-installed or unpacked packages count, `rc` does not; docs/installation-plan.md section 8.4). Only install_docker_engine has this precondition, so a host with an installed engine is never refused for these packages. An empty list holds; a non-empty list is CONFLICTING_PACKAGES (the user removes them; Sprut never does); a list that could not be read (the fact is missing or not an array of names) is PROBE_FAILED. On Windows the step runs inside the Sprut distribution, which Sprut created itself, and the precondition holds.", "uk": "Лише Linux (0.6.0, sprut-contracts#12): безпосередньо перед кроком клієнт читає встановлені пакети через `/usr/bin/dpkg-query` (conflicting_packages — імена встановлених пакетів із docker.io, docker-doc, docker-compose, docker-compose-v2, podman-docker, containerd і runc; встановлено — стан пакета, друга літера `${db:Status-Abbrev}`, не `n` і не `c`: `ii`, а також частково встановлені й розпаковані пакети враховуються, `rc` — ні; docs/installation-plan.md, розділ 8.4). Умова є лише в install_docker_engine, тому хост із встановленим engine через ці пакети не відхиляється. Порожній список — умову виконано; непорожній — CONFLICTING_PACKAGES (пакети видаляє користувач, Sprut — ніколи); список, який не вдалося прочитати (факт відсутній або не масив імен), — PROBE_FAILED. На Windows крок виконується всередині дистрибутива Sprut, який Sprut створив сам, і умову виконано."}}
   ],
   "step_kinds": [
     {
@@ -59,7 +63,8 @@
       ]},
       "title": {
         "ru": "Включить компонент Windows «Подсистема Windows для Linux»",
-        "en": "Enable the Windows feature Windows Subsystem for Linux"
+        "en": "Enable the Windows feature Windows Subsystem for Linux",
+        "uk": "Увімкнути компонент Windows «Підсистема Windows для Linux»"
       },
       "note": "CW03. Run by the elevated helper."
     },
@@ -79,7 +84,8 @@
       ]},
       "title": {
         "ru": "Включить компонент Windows «Платформа виртуальной машины»",
-        "en": "Enable the Windows feature Virtual Machine Platform"
+        "en": "Enable the Windows feature Virtual Machine Platform",
+        "uk": "Увімкнути компонент Windows «Платформа віртуальної машини»"
       },
       "note": "CW03. Run by the elevated helper."
     },
@@ -103,11 +109,13 @@
       ]},
       "title": {
         "ru": "Установить WSL из официального источника (запущенные дистрибутивы WSL могут быть остановлены)",
-        "en": "Install WSL from the official source (running WSL distributions may be stopped)"
+        "en": "Install WSL from the official source (running WSL distributions may be stopped)",
+        "uk": "Встановити WSL з офіційного джерела (запущені дистрибутиви WSL може бути зупинено)"
       },
       "title_without_source": {
         "ru": "Установить WSL средствами wsl.exe (загрузку выполняет wsl.exe, Sprut не проверяет её хеш; запущенные дистрибутивы WSL могут быть остановлены)",
-        "en": "Install WSL with wsl.exe (wsl.exe downloads it; Sprut does not verify its hash; running WSL distributions may be stopped)"
+        "en": "Install WSL with wsl.exe (wsl.exe downloads it; Sprut does not verify its hash; running WSL distributions may be stopped)",
+        "uk": "Встановити WSL засобами wsl.exe (завантаження виконує wsl.exe, Sprut не перевіряє його хеш; запущені дистрибутиви WSL може бути зупинено)"
       },
       "note": "CW03. With source: the client's pinned package, verified by the elevated helper. Without source: wsl.exe downloads, unverified by Sprut, and the title says so. The path is fixed at S-1; source prefix, redirect_hosts (the GitHub release-asset CDN hosts) and the download limits provisional, to confirm at S-1. download.timeout_seconds is the total time of the download for now; S-1 decision: a stall timeout with a generous total, or resume. SEC-5: installing the WSL package can stop every running WSL distribution, so the step needs the separate confirmation wsl_restart_confirmed whenever a distribution is registered; the real-host behaviour is an S-1 check. requires_reboot is `may`: the planner's forecast; the elevated helper's result carries reboot_required, the fact (docs/installation-plan.md section 9)."
     },
@@ -131,11 +139,13 @@
       ]},
       "title": {
         "ru": "Обновить WSL (запущенные дистрибутивы WSL могут быть остановлены)",
-        "en": "Update WSL (running WSL distributions may be stopped)"
+        "en": "Update WSL (running WSL distributions may be stopped)",
+        "uk": "Оновити WSL (запущені дистрибутиви WSL може бути зупинено)"
       },
       "title_without_source": {
         "ru": "Обновить WSL средствами wsl.exe (загрузку выполняет wsl.exe, Sprut не проверяет её хеш; запущенные дистрибутивы WSL могут быть остановлены)",
-        "en": "Update WSL with wsl.exe (wsl.exe downloads it; Sprut does not verify its hash; running WSL distributions may be stopped)"
+        "en": "Update WSL with wsl.exe (wsl.exe downloads it; Sprut does not verify its hash; running WSL distributions may be stopped)",
+        "uk": "Оновити WSL засобами wsl.exe (завантаження виконує wsl.exe, Sprut не перевіряє його хеш; запущені дистрибутиви WSL може бути зупинено)"
       },
       "note": "CW03. Separate plan step for WSL_OUTDATED; source, redirect_hosts and reboot as for install_wsl. SEC-5: wsl --update and the WSL package can stop every running WSL distribution, so the step needs the separate confirmation wsl_restart_confirmed whenever a distribution is registered; verifying on a real host which distributions wsl --update stops is an S-1 check."
     },
@@ -155,7 +165,8 @@
       ]},
       "title": {
         "ru": "Удалить повреждённый дистрибутив WSL Sprut (данные внутри него будут потеряны)",
-        "en": "Remove the damaged Sprut WSL distribution (data inside it will be lost)"
+        "en": "Remove the damaged Sprut WSL distribution (data inside it will be lost)",
+        "uk": "Видалити пошкоджений дистрибутив WSL Sprut (дані всередині нього буде втрачено)"
       },
       "note": "CW04. Only the Sprut distribution, verified by its BasePath; needs the separate distro_removal acknowledgement; immediately followed by import_distro. Before it runs, Sprut tasks are drained and the source of that import_distro is already downloaded and verified (replacement_source_verified, SEC-1); otherwise nothing is removed. An export/backup option before removal is planned."
     },
@@ -177,7 +188,8 @@
       ]},
       "title": {
         "ru": "Создать дистрибутив WSL Sprut из образа Ubuntu",
-        "en": "Create the Sprut WSL distribution from the Ubuntu image"
+        "en": "Create the Sprut WSL distribution from the Ubuntu image",
+        "uk": "Створити дистрибутив WSL Sprut з образу Ubuntu"
       },
       "note": "CW04. Pinned Ubuntu LTS rootfs, source.sha256 = SHA-256 of the archive. Source prefixes and download limits provisional, to confirm at S-1 (Q10). download.timeout_seconds is the total time of the download for now; S-1 decision: a stall timeout with a generous total, or resume (a slow connection must not make the rootfs unreachable). After unregister_distro the step uses the copy that was verified before the removal; it is re-hashed (source_verified), never downloaded again."
     },
@@ -197,7 +209,8 @@
       ]},
       "title": {
         "ru": "Включить systemd в дистрибутиве Sprut (дистрибутив Sprut будет остановлен; его задачи сначала завершаются)",
-        "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)"
+        "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)",
+        "uk": "Увімкнути systemd у дистрибутиві Sprut (дистрибутив Sprut буде зупинено; його завдання спочатку завершуються)"
       },
       "note": "CW05. Restarts only the Sprut distribution (wsl --terminate), after a drain of Sprut tasks (sprut_drained, CR-49)."
     },
@@ -231,7 +244,8 @@
       },
       "title": {
         "ru": "Подключить официальный apt-репозиторий Docker",
-        "en": "Add the official Docker apt repository"
+        "en": "Add the official Docker apt repository",
+        "uk": "Підключити офіційний apt-репозиторій Docker"
       },
       "note": "Spec 7.4 item 2, CW05. source = repository signing key; the key is trusted only for this repository (signed-by), never added to the global trust store. Source prefix provisional, to confirm at S-1. apt-get update runs with APT::Update::Error-Mode=any, so that an index that cannot be fetched or verified gives a non-zero exit status (by default apt-get update exits 0 with warnings); the option is to be confirmed on jammy at S-1. The update covers every configured source, because the Docker packages depend on packages of the Ubuntu archive whose indexes must be present and current; on a Linux host a foreign source that cannot be fetched therefore fails the step (SOURCE_UNAVAILABLE) and is never edited or disabled by Sprut."
     },
@@ -244,7 +258,7 @@
       "flags": {"requires_reboot": "never", "requires_relogin": "never", "requires_wsl_restart": "never"},
       "source_url_prefixes": [],
       "redirect_hosts": [],
-      "preconditions": ["ubuntu_supported"],
+      "preconditions": ["ubuntu_supported", "no_conflicting_packages"],
       "environment": {"DEBIAN_FRONTEND": "noninteractive"},
       "commands": {
         "windows": [
@@ -256,9 +270,10 @@
       },
       "title": {
         "ru": "Установить Docker Engine",
-        "en": "Install Docker Engine"
+        "en": "Install Docker Engine",
+        "uk": "Встановити Docker Engine"
       },
-      "note": "Spec 7.4 item 2, CW05. Package versions are those of the repository at run time (apt verifies them with the scoped key). Conflicting packages are never removed automatically (ACTION_REQUIRED). dockerd listens only on its unix socket: no daemon.json hosts entry with tcp://, no -H tcp:// (checked in ENGINE_CHECK)."
+      "note": "Spec 7.4 item 2, CW05. Package versions are those of the repository at run time (apt verifies them with the scoped key). Conflicting packages are never removed automatically: on Linux the probe and the precondition no_conflicting_packages report them as CONFLICTING_PACKAGES (ACTION_REQUIRED; 0.6.0, never FOREIGN_RESOURCE). dockerd listens only on its unix socket: no daemon.json hosts entry with tcp://, no -H tcp:// (checked in ENGINE_CHECK)."
     },
     {
       "kind": "add_user_to_docker_group",
@@ -276,7 +291,8 @@
       ]},
       "title": {
         "ru": "Добавить пользователя в группу docker (равносильно правам root)",
-        "en": "Add the user to the docker group (equivalent to root access)"
+        "en": "Add the user to the docker group (equivalent to root access)",
+        "uk": "Додати користувача до групи docker (рівнозначно правам root)"
       },
       "note": "Spec 7.4 item 3. Never silently: separate docker_group acknowledgement; a new login is required afterwards (RELOGIN_REQUIRED, exit code 5)."
     },
@@ -289,7 +305,8 @@
           "acknowledgement": "engine_restart",
           "title": {
             "ru": "Установить NVIDIA Container Toolkit (Docker Engine будет перезапущен: все контейнеры на этом компьютере будут остановлены)",
-            "en": "Install the NVIDIA Container Toolkit (Docker Engine is restarted: all containers on this computer are stopped)"
+            "en": "Install the NVIDIA Container Toolkit (Docker Engine is restarted: all containers on this computer are stopped)",
+            "uk": "Встановити NVIDIA Container Toolkit (Docker Engine буде перезапущено: усі контейнери на цьому комп’ютері буде зупинено)"
           }
         }
       },
@@ -326,7 +343,8 @@
       },
       "title": {
         "ru": "Установить NVIDIA Container Toolkit (Docker Engine в дистрибутиве Sprut будет перезапущен; его задачи сначала завершаются)",
-        "en": "Install the NVIDIA Container Toolkit (Docker Engine in the Sprut distribution is restarted; its tasks are drained first)"
+        "en": "Install the NVIDIA Container Toolkit (Docker Engine in the Sprut distribution is restarted; its tasks are drained first)",
+        "uk": "Встановити NVIDIA Container Toolkit (Docker Engine у дистрибутиві Sprut буде перезапущено; його завдання спочатку завершуються)"
       },
       "note": "Spec 7.4 item 1, CW09. Optional, by separate consent; source = repository signing key, scoped with signed-by. The NVIDIA driver is never installed or replaced. Source prefix provisional, to confirm at S-1. The step restarts docker.service, which stops every container of that engine: it runs only after a drain of Sprut tasks (sprut_drained). On Linux the engine is the host's, so containers that are not Sprut's stop too: the Linux title says so and the step needs the separate engine_restart acknowledgement (CLI --accept-engine-restart). Replacing the restart by a configuration reload is an S-1 investigation."
     },
@@ -346,7 +364,8 @@
       },
       "title": {
         "ru": "Запустить Docker Engine и включить его автозапуск",
-        "en": "Start Docker Engine and enable it at boot"
+        "en": "Start Docker Engine and enable it at boot",
+        "uk": "Запустити Docker Engine та ввімкнути його автозапуск"
       },
       "note": "Windows: inside the Sprut distribution."
     },
@@ -363,7 +382,8 @@
       "commands": {"windows": [{"client_action": "edit_wslconfig"}]},
       "title": {
         "ru": "Изменить ресурсы WSL в .wslconfig (действует на все дистрибутивы WSL)",
-        "en": "Change WSL resources in .wslconfig (affects all WSL distributions)"
+        "en": "Change WSL resources in .wslconfig (affects all WSL distributions)",
+        "uk": "Змінити ресурси WSL у .wslconfig (діє на всі дистрибутиви WSL)"
       },
       "note": "CR01-CR04. Only the managed [wsl2] keys, with backup and atomic write; wslconfig_file binds the file state shown to the user (CR03)."
     },
@@ -383,7 +403,8 @@
       ]},
       "title": {
         "ru": "Изменить максимальный размер диска дистрибутива Sprut (дистрибутив Sprut будет остановлен; его задачи сначала завершаются)",
-        "en": "Change the maximum disk size of the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)"
+        "en": "Change the maximum disk size of the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)",
+        "uk": "Змінити максимальний розмір диска дистрибутива Sprut (дистрибутив Sprut буде зупинено; його завдання спочатку завершуються)"
       },
       "note": "CR01, CR02. Sprut distribution only; never .wslconfig defaultVhdSize. wsl --manage --resize needs a stopped distribution: the template terminates the Sprut distribution first, after a drain of Sprut tasks (sprut_drained, CR-49)."
     },
@@ -400,7 +421,8 @@
       "commands": {"windows": [{"argv": ["{system32}\\wsl.exe", "--shutdown"]}]},
       "title": {
         "ru": "Перезапустить WSL (остановит все дистрибутивы WSL)",
-        "en": "Restart WSL (stops all WSL distributions)"
+        "en": "Restart WSL (stops all WSL distributions)",
+        "uk": "Перезапустити WSL (зупинить усі дистрибутиви WSL)"
       },
       "note": "CR04. A separate confirmed action at execution time (precondition wsl_restart_confirmed), after a drain. The dialog lists the running WSL distributions; if that list cannot be read, the step is not run (fail closed)."
     },
@@ -417,7 +439,8 @@
       "commands": {"windows": [{"client_action": "engine_pull"}], "linux": [{"client_action": "engine_pull"}]},
       "title": {
         "ru": "Загрузить образ {repository}",
-        "en": "Download image {repository}"
+        "en": "Download image {repository}",
+        "uk": "Завантажити образ {repository}"
       },
       "note": "Pull by ImageReference in the IMAGE_PULL state (guards image_allowlisted, image_in_consented_plan), not in INSTALLING."
     }

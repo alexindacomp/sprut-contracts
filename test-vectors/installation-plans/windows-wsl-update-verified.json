@@ -23,7 +23,8 @@
         "kind": "update_wsl",
         "title": {
           "ru": "Обновить WSL (запущенные дистрибутивы WSL могут быть остановлены)",
-          "en": "Update WSL (running WSL distributions may be stopped)"
+          "en": "Update WSL (running WSL distributions may be stopped)",
+          "uk": "Оновити WSL (запущені дистрибутиви WSL може бути зупинено)"
         },
         "privileged": true,
         "requires_reboot": true,
@@ -39,11 +40,11 @@
     "images": [],
     "licences": [],
     "disk_estimate_bytes": 0,
-    "hash": "deed0a29ba912e2d45c2dd81aeb7e96a642c0d3dfd2ba5484f0b89ef1cb8d085"
+    "hash": "8b5031563362f00f6f95a64f8b2f3081bd1ed9a9d0244dc8047cd76a08ae989c"
   },
   "expected": "valid",
   "derived": {
-    "plan_id": "deed0a29ba912e2d45c2dd81aeb7e96a642c0d3dfd2ba5484f0b89ef1cb8d085",
+    "plan_id": "8b5031563362f00f6f95a64f8b2f3081bd1ed9a9d0244dc8047cd76a08ae989c",
     "plan_action_count": 1,
     "consented_image_references": [],
     "privileged_step_ids": [

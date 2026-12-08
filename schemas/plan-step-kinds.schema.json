@@ -47,11 +47,12 @@
   "$defs": {
     "localized": {
       "type": "object",
-      "required": ["ru", "en"],
+      "required": ["ru", "en", "uk"],
       "additionalProperties": false,
       "properties": {
         "ru": {"type": "string", "minLength": 1},
-        "en": {"type": "string", "minLength": 1}
+        "en": {"type": "string", "minLength": 1},
+        "uk": {"type": "string", "minLength": 1}
       }
     },
     "precondition": {
@@ -191,7 +192,7 @@
         },
         "preconditions": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"}},
         "environment": {
-          "description": "Environment variables the executor sets for this kind's commands, on top of its fixed base environment (never inherited from the user). Only DEBIAN_FRONTEND=noninteractive is allowed.",
+          "description": "Environment variables the executor sets for this kind's commands, on top of its fixed base environment (never inherited from the user). Only DEBIAN_FRONTEND=noninteractive is allowed. Under sudo (Linux, privileged kinds) the variables are passed as arguments of /usr/bin/env after the sudo options: sudo --non-interactive -- /usr/bin/env VAR=value ... argv (sprut-contracts 0.6.0, #12), because sudo's env_reset drops the caller's environment; the client never edits sudoers or env_keep. /usr/bin/env is added by the executor and never appears in a template (SEC-N4).",
           "type": "object",
           "additionalProperties": false,
           "properties": {"DEBIAN_FRONTEND": {"const": "noninteractive"}}

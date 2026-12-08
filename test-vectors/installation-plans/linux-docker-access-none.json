@@ -21,7 +21,8 @@
         "kind": "apt_add_docker_repo",
         "title": {
           "ru": "Подключить официальный apt-репозиторий Docker",
-          "en": "Add the official Docker apt repository"
+          "en": "Add the official Docker apt repository",
+          "uk": "Підключити офіційний apt-репозиторій Docker"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -38,7 +39,8 @@
         "kind": "install_docker_engine",
         "title": {
           "ru": "Установить Docker Engine",
-          "en": "Install Docker Engine"
+          "en": "Install Docker Engine",
+          "uk": "Встановити Docker Engine"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -51,7 +53,8 @@
         "kind": "start_engine",
         "title": {
           "ru": "Запустить Docker Engine и включить его автозапуск",
-          "en": "Start Docker Engine and enable it at boot"
+          "en": "Start Docker Engine and enable it at boot",
+          "uk": "Запустити Docker Engine та ввімкнути його автозапуск"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -64,7 +67,8 @@
         "kind": "image_pull",
         "title": {
           "ru": "Загрузить образ ghcr.io/alexindacomp/sprut-worker",
-          "en": "Download image ghcr.io/alexindacomp/sprut-worker"
+          "en": "Download image ghcr.io/alexindacomp/sprut-worker",
+          "uk": "Завантажити образ ghcr.io/alexindacomp/sprut-worker"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -80,11 +84,11 @@
     "licences": [],
     "docker_access": "none",
     "disk_estimate_bytes": 3450004096,
-    "hash": "2ded5441c5e0f2b616d233210636790e76bfe787895f6407740db8f565a16582"
+    "hash": "3035c11d312c4dde535a49d1134771c8680609047149725bd88728c03185185c"
   },
   "expected": "valid",
   "derived": {
-    "plan_id": "2ded5441c5e0f2b616d233210636790e76bfe787895f6407740db8f565a16582",
+    "plan_id": "3035c11d312c4dde535a49d1134771c8680609047149725bd88728c03185185c",
     "plan_action_count": 4,
     "consented_image_references": [
       "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"

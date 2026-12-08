@@ -38,8 +38,11 @@ Every run is started with the `diagnostic` run profile of
 section 5): image by digest from the bundled allowlist (`--pull=never`), no
 network, `--cap-drop ALL`, `no-new-privileges`, read-only root filesystem,
 user `65532:65532` (never root), pids 64, memory 256 MiB with no swap
-(`--memory-swap` equal to `--memory`), 1 CPU, stop signal SIGTERM, the
-`json-file` log driver with `max-size=1m`, no core dumps (`--ulimit core=0`),
+(`--memory-swap` equal to `--memory`), 1 CPU, stop signal SIGTERM, the runtime `runc` (`--runtime runc`, explicit:
+the NVIDIA Container Toolkit may set the daemon's `default-runtime` to
+`nvidia`, and the diagnostic container never depends on the daemon
+default), the
+`json-file` log driver with `max-size=4m` and `max-file=1` (section 2.2), no core dumps (`--ulimit core=0`),
 at most 1024 open files (`--ulimit nofile=1024`), the mandatory name
 `sprut-diag-<32 hex>-<mode>` (section 3 rule 3) and exactly one mount: the
 state volume at `/sprut/state`. No other mount (no bind mount, no Docker
@@ -52,17 +55,46 @@ the volume's 32 hex digits and the mode of the run (the first argument), so
 
 With the Engine API (Go SDK): `ContainerCreate` with the container name as
 its name argument; `Config` = {`Image`, `Labels`, `User: "65532:65532"`,
-`StopSignal: "SIGTERM"`, `Cmd`: the arguments} and nothing else;
+`StopSignal: "SIGTERM"`, `Cmd`: the arguments, `Tty: false`,
+`OpenStdin: false`} and nothing else;
 `HostConfig` = {`NetworkMode: "none"`, `CapDrop: ["ALL"]`,
 `SecurityOpt: ["no-new-privileges"]`, `ReadonlyRootfs: true`,
-`Resources.PidsLimit: 64`, `Resources.Memory` = `Resources.MemorySwap` =
+`Runtime: "runc"`, `Resources.PidsLimit: 64`, `Resources.Memory` = `Resources.MemorySwap` =
 268435456, `Resources.NanoCPUs: 1000000000`,
 `Resources.Ulimits: [{Name: "core", Soft: 0, Hard: 0}, {Name: "nofile", Soft: 1024, Hard: 1024}]`,
-`LogConfig: {Type: "json-file", Config: {"max-size": "1m"}}`,
+`LogConfig: {Type: "json-file", Config: {"max-size": "4m", "max-file": "1"}}`,
 `Mounts: [{Type: "volume", Source: <volume>, Target: "/sprut/state"}]`}, every
 other field at its zero value (no `ReadOnly`, `VolumeOptions`, `Binds`,
 `Tmpfs`, `Devices`, `Privileged`, `CapAdd`, `PortBindings`, `AutoRemove`:
-`--rm` is not used, the client removes the container itself).
+`--rm` is not used, the client removes the container itself; no
+`UsernsMode`, `DeviceRequests`, `VolumesFrom`, `Sysctls` or `RestartPolicy`).
+
+**Create, then start (0.6.0).** The client creates the container and starts
+it separately (section 5), so with the CLI it uses `docker create` with the
+profile's options and then `docker start`; the run-only flag `--detach` of
+`other_options` is left out of the `docker create` form (it does not exist
+there). With the Engine API there is no such flag: `ContainerCreate`, then
+`ContainerStart`.
+
+### 2.2. Log options (0.6.0, SR-9)
+
+The result line is read back through the container log, so the log must keep
+it. `max-size=4m` with `max-file=1`: the json-file driver keeps one file of at
+most 4 MiB and rotates only when it is full. A conforming image writes at
+most 4 KiB of stdout and 64 KiB of stderr; in the worst case (one-byte lines
+of control characters, each stored as a JSON line with its escapes, stream
+name and timestamp, about 70 bytes of overhead per line) that is about
+2.6 MiB, below 4 MiB, so nothing the client reads is rotated away. A
+non-conforming image that writes more fails anyway (`result_oversized`,
+`logs_missing`). `max-file` is set explicitly so that a daemon default
+(`log-opts` in `daemon.json`) cannot change it; other `LogConfig` keys
+(`compress`, `labels`, `env`, `tag`) do not affect what is kept and are not
+compared. `Tty: false` keeps stdout and stderr apart in the log (with a TTY
+they are one stream), and `OpenStdin: false` gives the image no input.
+Vectors: `diagnostic-without-log-opt-max-file`,
+`diagnostic-log-opt-max-file-twice`, `diagnostic-log-rotated-away` in
+`test-vectors/run-profiles/`, `write-container-tty` and
+`write-container-log-max-file-default` in `test-vectors/diagnostic-runs/`.
 
 The endpoint, Docker Desktop and allowlist checks of
 `docs/images-and-ownership.md` section 5 rule 6 precede each run.
@@ -95,7 +127,21 @@ Reference: `diagnostic_config_verdict` in `tools/validate.py`.
    - limits: `Memory` and `MemorySwap` 268435456, `NanoCpus` 1000000000,
      `PidsLimit` 64, `Ulimits` exactly core 0/0 and nofile 1024/1024 (any
      order), `Config.StopSignal` `SIGTERM`, `LogConfig` `json-file` with
-     `max-size` `1m`.
+     `max-size` `4m` and `max-file` `1`;
+   - defaults (0.6.0, sprut-contracts#13): what the profile does not set
+     must be the engine's default, so anything an engine default, plugin or
+     daemon setting added is a mismatch: `Config.Tty` false,
+     `Config.OpenStdin` false, `HostConfig.Binds` empty, `Tmpfs` empty,
+     `PortBindings` empty, `HostConfig.Runtime` exactly `runc` (the profile
+     sets `--runtime runc`, so a daemon `default-runtime` such as `nvidia`
+     does not apply; any other value is a mismatch), `UsernsMode` empty, `DeviceRequests`
+     empty, `VolumesFrom` empty, `Sysctls` empty, `RestartPolicy` name `no`
+     (an empty name counts as `no`) with `MaximumRetryCount` 0;
+   - command (0.6.0): `Config.Cmd` exactly the run's arguments (`write`
+     and the nonce of this smoke test, or `read`).
+
+   Reference: `diagnostic_expected_container` and `diagnostic_expected_cmd`
+   in `tools/validate.py`.
 
    Any difference: `container_config_mismatch`; the container is never
    started and is removed (section 5 step 7).
@@ -110,7 +156,12 @@ involved here.
 
 1. **Nonce.** 32 bytes from the operating system's cryptographic random
    source, as 64 lowercase hex digits; a new one for every smoke test. It is
-   not a secret and may be logged.
+   not a secret and may be logged. **If the random source fails (0.6.0)**
+   for the nonce or the volume name (Java `SecureRandom` throws, Go
+   `crypto/rand.Read` returns an error), nothing is created: the smoke test
+   ends FAILED with SMOKE_TEST_FAILED, detail `random_source_failed`, and an
+   error event; there is no fallback to a weaker source (vector
+   `write-random-source-failed`).
 2. **Volume name.** `sprut-diag-` followed by 32 lowercase hex digits from
    16 cryptographically random bytes; a new one for every smoke test.
 3. **Journal first.** The container names are derived from the volume name:
@@ -129,7 +180,16 @@ involved here.
    with that name is FOREIGN_RESOURCE (ACTION_REQUIRED) and is not touched.
    Create it with the `local` driver, **no driver options** (a driver option
    could bind a host path) and the ownership labels; inspect it again: driver
-   `local`, no options, labels as created, otherwise FOREIGN_RESOURCE. With
+   `local`, no options, labels as created, otherwise FOREIGN_RESOURCE.
+   **Created by this smoke test (0.6.0, SR-3):** right before the create the
+   client records the engine's current time (`SystemTime` of the engine's
+   `info`, truncated to whole seconds; the engine's clock, not the client's,
+   so a clock difference between a WSL distribution and Windows does not
+   matter), and the volume's `CreatedAt` must not be earlier; an older volume
+   was there before and is FOREIGN_RESOURCE. The volume is inspected again
+   (labels, driver, options) right before the create of **each** run's
+   container, and the container inspect of section 2.1 checks
+   `Mounts[0].Name` against the recorded name. With
    the Engine API: `VolumeCreate{Name, Driver: "local", Labels}`, empty
    `DriverOpts`.
 5. **Ownership inside the volume.** The image contains the directory
@@ -278,6 +338,7 @@ Limits (`registry/diagnostic-protocol.json` `limits`):
 
 | # | Condition | Detail |
 |---|---|---|
+| 0 | (0.6.0) the random source failed before the nonce or the volume name existed (section 3 rule 1); nothing was created or observed | `random_source_failed` |
 | 1 | image id is not the one recorded at the pull, or the image declares `Volumes` or a `Healthcheck` (section 2.1 rule 1) | `image_config_invalid` |
 | 2 | the container inspect after the create differs from the profile (section 2.1 rule 2) | `container_config_mismatch` |
 | 3 | `State.OOMKilled` | `oom_killed` |
@@ -303,6 +364,31 @@ is force-removed in step 7.
 Garbage, oversized, missing output, a missing check, a failed check, a wrong
 protocol version, a timeout and extra fields each have a vector in
 `test-vectors/diagnostic-runs/cases.json`.
+
+**Which bytes rule 6 judges (0.6.0, CR-5).** The verdict applies to the
+stdout bytes as the engine's log API returns them (the multiplexed stream of
+`ContainerLogs`, `docker logs`), not to what the image wrote. The json-file
+driver stores each line as a JSON string and replaces invalid UTF-8 with
+U+FFFD, so an image that writes invalid UTF-8 reaches the client as valid
+UTF-8 with U+FFFD and is judged on that (usually `result_schema_invalid`).
+The `stdout_base64` vectors with invalid UTF-8 fix the verdict for a stream
+that does carry raw bytes; a client never repairs or re-encodes the bytes it
+received.
+
+**Parser parity (0.6.0, SR-8).** Java and Go must give the same verdict as
+the reference parser (`docs/canonical-json.md`) on these vectors:
+`write-result-lone-surrogate-escape` (a `\ud800` escape without its pair:
+`result_malformed`), `write-result-nesting-depth-65` (`result_malformed`),
+`write-result-huge-integer` (outside ±(2^53−1): `result_malformed`),
+`write-result-crlf-terminator` (CR before the LF is JSON whitespace after the
+object: pass), `write-result-nul-on-stdout` (`result_malformed`) and
+`write-result-duplicate-key-nested` (a duplicate key inside a nested object:
+`result_malformed`). Go's `encoding/json` keeps the last of duplicate keys
+without an error at any depth, replaces an invalid surrogate escape with
+U+FFFD and accepts any depth up to its own limit, so the Go client needs its
+own strict decoder (for example a `json.Decoder` token walk that tracks the
+keys of every object, the depth and the surrogate pairs, with `UseNumber` and
+the integer range check); Java needs the same with its JSON library.
 
 ## 6. The smoke test and its transitions
 

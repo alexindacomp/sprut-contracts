@@ -23,7 +23,8 @@
         "kind": "unregister_distro",
         "title": {
           "ru": "Удалить повреждённый дистрибутив WSL Sprut (данные внутри него будут потеряны)",
-          "en": "Remove the damaged Sprut WSL distribution (data inside it will be lost)"
+          "en": "Remove the damaged Sprut WSL distribution (data inside it will be lost)",
+          "uk": "Видалити пошкоджений дистрибутив WSL Sprut (дані всередині нього буде втрачено)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -41,7 +42,8 @@
         "kind": "import_distro",
         "title": {
           "ru": "Создать дистрибутив WSL Sprut из образа Ubuntu",
-          "en": "Create the Sprut WSL distribution from the Ubuntu image"
+          "en": "Create the Sprut WSL distribution from the Ubuntu image",
+          "uk": "Створити дистрибутив WSL Sprut з образу Ubuntu"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -61,7 +63,8 @@
         "kind": "configure_distro",
         "title": {
           "ru": "Включить systemd в дистрибутиве Sprut (дистрибутив Sprut будет остановлен; его задачи сначала завершаются)",
-          "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)"
+          "en": "Enable systemd in the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)",
+          "uk": "Увімкнути systemd у дистрибутиві Sprut (дистрибутив Sprut буде зупинено; його завдання спочатку завершуються)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -79,11 +82,11 @@
       }
     ],
     "disk_estimate_bytes": 1500000000,
-    "hash": "14c2c60effd718f649c9607f0a60967a78c7d1007489e0d5e2574dac2c87d395"
+    "hash": "d2bb1a9c929745725eace905102ed4ca47e92f97c44a9af955e3bdcb91d19451"
   },
   "expected": "valid",
   "derived": {
-    "plan_id": "14c2c60effd718f649c9607f0a60967a78c7d1007489e0d5e2574dac2c87d395",
+    "plan_id": "d2bb1a9c929745725eace905102ed4ca47e92f97c44a9af955e3bdcb91d19451",
     "plan_action_count": 3,
     "consented_image_references": [],
     "privileged_step_ids": [],

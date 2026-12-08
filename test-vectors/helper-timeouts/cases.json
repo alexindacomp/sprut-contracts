@@ -1,0 +1,10 @@
+{
+  "description": "The total time limit of one elevated helper start (docs/installation-plan.md section 9.4 rule 14; 0.6.0, S-2, CR-13). HELPER_TOTAL_TIMEOUT_MS = 3900000 (65 min) = HELPER_PROMPT_TIMEOUT_MS 600000 + the download time limits of the batch, summed + HELPER_RUN_ALLOWANCE_MS 1200000 + HELPER_MARGIN_MS 300000 (at least 5 min: snapshot, hash and lock time) for the longest single elevated download (1800 s).",
+  "cases": [
+    {"name": "single-wsl-download", "note": "install_wsl or update_wsl with a source: exactly 65 min", "download_timeout_seconds": [1800], "expected": "fits"},
+    {"name": "no-download", "note": "Windows features only", "download_timeout_seconds": [], "expected": "fits"},
+    {"name": "two-small-downloads", "note": "two downloads whose limits together still fit", "download_timeout_seconds": [600, 300], "expected": "fits"},
+    {"name": "two-large-downloads", "note": "CR-13: the limits are summed, not the largest taken; 2 x 30 min does not fit, so such a batch needs a larger total limit first", "download_timeout_seconds": [1800, 1800], "expected": "exceeds"},
+    {"name": "margin-decides", "note": "S-2: without the 5 min margin this would fit", "download_timeout_seconds": [2000], "expected": "exceeds"}
+  ]
+}

@@ -84,7 +84,11 @@ again.
      `progress` in PROBING with that reason code and a message that names the
      keys and both values; nothing else changes. It is not a state, not a
      guard or failure reason and ends no command; the bootstrap continues,
-     and the effective values are the budget.
+     and the effective values are the budget. **What decides (0.6.0, SR-7):**
+     a client decides whether an event ends anything by the event type and
+     the state (`progress` in PROBING never does), never by the severity or
+     the `cli_exit_code` of the code; the `cli_exit_code` of this warning
+     is unused (no exit code is ever derived from it).
    - A probe that cannot read the values is `wsl_command_failed` as any other
      probe through `wsl.exe` (`docs/installation-plan.md` section 8.2), never
      this warning.

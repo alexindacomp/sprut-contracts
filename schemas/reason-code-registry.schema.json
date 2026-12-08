@@ -17,11 +17,12 @@
   "$defs": {
     "localized": {
       "type": "object",
-      "required": ["ru", "en"],
+      "required": ["ru", "en", "uk"],
       "additionalProperties": false,
       "properties": {
         "ru": {"type": "string", "minLength": 1},
-        "en": {"type": "string", "minLength": 1}
+        "en": {"type": "string", "minLength": 1},
+        "uk": {"type": "string", "minLength": 1}
       }
     },
     "reason_code": {
@@ -36,7 +37,7 @@
           "maxLength": 64
         },
         "severity": {
-          "description": "error (the default when absent): the code is the reason of a failure, a refusal or a waiting state. warning (sprut-contracts 0.5.0): the code reports a condition that changes no state and blocks nothing; it is emitted only in an OperationEvent of type progress, never in type error, never as the reason of a transition, a guard or precondition rejection or a failure class, and a command never ends with it (cli_exit_code is the fallback exit code and is not used).",
+          "description": "error (the default when absent): the code is the reason of a failure, a refusal or a waiting state. warning (sprut-contracts 0.5.0): the code reports a condition that changes no state and blocks nothing; it is emitted only in an OperationEvent of type progress, never in type error, never as the reason of a transition, a guard or precondition rejection or a failure class, and a command never ends with it (cli_exit_code is the fallback exit code and is not used). Severity describes the code, not an event: the event type and the state decide whether something is fatal. A consumer never downgrades an error event, a failure state or a rejection because its code has severity warning, and never upgrades a progress event because of a code (0.6.0, SR-7).",
           "enum": ["error", "warning"]
         },
         "description": {
@@ -52,7 +53,7 @@
           "type": "boolean"
         },
         "cli_exit_code": {
-          "description": "Exit code of the sprut CLI when a command ends with this reason code. Must exist in registry/exit-codes.json.",
+          "description": "Exit code of the sprut CLI when a command ends with this reason code. Must exist in registry/exit-codes.json. Unused for a code with severity warning, which never ends a command: there it is always the fallback exit code (0.6.0, SR-7).",
           "type": "integer",
           "minimum": 1,
           "maximum": 255

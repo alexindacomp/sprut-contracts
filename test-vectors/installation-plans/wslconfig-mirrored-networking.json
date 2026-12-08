@@ -23,7 +23,8 @@
         "kind": "write_wslconfig",
         "title": {
           "ru": "Изменить ресурсы WSL в .wslconfig (действует на все дистрибутивы WSL)",
-          "en": "Change WSL resources in .wslconfig (affects all WSL distributions)"
+          "en": "Change WSL resources in .wslconfig (affects all WSL distributions)",
+          "uk": "Змінити ресурси WSL у .wslconfig (діє на всі дистрибутиви WSL)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -48,7 +49,8 @@
         "kind": "resize_distro_disk",
         "title": {
           "ru": "Изменить максимальный размер диска дистрибутива Sprut (дистрибутив Sprut будет остановлен; его задачи сначала завершаются)",
-          "en": "Change the maximum disk size of the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)"
+          "en": "Change the maximum disk size of the Sprut distribution (the Sprut distribution is stopped; its tasks are drained first)",
+          "uk": "Змінити максимальний розмір диска дистрибутива Sprut (дистрибутив Sprut буде зупинено; його завдання спочатку завершуються)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -62,7 +64,8 @@
         "kind": "restart_wsl",
         "title": {
           "ru": "Перезапустить WSL (остановит все дистрибутивы WSL)",
-          "en": "Restart WSL (stops all WSL distributions)"
+          "en": "Restart WSL (stops all WSL distributions)",
+          "uk": "Перезапустити WSL (зупинить усі дистрибутиви WSL)"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -76,7 +79,7 @@
     ],
     "licences": [],
     "disk_estimate_bytes": 0,
-    "hash": "c53bf1d6b753e02339d2dca641c288fa367a44ac8dc406f6b93b6a99e18df381"
+    "hash": "b521b37f17249e3913a7f7a6ce5d7bed69f5c2c9cb99b22ff74cec89e6c1718d"
   },
   "expected": "invalid",
   "expected_error": "SCHEMA_VIOLATION"

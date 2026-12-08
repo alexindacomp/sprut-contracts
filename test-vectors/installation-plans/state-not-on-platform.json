@@ -22,7 +22,8 @@
         "kind": "apt_add_docker_repo",
         "title": {
           "ru": "Подключить официальный apt-репозиторий Docker",
-          "en": "Add the official Docker apt repository"
+          "en": "Add the official Docker apt repository",
+          "uk": "Підключити офіційний apt-репозиторій Docker"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -39,7 +40,8 @@
         "kind": "install_docker_engine",
         "title": {
           "ru": "Установить Docker Engine",
-          "en": "Install Docker Engine"
+          "en": "Install Docker Engine",
+          "uk": "Встановити Docker Engine"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -52,7 +54,8 @@
         "kind": "add_user_to_docker_group",
         "title": {
           "ru": "Добавить пользователя в группу docker (равносильно правам root)",
-          "en": "Add the user to the docker group (equivalent to root access)"
+          "en": "Add the user to the docker group (equivalent to root access)",
+          "uk": "Додати користувача до групи docker (рівнозначно правам root)"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -69,7 +72,8 @@
         "kind": "start_engine",
         "title": {
           "ru": "Запустить Docker Engine и включить его автозапуск",
-          "en": "Start Docker Engine and enable it at boot"
+          "en": "Start Docker Engine and enable it at boot",
+          "uk": "Запустити Docker Engine та ввімкнути його автозапуск"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -82,7 +86,8 @@
         "kind": "image_pull",
         "title": {
           "ru": "Загрузить образ ghcr.io/alexindacomp/sprut-worker",
-          "en": "Download image ghcr.io/alexindacomp/sprut-worker"
+          "en": "Download image ghcr.io/alexindacomp/sprut-worker",
+          "uk": "Завантажити образ ghcr.io/alexindacomp/sprut-worker"
         },
         "privileged": false,
         "requires_reboot": false,
@@ -98,7 +103,7 @@
     "licences": [],
     "docker_access": "docker_group",
     "disk_estimate_bytes": 3450004096,
-    "hash": "c2f89d6a3af1ef9114eb0c15d1f1c9e42e06c0cebe1b005203b2f4c1740375d2"
+    "hash": "3486ea4ed2cc7c83ca0a6de5d4bedd6aa3593c4369b0410d1fd768c6b7517bf2"
   },
   "expected": "invalid",
   "expected_error": "STATE_NOT_ON_PLATFORM"

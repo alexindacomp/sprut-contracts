@@ -206,6 +206,19 @@
     {"name": "configure-distro-with-running-tasks", "platform": "windows", "step": {"kind": "configure_distro"},
      "observed": {"sprut_drained": false},
      "expected": "rejected", "reason_code": "DRAIN_TIMEOUT", "expected_next_state": "ACTION_REQUIRED", "expected_event": "error"},
-    {"name": "step-without-preconditions", "platform": "linux", "step": {"kind": "start_engine"}, "observed": {}, "expected": "allowed"}
+    {"name": "step-without-preconditions", "platform": "linux", "step": {"kind": "start_engine"}, "observed": {}, "expected": "allowed"},
+    {"name": "docker-engine-without-conflicting-packages", "note": "0.6.0 (sprut-contracts#12): dpkg-query found none of the conflicting packages", "platform": "linux", "step": {"kind": "install_docker_engine"},
+     "observed": {"ubuntu_codename": "noble", "architecture": "amd64", "conflicting_packages": []}, "expected": "allowed"},
+    {"name": "docker-engine-with-conflicting-packages", "note": "0.6.0: a package was installed after the plan was shown; Sprut never removes it", "platform": "linux", "step": {"kind": "install_docker_engine"},
+     "observed": {"ubuntu_codename": "noble", "architecture": "amd64", "conflicting_packages": ["docker.io", "containerd"]},
+     "expected": "rejected", "reason_code": "CONFLICTING_PACKAGES", "expected_next_state": "ACTION_REQUIRED", "expected_event": "error"},
+    {"name": "docker-engine-package-list-unreadable", "note": "0.6.0: the dpkg-query answer could not be read (fact absent): fail closed", "platform": "linux", "step": {"kind": "install_docker_engine"},
+     "observed": {"ubuntu_codename": "noble", "architecture": "amd64"},
+     "expected": "rejected", "reason_code": "PROBE_FAILED", "expected_next_state": "FAILED", "expected_event": "error"},
+    {"name": "docker-engine-package-list-with-other-name", "note": "0.6.0: a name outside the conflicting set means the answer was not read correctly", "platform": "linux", "step": {"kind": "install_docker_engine"},
+     "observed": {"ubuntu_codename": "noble", "architecture": "amd64", "conflicting_packages": ["bash"]},
+     "expected": "rejected", "reason_code": "PROBE_FAILED", "expected_next_state": "FAILED", "expected_event": "error"},
+    {"name": "docker-engine-in-sprut-distro", "note": "0.6.0: on Windows the step runs inside the distribution Sprut created, the package check does not apply", "platform": "windows", "step": {"kind": "install_docker_engine"},
+     "observed": {"ubuntu_codename": "noble", "architecture": "amd64"}, "expected": "allowed"}
   ]
 }

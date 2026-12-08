@@ -11,8 +11,10 @@
     "outcome": {"enum": ["completed", "declined", "failed", "cancelled"]},
     "reason_code": {"$ref": "#/$defs/helper_reason_code"},
     "steps": {
+      "description": "One entry per step id of the batch, in that order; at most 64 (a batch is a run of steps of one plan).",
       "type": "array",
       "minItems": 1,
+      "maxItems": 64,
       "items": {
         "type": "object",
         "required": ["step_id", "status"],
@@ -32,6 +34,26 @@
   "if": {"properties": {"outcome": {"const": "failed"}}, "required": ["outcome"]},
   "then": {"required": ["reason_code"]},
   "else": {"not": {"required": ["reason_code"]}},
+  "allOf": [
+    {
+      "$comment": "0.6.0 (SR-6): cancelled needs a step that was not started and no failed step.",
+      "if": {"properties": {"outcome": {"const": "cancelled"}}, "required": ["outcome"]},
+      "then": {"properties": {"steps": {"contains": {"properties": {"status": {"const": "not_started"}}, "required": ["status"]},
+                                        "not": {"contains": {"properties": {"status": {"const": "failed"}}, "required": ["status"]}}}}}
+    },
+    {
+      "$comment": "0.6.0 (SR-6): completed has no failed step and at least one completed step.",
+      "if": {"properties": {"outcome": {"const": "completed"}}, "required": ["outcome"]},
+      "then": {"properties": {"steps": {"contains": {"properties": {"status": {"const": "completed"}}, "required": ["status"]},
+                                        "not": {"contains": {"properties": {"status": {"const": "failed"}}, "required": ["status"]}}}}}
+    },
+    {
+      "$comment": "0.6.0 (SR-6): completed with a step left over only when a reboot is pending.",
+      "if": {"properties": {"outcome": {"const": "completed"}, "steps": {"contains": {"properties": {"status": {"const": "not_started"}}, "required": ["status"]}}},
+             "required": ["outcome", "steps"]},
+      "then": {"properties": {"reboot_required": {"const": true}}}
+    }
+  ],
   "$defs": {
     "helper_reason_code": {
       "description": "docs/installation-plan.md section 8.2 rule 1.",

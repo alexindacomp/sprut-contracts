@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/helper-timeout-vector.schema.json",
+  "title": "Elevated helper total time limit test vectors",
+  "description": "Format of test-vectors/helper-timeouts/cases.json (0.6.0; docs/installation-plan.md section 9.4 rule 14). Each case is one batch of one helper start: download_timeout_seconds lists the download time limit (registry/plan-step-kinds.json download.timeout_seconds) of every step of the batch that downloads, in batch order (empty when none does). expected=fits: the helper's own prompt time limit + the sum of these limits + the run allowance + the margin is at most HELPER_TOTAL_TIMEOUT_MS; expected=exceeds: it is more, so such a batch may not be planned with the current limits.",
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "download_timeout_seconds", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "download_timeout_seconds": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+          "expected": {"enum": ["fits", "exceeds"]}
+        }
+      }
+    }
+  }
+}

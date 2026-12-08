@@ -23,7 +23,8 @@
         "kind": "update_wsl",
         "title": {
           "ru": "Обновить WSL средствами wsl.exe (загрузку выполняет wsl.exe, Sprut не проверяет её хеш; запущенные дистрибутивы WSL могут быть остановлены)",
-          "en": "Update WSL with wsl.exe (wsl.exe downloads it; Sprut does not verify its hash; running WSL distributions may be stopped)"
+          "en": "Update WSL with wsl.exe (wsl.exe downloads it; Sprut does not verify its hash; running WSL distributions may be stopped)",
+          "uk": "Оновити WSL засобами wsl.exe (завантаження виконує wsl.exe, Sprut не перевіряє його хеш; запущені дистрибутиви WSL може бути зупинено)"
         },
         "privileged": true,
         "requires_reboot": true,
@@ -35,11 +36,11 @@
     "images": [],
     "licences": [],
     "disk_estimate_bytes": 0,
-    "hash": "664e33148674211bc58b97955915eac37c910954a1e99a4b8ab233f60df75f57"
+    "hash": "d75946235fc2348e7fd3d2ae1fd6c0c586368ed08c9ddd7c6017757de8fa8348"
   },
   "expected": "valid",
   "derived": {
-    "plan_id": "664e33148674211bc58b97955915eac37c910954a1e99a4b8ab233f60df75f57",
+    "plan_id": "d75946235fc2348e7fd3d2ae1fd6c0c586368ed08c9ddd7c6017757de8fa8348",
     "plan_action_count": 1,
     "consented_image_references": [],
     "privileged_step_ids": [

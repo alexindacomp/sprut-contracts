@@ -23,7 +23,8 @@
         "kind": "install_nvidia_toolkit",
         "title": {
           "ru": "Установить NVIDIA Container Toolkit (Docker Engine будет перезапущен: все контейнеры на этом компьютере будут остановлены)",
-          "en": "Install the NVIDIA Container Toolkit (Docker Engine is restarted: all containers on this computer are stopped)"
+          "en": "Install the NVIDIA Container Toolkit (Docker Engine is restarted: all containers on this computer are stopped)",
+          "uk": "Встановити NVIDIA Container Toolkit (Docker Engine буде перезапущено: усі контейнери на цьому комп’ютері буде зупинено)"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -42,11 +43,11 @@
     "licences": [],
     "docker_access": "docker_group",
     "disk_estimate_bytes": 120000000,
-    "hash": "00b7e334ed0cdeb7df59e647ee68df949dcf22a384d137b218bb12592aa4da98"
+    "hash": "b049924e35a58425eae81e2a1192a2eaf050589cf4c9a877dc56d1967b34b81e"
   },
   "expected": "valid",
   "derived": {
-    "plan_id": "00b7e334ed0cdeb7df59e647ee68df949dcf22a384d137b218bb12592aa4da98",
+    "plan_id": "b049924e35a58425eae81e2a1192a2eaf050589cf4c9a877dc56d1967b34b81e",
     "plan_action_count": 1,
     "consented_image_references": [],
     "privileged_step_ids": [

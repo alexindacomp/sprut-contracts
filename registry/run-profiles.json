@@ -32,8 +32,10 @@
         ["--memory-swap", "{memory_limit}"],
         ["--cpus", "{cpus}"],
         ["--stop-signal", "SIGTERM"],
+        ["--runtime", "runc"],
         ["--log-driver", "json-file"],
-        ["--log-opt", "max-size=1m"],
+        ["--log-opt", "max-size=4m"],
+        ["--log-opt", "max-file=1"],
         ["--ulimit", "core=0"],
         ["--ulimit", "nofile=1024"],
         ["--mount", "{state_mount}"],
@@ -49,16 +51,18 @@
       "removal": "always",
       "description": {
         "ru": "Diagnostic-контейнер smoke test (CF16), протокол docs/diagnostic-protocol.md: без загрузки образа, без сети, без capabilities, без повышения привилегий, с корневой ФС только для чтения, от пользователя 65532:65532, с ограничением числа процессов, памяти (без swap) и CPU, без core-файлов, не более 1024 открытых файлов, с журналом json-file, обязательным именем и единственным томом — собственным именованным томом Sprut для состояния. После образа идут только аргументы прогона (write <nonce> или read). Контейнер удаляется после каждого запуска — также при ошибке, таймауте и отмене.",
-        "en": "The diagnostic container of the smoke test (CF16), protocol docs/diagnostic-protocol.md: no image pull, no network, no capabilities, no privilege escalation, a read-only root filesystem, user 65532:65532, a process, memory (no swap) and CPU limit, no core dumps, at most 1024 open files, the json-file log driver, a mandatory name and a single mount, the Sprut-owned named state volume. Only the arguments of the run (write <nonce> or read) follow the image reference. The container is removed after every run, also after a failure, a timeout and a cancellation."
+        "en": "The diagnostic container of the smoke test (CF16), protocol docs/diagnostic-protocol.md: no image pull, no network, no capabilities, no privilege escalation, a read-only root filesystem, user 65532:65532, a process, memory (no swap) and CPU limit, no core dumps, at most 1024 open files, the json-file log driver, a mandatory name and a single mount, the Sprut-owned named state volume. Only the arguments of the run (write <nonce> or read) follow the image reference. The container is removed after every run, also after a failure, a timeout and a cancellation.",
+        "uk": "Diagnostic-контейнер smoke test (CF16), протокол docs/diagnostic-protocol.md: без завантаження образу, без мережі, без capabilities, без підвищення привілеїв, з кореневою ФС лише для читання, від користувача 65532:65532, з обмеженням кількості процесів, пам’яті (без swap) і CPU, без core-файлів, не більше 1024 відкритих файлів, з журналом json-file, обов’язковим ім’ям і єдиним томом — власним іменованим томом Sprut для стану. Після образу йдуть лише аргументи прогону (write <nonce> або read). Контейнер видаляється після кожного запуску — також у разі помилки, тайм-ауту й скасування."
       },
-      "note": "SEC-15, CR-57, CR-76; fixed in 0.5.0 with the diagnostic image protocol (sprut-contracts#4). limits fix pids_limit, memory_limit (also the --memory-swap value) and cpus; state_mount and container_name are run parameters (new per smoke test and run), not limits. The container name ends with the volume's 32 hex digits and the run's mode. --ulimit core=0 and nofile=1024: Engine API HostConfig.Resources.Ulimits = [{Name: core, Soft: 0, Hard: 0}, {Name: nofile, Soft: 1024, Hard: 1024}]. The option set is closed and every option group occurs exactly once. After the image reference exactly one of `arguments` follows; with the Engine API Config carries Image, Labels, User = 65532:65532, StopSignal = SIGTERM and Cmd = the arguments, and nothing else (no Entrypoint, Env, WorkingDir, Volumes, ExposedPorts, Healthcheck)."
+      "note": "SEC-15, CR-57, CR-76; fixed in 0.5.0 with the diagnostic image protocol (sprut-contracts#4). 0.6.0 (SR-9, sprut-contracts#13): --log-opt max-size=4m and max-file=1, so the log keeps the whole output of a conforming run (docs/diagnostic-protocol.md section 2.2); --detach of other_options is only for docker run, the docker create form omits it. --runtime runc is explicit, so a daemon default-runtime (for example nvidia, set by the NVIDIA Container Toolkit) never applies to the diagnostic container. limits fix pids_limit, memory_limit (also the --memory-swap value) and cpus; state_mount and container_name are run parameters (new per smoke test and run), not limits. The container name ends with the volume's 32 hex digits and the run's mode. --ulimit core=0 and nofile=1024: Engine API HostConfig.Resources.Ulimits = [{Name: core, Soft: 0, Hard: 0}, {Name: nofile, Soft: 1024, Hard: 1024}]. The option set is closed and every option group occurs exactly once. After the image reference exactly one of `arguments` follows; with the Engine API Config carries Image, Labels, User = 65532:65532, StopSignal = SIGTERM and Cmd = the arguments, and nothing else (no Entrypoint, Env, WorkingDir, Volumes, ExposedPorts, Healthcheck)."
     },
     {
       "id": "worker",
       "status": "to_be_defined",
       "description": {
         "ru": "Worker-контейнер (обучение, задачи узла). Профиль запуска ещё не определён: он требует отдельного security review.",
-        "en": "The worker container (training, node tasks). The run profile is not defined yet: it needs its own security review."
+        "en": "The worker container (training, node tasks). The run profile is not defined yet: it needs its own security review.",
+        "uk": "Worker-контейнер (навчання, завдання вузла). Профіль запуску ще не визначено: він потребує окремого security review."
       },
       "note": "To be defined with its own security review. Until then no worker container is run and no worker image is allowlisted. Sprut invariant 2 holds in any case: no Docker socket, no privileged mode, no host-root mounts, no host network."
     },
@@ -67,7 +71,8 @@
       "status": "to_be_defined",
       "description": {
         "ru": "Inference-контейнер (локальная генерация). Профиль запуска ещё не определён: он требует отдельного security review.",
-        "en": "The inference container (local generation). The run profile is not defined yet: it needs its own security review."
+        "en": "The inference container (local generation). The run profile is not defined yet: it needs its own security review.",
+        "uk": "Inference-контейнер (локальна генерація). Профіль запуску ще не визначено: він потребує окремого security review."
       },
       "note": "To be defined with its own security review. Until then no inference container is run and no inference image is allowlisted. Sprut invariant 2 holds in any case: no Docker socket, no privileged mode, no host-root mounts, no host network."
     }

@@ -6,9 +6,9 @@
   "$defs": {
     "image_id": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
     "container": {
-      "description": "Container inspect after the create and before the start (Engine API names in brackets): image [Image], name [Name without the leading /], mounts [Mounts: Type, Name, Driver, RW, Destination], privileged, devices [HostConfig.Devices], pid_mode, ipc_mode, network_mode, security_opt, cap_add, cap_drop, readonly_rootfs, user [Config.User], memory, memory_swap, nano_cpus, pids_limit, ulimits [HostConfig.Ulimits], stop_signal [Config.StopSignal], log_type and log_max_size [HostConfig.LogConfig]. A null list of the Engine API is an empty list here.",
+      "description": "Container inspect after the create and before the start (Engine API names in brackets): image [Image], name [Name without the leading /], mounts [Mounts: Type, Name, Driver, RW, Destination], privileged, devices [HostConfig.Devices], pid_mode, ipc_mode, network_mode, security_opt, cap_add, cap_drop, readonly_rootfs, user [Config.User], memory, memory_swap, nano_cpus, pids_limit, ulimits [HostConfig.Ulimits], stop_signal [Config.StopSignal], log_type, log_max_size and log_max_file [HostConfig.LogConfig: Type, Config max-size, Config max-file; other LogConfig keys are not compared]; since 0.6.0 also tty [Config.Tty], open_stdin [Config.OpenStdin], binds [HostConfig.Binds], tmpfs [HostConfig.Tmpfs], port_bindings [HostConfig.PortBindings], runtime [HostConfig.Runtime], userns_mode [HostConfig.UsernsMode], device_requests [HostConfig.DeviceRequests], volumes_from [HostConfig.VolumesFrom], sysctls [HostConfig.Sysctls], restart_policy [HostConfig.RestartPolicy: Name, MaximumRetryCount; an empty Name is \"no\"] and cmd [Config.Cmd]. A null list or map of the Engine API is an empty list or map here.",
       "type": "object",
-      "required": ["image", "name", "mounts", "privileged", "devices", "pid_mode", "ipc_mode", "network_mode", "security_opt", "cap_add", "cap_drop", "readonly_rootfs", "user", "memory", "memory_swap", "nano_cpus", "pids_limit", "ulimits", "stop_signal", "log_type", "log_max_size"],
+      "required": ["image", "name", "mounts", "privileged", "devices", "pid_mode", "ipc_mode", "network_mode", "security_opt", "cap_add", "cap_drop", "readonly_rootfs", "user", "memory", "memory_swap", "nano_cpus", "pids_limit", "ulimits", "stop_signal", "log_type", "log_max_size", "log_max_file", "tty", "open_stdin", "binds", "tmpfs", "port_bindings", "runtime", "userns_mode", "device_requests", "volumes_from", "sysctls", "restart_policy", "cmd"],
       "additionalProperties": false,
       "properties": {
         "image": {"$ref": "#/$defs/image_id"},
@@ -41,7 +41,25 @@
         }},
         "stop_signal": {"type": "string"},
         "log_type": {"type": "string"},
-        "log_max_size": {"type": "string"}
+        "log_max_size": {"type": "string"},
+        "log_max_file": {"type": "string"},
+        "tty": {"type": "boolean"},
+        "open_stdin": {"type": "boolean"},
+        "binds": {"type": "array", "items": {"type": "string"}},
+        "tmpfs": {"type": "object", "additionalProperties": {"type": "string"}},
+        "port_bindings": {"type": "object"},
+        "runtime": {"type": "string"},
+        "userns_mode": {"type": "string"},
+        "device_requests": {"type": "array", "items": {"type": "object"}},
+        "volumes_from": {"type": "array", "items": {"type": "string"}},
+        "sysctls": {"type": "object", "additionalProperties": {"type": "string"}},
+        "restart_policy": {
+          "type": "object",
+          "required": ["name", "maximum_retry_count"],
+          "additionalProperties": false,
+          "properties": {"name": {"type": "string"}, "maximum_retry_count": {"type": "integer"}}
+        },
+        "cmd": {"type": "array", "items": {"type": "string"}}
       }
     }
   },
@@ -97,7 +115,8 @@
               "exited_before_stop": {"type": "boolean"},
               "running_after_stop": {"type": "boolean"},
               "exit_code": {"type": "integer", "minimum": 0, "maximum": 255},
-              "oom_killed": {"type": "boolean"}
+              "oom_killed": {"type": "boolean"},
+              "random_source_failed": {"description": "0.6.0: the operating system's cryptographic random source failed before the nonce or the volume name existed; nothing was created and the other observations are not made (they are present only to keep the format fixed and are ignored).", "type": "boolean"}
             }
           },
           "expected": {"enum": ["pass", "fail"]},

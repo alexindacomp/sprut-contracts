@@ -13,14 +13,14 @@ them by conformance tests in its own CI.
 
 | Path | Content |
 |---|---|
-| `registry/reason-codes.json` | Reason codes: `code`, `description` {ru, en}, `next_action` {ru, en}, `retryable`, `cli_exit_code`, `platforms`, `spec_refs` (spec 8.3, 03-CONTRACTS 7) |
+| `registry/reason-codes.json` | Reason codes: `code`, `description` {ru, en, uk}, `next_action` {ru, en, uk}, `retryable`, `cli_exit_code`, `platforms`, `spec_refs` (spec 8.3, 03-CONTRACTS 7) |
 | `registry/exit-codes.json` | `sprut` CLI exit codes (spec 7.3), the ordered `resolution` rules that choose the exit code, and which reason codes map to them explicitly |
 | `registry/state-machines.json` | State machines: `bootstrap` (CF17), `node_status` (CF42), `wsl_availability` (CW01), generic `task` (long operations). A transition not listed is forbidden. `bootstrap` also has machine-readable guards (`guard_context`, `guard_predicates`, `guards` with `on_reject`, `effects` with their own `checks`) for consent and accepted terms, plan staleness, privilege, local engine endpoint, image allowlist and image presence. `operation_kinds` maps every operation kind to its machine |
 | `registry/plan-step-kinds.json` | Closed vocabulary of InstallationPlan step kinds: platforms, privilege per platform, Windows elevated-helper operation, acknowledgements, licence requirement, required/allowed members, flag rules, official source prefixes and redirect hosts, execution preconditions, fixed command templates, title templates; supported Ubuntu releases |
 | `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class, including the engine conditions after PROBING (0.5.0); the classes of every step kind and state per platform |
 | `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options, arguments and fixed limits of the diagnostic container; worker and inference are not defined yet |
 | `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED |
-| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.5.0, so every image is refused (fail closed) |
+| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.6.0, so every image is refused (fail closed) |
 | `registry/ownership.json` | Ownership label namespace, labels, charset and rules for Sprut containers, volumes and networks |
 | `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json`, `elevation-grant.schema.json` and `elevated-helper-result.schema.json` (privilege batches, docs/installation-plan.md section 9) and the vector file formats |
 | `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`. gRPC services follow at S1 |
@@ -40,6 +40,7 @@ them by conformance tests in its own CI.
 | `test-vectors/elevation-batches/` | Plan steps (id, privileged, requires_reboot) → the privilege batches |
 | `test-vectors/elevation-grants/` | Consented plan + elevation grant + time and events since issue → valid, or refused with a reason code |
 | `test-vectors/elevated-helper-results/` | Start of the elevated helper for one batch + what it reported → next state, reason code, event and completed steps |
+| `test-vectors/helper-timeouts/` | The download time limits of one helper batch → fits the helper's total time limit or not (0.6.0) |
 | `test-vectors/download-redirects/` | Requested URL + redirect targets + response size → download allowed or refused |
 | `test-vectors/run-profiles/` | `docker run` options and arguments after the image → conforming to the run profile or not |
 | `test-vectors/diagnostic-runs/` | One diagnostic run (stdout, stderr, stop, OOM) → pass, or SMOKE_TEST_FAILED with a detail code |
@@ -110,6 +111,14 @@ of every diagnostic run vector, including the image and container inspects
 before the start and the stop observation) and the completed diagnostic run
 profile (arguments after the image, fixed limits, the mandatory container
 name bound to the state volume and the run's mode, the `--ulimit` options).
+From 0.6.0: a uk text next to every ru and en text (same placeholders); the
+helper's total time limit against the summed downloads of every batch and a
+margin of at least 5 minutes; the Windows `BootId` range; that every
+precondition rejection of a privileged kind is an edge out of
+WAITING_FOR_PRIVILEGE; the outcome invariants of the helper result in its
+schema; the conflicting-package check before `install_docker_engine`; the
+log options, engine defaults and `Cmd` of the diagnostic container and a
+failed random source.
 
 `--self-test` applies a list of known-bad changes in memory and fails if any is
 not detected. Examples: `PLAN_READY->READY`, `ACTION_REQUIRED->INSTALLING`, an
@@ -126,8 +135,8 @@ Clients add this repository as a git submodule pinned to a release tag:
 
 ```sh
 git submodule add https://github.com/alexindacomp/sprut-contracts.git contracts
-git -C contracts checkout v0.5.0
-git add contracts && git commit -m "Pin sprut-contracts v0.5.0"
+git -C contracts checkout v0.6.0
+git add contracts && git commit -m "Pin sprut-contracts v0.6.0"
 ```
 
 Then, in each implementation:
@@ -406,6 +415,18 @@ and result shape on both platforms.
 
 ## Status
 
+`0.6.0` — Ukrainian texts in every registry (sprut-contracts#9); the
+elevated helper and grant hardening of sprut-contracts#11 (helper time limit
+65 min with summed downloads and a 5-minute margin, sleep not counted, child
+processes in a Job object, one privilege round per operation, the `BootId`
+range, the volatile fallback key, every path component free of reparse
+points, `%ProgramData%` on the Windows drive); the Linux setup items of
+sprut-contracts#12 (environment under sudo, CONFLICTING_PACKAGES,
+PROBING → REBOOT_REQUIRED for a re-login, sudo lost mid-batch, full-match
+patterns); and the diagnostic follow-ups of sprut-contracts#13 (log options
+that keep the result line, engine defaults and `Cmd` in the inspect, the
+volume's creation time, parser parity, a failed random source).
+
 `0.5.0` — the diagnostic image protocol of the smoke test (CF16, CR-57,
 sprut-contracts#4: two runs on a Sprut-owned state volume, compute, state
 write and read back, stderr marker, graceful stop, a closed one-line JSON
@@ -423,8 +444,8 @@ only by the installing user, SYSTEM and Administrators
 
 `0.4.1` — the re-ask from WAITING_FOR_PRIVILEGE (fresh preconditions, a new
 grant, the guard re-evaluated, no duplicate state event, refusal → FAILED),
-the helper time limits (60 min total, 10 min for its own prompt, fail
-closed), a Windows boot identity fallback when `BootId` is absent, the
+the helper time limits (60 min total, 65 min from 0.6.0; 10 min for its
+own prompt; fail closed), a Windows boot identity fallback when `BootId` is absent, the
 helper's argument format, the plan id in its prompt, the signer pinned by
 certificate thumbprint and the result-file checks on one handle
 (sprut-contracts#10).
@@ -494,7 +515,10 @@ has no such profile.
   signed-in user on a multi-user computer; `APT::Update::Error-Mode=any` on
   jammy; the redirect hosts and download limits (`redirect_hosts`,
   `download`), including what `timeout_seconds` means (a stall timeout with
-  a generous total, or resume); the source prefixes and supported Ubuntu releases; whether a
+  a generous total, or resume; if it becomes a stall timeout, the summed
+  download limits of a batch no longer bound the helper's time and
+  `HELPER_TOTAL_TIMEOUT_MS` must be revisited, docs/installation-plan.md
+  9.4 rule 14); the source prefixes and supported Ubuntu releases; whether a
   configuration reload can replace `systemctl restart docker.service` in
   `install_nvidia_toolkit`; on a real Windows host with SysMain stopped (and
   on a Server image), whether the `BootId` value under
@@ -502,7 +526,20 @@ has no such profile.
   `HKCU\Software\Sprut\BootIdentity` fallback is used (docs/installation-plan.md
   9.2), and that it changes across a reboot and a logoff; whether the
   `ShellExecuteEx` process handle of the elevated helper allows
-  `TerminateProcess` (9.4 rule 14).
+  `TerminateProcess` (9.4 rule 14); that `RegRenameKey` can make the
+  `Nonce` of the volatile fallback key visible together with the key (9.2,
+  S-7); that `--runtime runc` works on a host where the NVIDIA Container
+  Toolkit set `default-runtime` to `nvidia` (docs/diagnostic-protocol.md
+  2.1); for the result channel of sprut-contracts#11 (9.4 rule 13): that the
+  elevated helper can open the client process with
+  `PROCESS_QUERY_LIMITED_INFORMATION` and its token with
+  `OpenProcessToken(..., TOKEN_QUERY)` when the UAC prompt took another
+  administrator's credentials (the client process belongs to another
+  user), that `SetSecurityInfo` on an older `helper` or `results` folder
+  replaces the inherited ACEs of the entries already in it, and that the
+  quarantine rename through the check handle works under backup semantics
+  (`SeBackupPrivilege`, `SeRestorePrivilege`,
+  `FILE_FLAG_BACKUP_SEMANTICS`) past a deny ACE of a squatter's folder.
 - **Pinned artifact size in the plan.** Today an exact size, where the build
   pins one, is a client constant next to the SHA-256; showing it in
   `source` would be a new plan member and needs a new `schema_version`.

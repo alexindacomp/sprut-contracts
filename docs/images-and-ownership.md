@@ -202,8 +202,10 @@ limits):
 | `--memory-swap 256m` | `HostConfig.Resources.MemorySwap = 268435456` | no swap beyond the memory limit |
 | `--cpus 1` | `HostConfig.Resources.NanoCPUs = 1000000000` | bounded CPU |
 | `--stop-signal SIGTERM` | `Config.StopSignal = "SIGTERM"` | the graceful stop check; the image cannot change the signal |
+| `--runtime runc` | `HostConfig.Runtime = "runc"` | the OCI runtime is fixed, never the daemon's `default-runtime` (the NVIDIA Container Toolkit may set it to `nvidia`; 0.6.0) |
 | `--log-driver json-file` | `HostConfig.LogConfig.Type = "json-file"` | the logs check reads the container log whatever the engine default is |
-| `--log-opt max-size=1m` | `HostConfig.LogConfig.Config = {"max-size": "1m"}` | bounded log |
+| `--log-opt max-size=4m` | `HostConfig.LogConfig.Config["max-size"] = "4m"` | bounded log that still keeps the whole output of a conforming run (0.6.0, SR-9; `docs/diagnostic-protocol.md` section 2.2) |
+| `--log-opt max-file=1` | `HostConfig.LogConfig.Config["max-file"] = "1"` | one log file, set explicitly so that a daemon default cannot change it (0.6.0, SR-9) |
 | `--ulimit core=0` | `HostConfig.Resources.Ulimits` entry `{Name: "core", Soft: 0, Hard: 0}` | no core dumps |
 | `--ulimit nofile=1024` | `HostConfig.Resources.Ulimits` entry `{Name: "nofile", Soft: 1024, Hard: 1024}` | bounded open files |
 | `--mount type=volume,source=sprut-diag-<32 hex>,target=/sprut/state` | `HostConfig.Mounts = [{Type: "volume", Source, Target: "/sprut/state"}]` | the Sprut-owned state volume of this smoke test, the only mount |
@@ -215,7 +217,10 @@ limits):
    non-conforming, so that no later option can override an earlier one.
 2. **Closed option set.** Besides these options a diagnostic run carries only
    `--detach` and `--label <key=value>` (the ownership labels
-   of section 4 and accepted caller labels). Any other option makes the run
+   of section 4 and accepted caller labels). `--detach` exists only for
+   `docker run`: the `docker create` form that the smoke test uses (create,
+   inspect, then `docker start`) carries the same options without it
+   (0.6.0). Any other option makes the run
    non-conforming: no other mount (bind, tmpfs, Docker socket), device, added
    capability, other network, host namespace or privileged mode. With the
    Engine API every other `HostConfig` field keeps its zero value; the mount

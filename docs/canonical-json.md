@@ -178,6 +178,13 @@ the anchored `^...$`, Java `matches()`, Python `fullmatch`). The diagnostic
 vectors `*-trailing-newline-in-detail` and `*-trailing-newline-in-value`
 catch a partial match of the result schema.
 
+0.6.0 (sprut-contracts#12 item 8): a value with a trailing `\n` is refused
+wherever a pattern decides, also in the installation plan and the run
+profiles: `source-url-trailing-newline` in `test-vectors/installation-plans/`
+(the https URL pattern of a download source, SCHEMA_VIOLATION) and
+`diagnostic-name-with-trailing-newline` / `diagnostic-nonce-with-trailing-newline`
+in `test-vectors/run-profiles/` (a run-profile parameter, `non_conforming`).
+
 ### 3.3. JSON Schema semantics for numbers
 
 `tools/validate.py` is the reference; Java and Go follow it, which a stock

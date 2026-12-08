@@ -93,6 +93,7 @@ P_BATCH_VECTORS = "test-vectors/elevation-batches/cases.json"
 P_GRANT_VECTORS = "test-vectors/elevation-grants/cases.json"
 P_HELPER_RESULT_VECTORS = "test-vectors/elevated-helper-results/cases.json"
 P_ROUND_VECTORS = "test-vectors/privilege-rounds/cases.json"
+P_HELPER_TIMEOUT_VECTORS = "test-vectors/helper-timeouts/cases.json"
 P_DIAGNOSTIC_PROTOCOL = "registry/diagnostic-protocol.json"
 P_DIAGNOSTIC_RESULT_SCHEMA = "schemas/diagnostic-result.schema.json"
 P_DIAGNOSTIC_VECTORS = "test-vectors/diagnostic-runs/cases.json"
@@ -132,6 +133,8 @@ CONTRACT_REASON_CODES_0_3 = ["STEP_FAILED", "WSL_COMMAND_FAILED", "ENGINE_COMMAN
                              "LOCAL_STORAGE_FAILED", "ENGINE_DOCKER_DESKTOP"]
 # sprut-contracts 0.4.0 (issues #5, #8): batch elevation grant and a declined elevation prompt.
 CONTRACT_REASON_CODES_0_4 = ["ELEVATION_DECLINED", "ELEVATION_GRANT_INVALID", "ELEVATION_GRANT_EXPIRED"]
+# sprut-contracts 0.6.0 (issue #12 item 2): conflicting OS packages on a Linux host, not FOREIGN_RESOURCE.
+CONTRACT_REASON_CODES_0_6 = ["CONFLICTING_PACKAGES"]
 RAW_INVISIBLE = re.compile("[\u0000-\u001f\u007f-\u009f​-‏ -‮⁦-⁩﻿]")
 # Plan and ownership rules that --self-test switches off to prove the vectors notice.
 RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_replaced": True,
@@ -142,7 +145,7 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  "wsl_exit_range": True, "probe_failure_is_not_evidence": True, "docker_desktop_wins": True,
                  "batch_ends_at_unprivileged": True, "batch_ends_after_reboot": True, "grant_steps_hash": True,
                  "grant_single_use": True, "grant_ttl": True, "helper_result_matches_start": True,
-                 "helper_steps_left_need_reboot": True, "grant_boot_id": True, "helper_exit_code_zero": True,
+                 "grant_boot_id": True, "helper_exit_code_zero": True,
                  "grant_boot_id_format": True,
                  # 0.4.1
                  "grant_plan_id": True, "grant_batch_membership": True, "helper_forecast_reboot": True,
@@ -150,7 +153,6 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  "batch_source_verified_by_principal": True, "reask_guard": True, "reask_no_state_event": True,
                  "reask_refusal_follows_on_reject": True, "windows_boot_id_fallback_format": True,
                  # 0.4.2
-                 "helper_cancelled_needs_steps_left": True, "helper_cancelled_without_failure": True,
                  "helper_cancel_reboot_wins": True, "helper_cancel_request_applied": True,
                  # 0.5.0
                  "effective_memory_tolerance": True, "warning_codes_only_in_progress": True,
@@ -160,7 +162,11 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  # 0.5.0 rework round 1
                  "diagnostic_name_bound": True, "diagnostic_running_after_stop": True,
                  "diagnostic_image_checked": True, "diagnostic_identity_checked": True,
-                 "diagnostic_isolation_checked": True, "diagnostic_limits_checked": True}
+                 "diagnostic_isolation_checked": True, "diagnostic_limits_checked": True,
+                 # 0.6.0
+                 "helper_batch_download_sum": True, "windows_boot_id_range": True,
+                 "diagnostic_defaults_checked": True, "diagnostic_cmd_checked": True,
+                 "diagnostic_random_source_checked": True}
 _RULE_SWITCHES_DEFAULT = dict(RULE_SWITCHES)
 
 # InstallationPlan step kinds (docs/installation-plan.md, registry/plan-step-kinds.json): the closed
@@ -212,7 +218,7 @@ SPEC_STEP_PRECONDITIONS = {
     "import_distro": ["source_verified"],
     "apt_add_docker_repo": ["ubuntu_supported", "source_verified"],
     "install_nvidia_toolkit": ["ubuntu_supported", "sprut_drained", "source_verified"],  # CR-72: restarts the engine
-    "install_docker_engine": ["ubuntu_supported"],
+    "install_docker_engine": ["ubuntu_supported", "no_conflicting_packages"],  # 0.6.0, #12 item 2
     "add_user_to_docker_group": ["target_user_current"],
     # SEC-1: nothing is removed before the replacement rootfs is downloaded and verified; CR-49: drain first.
     "unregister_distro": ["distro_owned", "sprut_drained", "replacement_source_verified"],
@@ -255,6 +261,10 @@ SPEC_FAILURE_CLASSES = {
     "engine_wrong_mode": ("ENGINE_WRONG_MODE", "ACTION_REQUIRED", "error"),
     "engine_command_failed": ("ENGINE_COMMAND_FAILED", "FAILED", "error"),
     "probe_failed": ("PROBE_FAILED", "FAILED", "error"),  # CR-74: the catch-all of checks outside plan steps
+    # 0.6.0: conflicting OS packages found by the Linux probe (#12 item 2); a resource of the smoke test that is
+    # not Sprut's, explicit instead of only through the general ownership rule (#13).
+    "conflicting_packages": ("CONFLICTING_PACKAGES", "ACTION_REQUIRED", "error"),
+    "foreign_resource": ("FOREIGN_RESOURCE", "ACTION_REQUIRED", "error"),
 }
 DOCKER_DESKTOP = "Docker Desktop"
 # 0.5.0 (sprut-contracts#7): not failures in PROBING (they shape the plan), ACTION_REQUIRED after it.
@@ -263,14 +273,14 @@ ENGINE_CONDITION_CLASSES = ["engine_cli_missing", "engine_daemon_stopped", "engi
 # Bootstrap states whose work is not a plan step, and the failure classes of their checks.
 SPEC_STATE_FAILURES = {
     "PROBING": {"windows": ["wsl_command_failed", "engine_docker_desktop", "engine_command_failed", "probe_failed"],
-                "linux": ["engine_docker_desktop", "engine_command_failed", "probe_failed"]},
+                "linux": ["engine_docker_desktop", "conflicting_packages", "engine_command_failed", "probe_failed"]},
     "ENGINE_CHECK": {"windows": ["wsl_command_failed", "engine_docker_desktop", *ENGINE_CONDITION_CLASSES,
                                  "engine_command_failed", "probe_failed"],
                      "linux": ["engine_docker_desktop", *ENGINE_CONDITION_CLASSES, "engine_command_failed",
                                "probe_failed"]},
-    "SMOKE_TEST": {"windows": ["wsl_command_failed", "smoke_test_failed", "engine_docker_desktop",
+    "SMOKE_TEST": {"windows": ["wsl_command_failed", "smoke_test_failed", "foreign_resource", "engine_docker_desktop",
                                *ENGINE_CONDITION_CLASSES, "engine_command_failed", "probe_failed"],
-                   "linux": ["smoke_test_failed", "engine_docker_desktop", *ENGINE_CONDITION_CLASSES,
+                   "linux": ["smoke_test_failed", "foreign_resource", "engine_docker_desktop", *ENGINE_CONDITION_CLASSES,
                              "engine_command_failed", "probe_failed"]},
 }
 # SEC-15: the diagnostic (smoke-test) container; other profiles need their own security review.
@@ -279,7 +289,11 @@ SPEC_DIAGNOSTIC_OPTIONS = [["--pull=never"], ["--network", "none"], ["--cap-drop
                            # 0.5.0 (CR-57, sprut-contracts#4): the diagnostic image protocol
                            ["--user", "65532:65532"], ["--pids-limit", "{pids_limit}"], ["--memory", "{memory_limit}"],
                            ["--memory-swap", "{memory_limit}"], ["--cpus", "{cpus}"], ["--stop-signal", "SIGTERM"],
-                           ["--log-driver", "json-file"], ["--log-opt", "max-size=1m"],
+                           # 0.6.0: the runtime is explicit, never the daemon default
+                           ["--runtime", "runc"],
+                           ["--log-driver", "json-file"],
+                           # 0.6.0 (SR-9, sprut-contracts#13): the log keeps the result line
+                           ["--log-opt", "max-size=4m"], ["--log-opt", "max-file=1"],
                            # 0.5.0 rework (SR-6, CR-2)
                            ["--ulimit", "core=0"], ["--ulimit", "nofile=1024"], ["--mount", "{state_mount}"],
                            ["--name", "{container_name}"]]
@@ -341,6 +355,8 @@ SPEC_MACHINES = {
             ("ENGINE_CHECK", "PROBING"), ("IMAGE_PULL", "PROBING"), ("SMOKE_TEST", "PROBING"),
             # SEC-M3: the journal is never trusted to continue, also in PLAN_READY / WAITING_FOR_CONSENT.
             ("PLAN_READY", "PROBING"), ("WAITING_FOR_CONSENT", "PROBING"),
+            # 0.6.0 (#12 item 3): a re-login found by the probe is REBOOT_REQUIRED with RELOGIN_REQUIRED (exit 5).
+            ("PROBING", "REBOOT_REQUIRED"),
         ],
         "restart_to": "PROBING",
         "preds_equal": {"READY": {"SMOKE_TEST"}},  # CF16
@@ -787,6 +803,7 @@ SCHEMA_KEYWORDS = {
     "$schema", "$id", "$ref", "$defs", "$comment", "title", "description", "examples",
     "type", "properties", "required", "additionalProperties", "items", "enum", "const",
     "pattern", "minLength", "maxLength", "minimum", "maximum", "minItems", "uniqueItems",
+    "maxItems", "contains",  # 0.6.0 (SR-6)
     "allOf", "anyOf", "oneOf", "not", "if", "then", "else",
 }
 
@@ -844,7 +861,7 @@ def check_schema_keywords(schema, root, where: str, report: Report) -> None:
         elif key in ("properties", "$defs"):
             for name, sub in value.items():
                 check_schema_keywords(sub, root, f"{where}/{key}/{name}", report)
-        elif key in ("items", "additionalProperties", "not", "if", "then", "else"):
+        elif key in ("items", "additionalProperties", "not", "if", "then", "else", "contains"):
             check_schema_keywords(value, root, f"{where}/{key}", report)
         elif key in ("allOf", "anyOf", "oneOf"):
             for i, sub in enumerate(value):
@@ -936,6 +953,11 @@ def schema_errors(instance, schema, root, path: str = "$") -> list[str]:
     if isinstance(instance, list):
         if "minItems" in schema and len(instance) < schema["minItems"]:
             errs.append(f"{path}: fewer than {schema['minItems']} items")
+        if "maxItems" in schema and len(instance) > schema["maxItems"]:
+            errs.append(f"{path}: more than {schema['maxItems']} items")
+        if "contains" in schema and not any(not schema_errors(item, schema["contains"], root, f"{path}[{i}]")
+                                            for i, item in enumerate(instance)):
+            errs.append(f"{path}: no item matches 'contains'")
         if schema.get("uniqueItems"):
             seen = [json.dumps(i, sort_keys=True) for i in instance]
             if len(seen) != len(set(seen)):
@@ -1006,7 +1028,9 @@ def load_repo(report: Report) -> dict:
     """Read every repository file once. The returned context is mutated only by --self-test."""
     ctx: dict = {"files": {}, "canonical": {}, "schemas": {}}
     for path in sorted(ROOT.rglob("*.json")):
-        if ".git" in path.parts:
+        # graphify-out/ is the local, gitignored code graph: not a contract file, and its number of JSON
+        # files changes with every graph update (it made the check count drift).
+        if ".git" in path.parts or path.relative_to(ROOT).parts[0] == "graphify-out":
             continue
         name = rel(path)
         raw = path.read_bytes()
@@ -1064,11 +1088,15 @@ def check_schemas(ctx: dict, report: Report) -> None:
             report.ok()
 
 
+# Languages of every registry text (0.6.0, sprut-contracts#9: uk added; the schemas require all three).
+LANGS = ("ru", "en", "uk")
+
+
 def check_localized(entry: dict, field: str, where: str, report: Report) -> None:
     value = entry.get(field)
     if not isinstance(value, dict):
         return
-    for lang in ("ru", "en"):
+    for lang in LANGS:
         text = value.get(lang)
         if isinstance(text, str) and text != text.strip():
             report.error(where, f"{field}.{lang} has leading/trailing whitespace")
@@ -1196,7 +1224,8 @@ def check_reason_codes(ctx: dict, report: Report) -> dict:
                           ("sprut-contracts 0.2.0", CONTRACT_REASON_CODES),
                           ("sprut-contracts 0.3.0", CONTRACT_REASON_CODES_0_3),
                           ("sprut-contracts 0.4.0", CONTRACT_REASON_CODES_0_4),
-                          ("sprut-contracts 0.5.0", SPEC_WARNING_CODES)):
+                          ("sprut-contracts 0.5.0", SPEC_WARNING_CODES),
+                          ("sprut-contracts 0.6.0", CONTRACT_REASON_CODES_0_6)):
         for rc in codes:
             if rc not in by_code:
                 report.error(name, f"{rc} from {source} is missing")
@@ -1984,6 +2013,20 @@ def _pc_replacement_source_verified(step, rule, o, env):
     return None if got == want else "INTEGRITY_MISMATCH"
 
 
+# 0.6.0 (#12 item 2): packages that conflict with Docker Engine (Docker's installation guide for Ubuntu).
+CONFLICTING_PACKAGE_NAMES = {"docker.io", "docker-doc", "docker-compose", "docker-compose-v2", "podman-docker",
+                             "containerd", "runc"}
+
+
+def _pc_no_conflicting_packages(step, rule, o, env):
+    if env["platform"] != "linux":
+        return None  # the Sprut distribution is Sprut's own
+    found = o.get("conflicting_packages")
+    if not _name_list(found) or not set(found) <= CONFLICTING_PACKAGE_NAMES:
+        return "PROBE_FAILED"  # not read, or not an answer to the question asked: never evidence
+    return "CONFLICTING_PACKAGES" if found else None
+
+
 # Reference implementation of the execution preconditions of registry/plan-step-kinds.json:
 # id -> (function(step, kind rule, observed facts, env), observed facts it reads). env carries the
 # step-kind registry, the platform and the step that follows in the consented plan (next_step).
@@ -1997,6 +2040,7 @@ STEP_PRECONDITIONS = {
                                                           "registered_distributions", "running_distributions"}),
     "sprut_drained": (_pc_sprut_drained, {"sprut_drained"}),
     "replacement_source_verified": (_pc_replacement_source_verified, {"replacement_downloaded_sha256"}),
+    "no_conflicting_packages": (_pc_no_conflicting_packages, {"conflicting_packages"}),
 }
 
 
@@ -2123,13 +2167,13 @@ def check_step_kinds(ctx: dict, report: Report) -> None:
             if tkey not in entry:
                 continue
             check_localized(entry, tkey, where, report)
-            holders = {lang: set(_PLACEHOLDER.findall(entry[tkey][lang])) for lang in ("ru", "en")}
+            holders = {lang: set(_PLACEHOLDER.findall(entry[tkey][lang])) for lang in LANGS}
             for lang, found in holders.items():
                 allowed = {"repository"} if "image" in required else set()
                 if found - allowed:
                     report.error(where, f"{tkey}.{lang} uses placeholders {sorted(found - allowed)} (allowed: {sorted(allowed)})")
-            if holders["ru"] != holders["en"]:
-                report.error(where, f"{tkey}.ru and {tkey}.en use different placeholders")
+            if len({frozenset(h) for h in holders.values()}) != 1:
+                report.error(where, f"{tkey} uses different placeholders in {', '.join(LANGS)}")
         if ("title_without_source" in entry) != ("source" in optional):
             report.error(where, "title_without_source must be present exactly when source is optional (SEC-A1)")
         if entry.get("acknowledgement") != SPEC_ACKNOWLEDGEMENTS.get(kind):
@@ -2140,7 +2184,7 @@ def check_step_kinds(ctx: dict, report: Report) -> None:
                 report.error(where, f"acknowledgement on {platform} must be {want}")
             if "title" in prule:
                 check_localized(prule, "title", f"{where} on {platform}", report)
-                if any(_PLACEHOLDER.findall(prule["title"][lang]) for lang in ("ru", "en")):
+                if any(_PLACEHOLDER.findall(prule["title"][lang]) for lang in LANGS):
                     report.error(where, f"the {platform} title uses placeholders")
                 if "source" in optional:
                     report.error(where, "a kind with title_without_source has no platform titles")
@@ -2213,6 +2257,18 @@ def check_step_kinds(ctx: dict, report: Report) -> None:
         uses_apt = any(op.get("argv", [""])[0] == "/usr/bin/apt-get" for ops in entry["commands"].values() for op in ops)
         if uses_apt != (env == ALLOWED_ENVIRONMENT):
             report.error(where, "kinds that run apt-get declare environment DEBIAN_FRONTEND=noninteractive, others none")
+    # 0.6.0 (CR-12): the preconditions of a privileged kind are evaluated again on a re-ask from
+    # WAITING_FOR_PRIVILEGE (section 9.3), so every on_reject target must be an edge out of that state.
+    if bootstrap is not None:
+        for kind, entry in kinds.items():
+            if not any(r["privileged"] for r in entry["platforms"].values()):
+                continue
+            for pid in entry["preconditions"]:
+                for rc, rej in catalog.get(pid, {}).get("on_reject", {}).items():
+                    if ("WAITING_FOR_PRIVILEGE", rej["to"]) not in bootstrap["pairs"]:
+                        report.error(f"{name}: {kind}", f"precondition {pid} rejects {rc} to {rej['to']}, but "
+                                                        f"WAITING_FOR_PRIVILEGE->{rej['to']} is not a transition "
+                                                        "(re-ask, CR-12)")
     if set(kinds) != set(SPEC_STEP_KINDS):
         report.error(name, f"step kinds differ from the agreed closed vocabulary: extra "
                            f"{sorted(set(kinds) - set(SPEC_STEP_KINDS))}, missing {sorted(set(SPEC_STEP_KINDS) - set(kinds))}")
@@ -2308,7 +2364,7 @@ def validate_plan(value, ctx: dict) -> dict:
         # SEC-A1: without its optional source the title states that the download is unverified.
         template = prule.get("title", rule["title"]) if "source" in step or "title_without_source" not in rule \
             else rule["title_without_source"]
-        for lang in ("ru", "en"):
+        for lang in LANGS:
             if step["title"][lang] != render_title(template[lang], step):
                 raise ContractError("TITLE_MISMATCH", f"{sid}: title.{lang} is not the template of {kind}")
         for lic in step.get("licence_ids", []):
@@ -2417,11 +2473,13 @@ def check_precondition_vectors(ctx: dict, report: Report) -> None:
 # Section 9.2: time between issuing a grant and starting the helper (or the sudo check of the batch).
 ELEVATION_GRANT_TTL_MS = 30000
 # Section 9.4 rule 14 (0.4.1): time limits of one helper start. HELPER_TOTAL_TIMEOUT_MS is measured by the
-# client from the return of ShellExecuteEx; it must cover the helper's own prompt, the longest download
-# of a Windows elevated kind (registry download.timeout_seconds) and the dism/msiexec runs of the batch.
-ELEVATION_LIMITS_MS = {"HELPER_TOTAL_TIMEOUT_MS": 3600000, "HELPER_PROMPT_TIMEOUT_MS": 600000,
-                       "HELPER_RUN_ALLOWANCE_MS": 1200000}
+# client from the return of ShellExecuteEx; it must cover the helper's own prompt, the downloads of the
+# batch (registry download.timeout_seconds, summed per batch: 0.6.0, CR-13), the dism/msiexec runs of the
+# batch and a margin for the snapshot, hash and lock work (0.6.0, S-2: at least 5 minutes).
+ELEVATION_LIMITS_MS = {"HELPER_TOTAL_TIMEOUT_MS": 3900000, "HELPER_PROMPT_TIMEOUT_MS": 600000,
+                       "HELPER_RUN_ALLOWANCE_MS": 1200000, "HELPER_MARGIN_MS": 300000}
 _ELEVATION_LIMITS_DEFAULT = dict(ELEVATION_LIMITS_MS)
+SPEC_HELPER_MARGIN_MS = 300000  # owner decision of 0.6.0 (S-2): the margin is at least 5 minutes
 GRANT_INVALIDATIONS = ("helper_started", "reboot", "resume", "app_restart", "consent_changed")
 # Section 8.2 rule 1: what the helper reports -> failure class (outcome from SPEC_FAILURE_CLASSES).
 HELPER_FAILURE_CLASSES = {"PLAN_INVALID": "plan_refused", "SOURCE_UNAVAILABLE": "source_unavailable",
@@ -2468,7 +2526,9 @@ _WINDOWS_BOOT_ID = re.compile(r"0|[1-9][0-9]{0,9}")
 # 0.4.1: the Windows fallback when the BootId value is absent: a random nonce in a volatile HKCU key.
 _WINDOWS_BOOT_NONCE = re.compile(r"volatile-[0-9a-f]{32}")
 BOOT_ID_FORMATS = {
-    "windows": lambda v: (_WINDOWS_BOOT_ID.fullmatch(v) is not None and int(v) <= 0xFFFFFFFF)
+    # S-4 (0.6.0): the pattern admits 10 digits; a REG_DWORD is at most 4294967295.
+    "windows": lambda v: (_WINDOWS_BOOT_ID.fullmatch(v) is not None
+                          and (int(v) <= 0xFFFFFFFF or not RULE_SWITCHES["windows_boot_id_range"]))
     or (_WINDOWS_BOOT_NONCE.fullmatch(v) is not None and RULE_SWITCHES["windows_boot_id_fallback_format"]),
     "linux": lambda v: _LINUX_BOOT_ID.fullmatch(v) is not None,
 }
@@ -2530,15 +2590,8 @@ def check_helper_result(result, plan_id: str, step_ids: list, ctx: dict):
             return "the failed step and the result must carry the same reason code, not PLAN_INVALID"
         if not failed and (done or reason != "PLAN_INVALID"):
             return "a failure before any step is a refusal of the plan (PLAN_INVALID)"
-    if outcome == "completed" and (failed or done == 0 or (
-            rest and not result["reboot_required"] and RULE_SWITCHES["helper_steps_left_need_reboot"])):
-        return "completed needs completed steps; steps are left only when a reboot is pending"
-    # Rule 15 (0.4.2): the helper stopped before a step on the user's cancel.
-    if outcome == "cancelled":
-        if failed and RULE_SWITCHES["helper_cancelled_without_failure"]:
-            return "cancelled, but a step failed (a failure is reported as failed)"
-        if not rest and RULE_SWITCHES["helper_cancelled_needs_steps_left"]:
-            return "cancelled needs a step that was not started"
+    # 0.6.0 (SR-6): the invariants of completed (no failed step, at least one completed, steps left only
+    # with reboot_required) and cancelled (rule 15: a step left over, none failed) are in the schema.
     return None
 
 
@@ -2755,19 +2808,71 @@ def check_round_vectors(ctx: dict, report: Report) -> None:
             report.error(P_ROUND_VECTORS, f"no case with {text}")
 
 
+def helper_batch_need_ms(download_timeouts_ms: list) -> int:
+    """Section 9.4 rule 14 (0.6.0, S-2, CR-13): what one helper start for a batch may need: its own prompt,
+    the download time limits of the batch's steps summed, the run allowance and the margin."""
+    lim = ELEVATION_LIMITS_MS
+    if RULE_SWITCHES["helper_batch_download_sum"]:
+        downloads = sum(download_timeouts_ms)
+    else:
+        downloads = max(download_timeouts_ms, default=0)
+    return lim["HELPER_PROMPT_TIMEOUT_MS"] + downloads + lim["HELPER_RUN_ALLOWANCE_MS"] + lim["HELPER_MARGIN_MS"]
+
+
+def helper_batch_fits(download_timeouts_ms: list) -> bool:
+    return helper_batch_need_ms(download_timeouts_ms) <= ELEVATION_LIMITS_MS["HELPER_TOTAL_TIMEOUT_MS"]
+
+
+def batch_download_timeouts_ms(steps: list, batch: list, kinds: dict) -> list:
+    """The download time limit of every step of the batch whose kind has one (with or without a source:
+    without one wsl.exe downloads, so the same time is counted)."""
+    by_id = {s["id"]: s for s in steps}
+    return [kinds[by_id[i]["kind"]]["download"]["timeout_seconds"] * 1000
+            for i in batch if "download" in kinds.get(by_id[i]["kind"], {})]
+
+
 def check_helper_timeouts(ctx: dict, report: Report) -> None:
-    """Section 9.4 rule 14: the helper's total limit covers its own prompt, the longest download of a
-    Windows elevated kind and the run allowance of the batch."""
+    """Section 9.4 rule 14: the helper's total limit covers its own prompt, the downloads of each batch
+    (summed, CR-13), the run allowance and a margin of at least 5 minutes (S-2)."""
     kinds = ctx.get("step_kinds", {})
+    lim = ELEVATION_LIMITS_MS
+    if lim["HELPER_MARGIN_MS"] < SPEC_HELPER_MARGIN_MS:
+        report.error(P_STEP_KINDS, f"HELPER_MARGIN_MS {lim['HELPER_MARGIN_MS']} is below {SPEC_HELPER_MARGIN_MS} (S-2)")
     longest = max((k.get("download", {}).get("timeout_seconds", 0) * 1000
                    for k in kinds.values() if k.get("windows_elevated_step")), default=0)
-    lim = ELEVATION_LIMITS_MS
-    need = lim["HELPER_PROMPT_TIMEOUT_MS"] + longest + lim["HELPER_RUN_ALLOWANCE_MS"]
-    if lim["HELPER_TOTAL_TIMEOUT_MS"] < need:
+    if not helper_batch_fits([longest]):
         report.error(P_STEP_KINDS, f"HELPER_TOTAL_TIMEOUT_MS {lim['HELPER_TOTAL_TIMEOUT_MS']} is below prompt + "
-                                   f"longest elevated download + run allowance = {need}")
-    else:
+                                   f"longest elevated download + run allowance + margin = {helper_batch_need_ms([longest])}")
+    for path, plan_vec in sorted(ctx["files"].items()):
+        if not path.startswith(D_PLANS) or not isinstance(plan_vec, dict) or plan_vec.get("expected") != "valid":
+            continue
+        doc = plan_vec.get("document", {})
+        if doc.get("platform") != "windows":
+            continue
+        for batch in privilege_batches(doc["steps"]):
+            timeouts = batch_download_timeouts_ms(doc["steps"], batch, kinds)
+            if not helper_batch_fits(timeouts):
+                report.error(path, f"batch {batch} needs {helper_batch_need_ms(timeouts)} ms, more than "
+                                   f"HELPER_TOTAL_TIMEOUT_MS {lim['HELPER_TOTAL_TIMEOUT_MS']} (CR-13)")
+    vec = ctx["files"].get(P_HELPER_TIMEOUT_VECTORS)
+    if vec is None:
+        report.error(P_HELPER_TIMEOUT_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/helper-timeout-vector.schema.json", P_HELPER_TIMEOUT_VECTORS, ctx, report):
+        return
+    seen = set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        got = helper_batch_fits([s * 1000 for s in case["download_timeout_seconds"]])
+        verdict = "fits" if got else "exceeds"
+        if verdict != case["expected"]:
+            report.error(P_HELPER_TIMEOUT_VECTORS, f"{where}: expected {case['expected']}, rule 14 gives {verdict}")
+            continue
+        seen.add((len(case["download_timeout_seconds"]) > 1, verdict))
         report.ok()
+    for need in ("fits", "exceeds"):
+        if (True, need) not in seen:
+            report.error(P_HELPER_TIMEOUT_VECTORS, f"no batch with two downloads that {need}")
 
 
 def check_plan_vectors(ctx: dict, report: Report) -> None:
@@ -3088,11 +3193,20 @@ def expected_step_failures(rule: dict, platform: str) -> list:
     return out + ["command_failed"]
 
 
+# CR-1 (0.6.0 rework): a class of a state that applies only under a condition given in the case. The
+# conflicting-package check of PROBING applies only when the plan would contain install_docker_engine
+# (docs/installation-plan.md section 8.4); a host with a working engine is never refused for these packages.
+STATE_FAILURE_CONDITIONS = {("PROBING", "conflicting_packages"): "plan_installs_engine"}
+
+
 def failure_outcome(reg: dict, platform: str, case: dict):
     """(reason_code, next_state, event) of a failure class for a step kind or a state, or None when
     the class cannot occur there. Raises KeyError for an unknown kind, state or platform."""
     table = reg["step_kinds"][case["step_kind"]] if "step_kind" in case else reg["states"][case["state"]]
     if case["failure"] not in table[platform]:
+        return None
+    condition = STATE_FAILURE_CONDITIONS.get((case.get("state"), case["failure"]))
+    if condition is not None and case.get(condition) is not True:
         return None
     cls = next(c for c in reg["failure_classes"] if c["id"] == case["failure"])
     return cls["reason_code"], cls["to"], cls["event"]
@@ -3303,6 +3417,7 @@ def check_step_failures(ctx: dict, report: Report) -> None:
     if not validate_against(vec, "schemas/step-failure-vector.schema.json", P_STEP_FAILURE_VECTORS, ctx, report):
         return
     covered, names, not_applicable = set(), set(), 0
+    condition_cases = set()
     for i, case in enumerate(vec["cases"]):
         where = f"cases[{i}] {case['name']}"
         if case["name"] in names:
@@ -3310,6 +3425,17 @@ def check_step_failures(ctx: dict, report: Report) -> None:
         names.add(case["name"])
         if case["failure"] not in classes:
             report.error(P_STEP_FAILURE_VECTORS, f"{where}: unknown failure class {case['failure']}")
+            continue
+        key = (case.get("state"), case["failure"])
+        condition = STATE_FAILURE_CONDITIONS.get(key)
+        if condition is not None and case["failure"] in reg["states"].get(case["state"], {}).get(case["platform"], []):
+            if not isinstance(case.get(condition), bool):
+                report.error(P_STEP_FAILURE_VECTORS, f"{where}: {case['failure']} in {case['state']} needs {condition}")
+                continue
+            condition_cases.add((key, case["platform"], case[condition]))
+        elif any(field in case for field in STATE_FAILURE_CONDITIONS.values()):
+            report.error(P_STEP_FAILURE_VECTORS, f"{where}: {sorted(STATE_FAILURE_CONDITIONS.values())} only for "
+                                                 f"{sorted(STATE_FAILURE_CONDITIONS)} where the class applies")
             continue
         try:
             got = failure_outcome(reg, case["platform"], case)
@@ -3334,6 +3460,10 @@ def check_step_failures(ctx: dict, report: Report) -> None:
                         report.error(P_STEP_FAILURE_VECTORS, f"no mapped case for {cid} of {where_id} on {platform}")
     if not not_applicable:
         report.error(P_STEP_FAILURE_VECTORS, "needs a not_applicable case")
+    for (state, cid), condition in STATE_FAILURE_CONDITIONS.items():
+        for platform, listed in reg["states"].get(state, {}).items():
+            if cid in listed and (((state, cid), platform, False) not in condition_cases):
+                report.error(P_STEP_FAILURE_VECTORS, f"no case for {cid} of {state} on {platform} with {condition} false")
     check_classification_vectors(reg, kinds, vec, report)
 
 
@@ -3665,7 +3795,7 @@ def run_checks(ctx: dict, report: Report) -> None:
 SPEC_DIAGNOSTIC_PROTOCOL_VERSION = 1
 # Detail codes of SMOKE_TEST_FAILED in the order the verdict of one run checks them (section 5).
 SPEC_DIAGNOSTIC_DETAILS = [
-    "image_config_invalid", "container_config_mismatch", "oom_killed", "result_oversized", "result_missing", "result_malformed", "protocol_version_unsupported",
+    "random_source_failed", "image_config_invalid", "container_config_mismatch", "oom_killed", "result_oversized", "result_missing", "result_malformed", "protocol_version_unsupported",
     "result_schema_invalid", "result_mode_mismatch", "compute_failed", "state_write_failed", "state_read_failed",
     "logs_failed", "compute_mismatch", "state_mismatch", "logs_missing", "exited_early", "stop_failed",
 ]
@@ -3713,6 +3843,11 @@ def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict) ->
         if token is None:
             return "="  # no such group: matches no inspect value
         return profile.get("limits", {}).get(token[1:-1], token) if _PLACEHOLDER.fullmatch(token) else token
+    log_opts: dict = {}
+    for group in profile["docker_run_options"]:
+        if group[0] == "--log-opt" and len(group) == 2 and "=" in group[1]:
+            key, val = group[1].split("=", 1)
+            log_opts[key] = "=" if key in log_opts else val  # a repeated key matches no inspect value
     ulimits = []
     for group in profile["docker_run_options"]:
         if group[0] == "--ulimit":
@@ -3728,8 +3863,19 @@ def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict) ->
         "limits": {"memory": _docker_bytes(value("--memory")), "memory_swap": _docker_bytes(value("--memory-swap")),
                    "nano_cpus": _docker_bytes(value("--cpus")) * 10 ** 9, "pids_limit": _docker_bytes(value("--pids-limit")),
                    "ulimits": ulimits, "stop_signal": value("--stop-signal"), "log_type": value("--log-driver"),
-                   "log_max_size": value("--log-opt").split("=", 1)[1]},
+                   "log_max_size": log_opts.get("max-size", "="), "log_max_file": log_opts.get("max-file", "=")},
+        # 0.6.0 (SR-9, sprut-contracts#13): what the profile leaves at the engine defaults must be the
+        # defaults; anything an engine default, plugin or daemon setting added is a mismatch
+        "defaults": {"tty": False, "open_stdin": False, "binds": [], "tmpfs": {}, "port_bindings": {},
+                     "runtime": value("--runtime"), "userns_mode": "", "device_requests": [], "volumes_from": [], "sysctls": {},
+                     "restart_policy": {"name": "no", "maximum_retry_count": 0}},
     }
+
+
+def diagnostic_expected_cmd(profile: dict, mode: str, nonce: str) -> list:
+    """0.6.0 (sprut-contracts#13): Config.Cmd must be the run's arguments from the run profile."""
+    args = next(a for a in profile["arguments"] if a[0] == mode)
+    return [nonce if a == "{nonce}" else a for a in args]
 
 
 def _namespace_shared(mode: str) -> bool:
@@ -3750,6 +3896,8 @@ def diagnostic_config_verdict(proto: dict, profile: dict, recorded: dict, observ
             got = container[key]
             if key == "ulimits":
                 got, want = sorted(got, key=lambda u: u["name"]), sorted(want, key=lambda u: u["name"])
+            if key == "restart_policy" and isinstance(got, dict) and got.get("name") == "":
+                got = {**got, "name": "no"}  # the engine reports an unset policy as "" or "no"
             if got != want:
                 return "container_config_mismatch"
         if family == "isolation" and (_namespace_shared(container["pid_mode"]) or _namespace_shared(container["ipc_mode"])):
@@ -3763,7 +3911,12 @@ def diagnostic_run_verdict(proto: dict, result_schema: dict, profile: dict, case
     mode, nonce, observed = case["mode"], case["nonce"], case["observed"]
     run = next(r for r in proto["runs"] if r["mode"] == mode)
     limits = proto["limits"]
+    if observed.get("random_source_failed") and RULE_SWITCHES["diagnostic_random_source_checked"]:
+        return "random_source_failed"  # nothing was created, nothing else was observed
     config = diagnostic_config_verdict(proto, profile, case["recorded"], observed)
+    if config is None and RULE_SWITCHES["diagnostic_cmd_checked"] and \
+            observed["container"]["cmd"] != diagnostic_expected_cmd(profile, mode, nonce):
+        config = "container_config_mismatch"
     if config is not None:
         return config  # the container was never started: nothing else was observed
     if observed["oom_killed"]:
@@ -3930,7 +4083,7 @@ def _remove_edge(mid, f, t):
 
 def _add_node_failed(ctx):
     m = _machine(ctx, "node_status")
-    m["states"].append({"name": "FAILED", "description": {"ru": "x", "en": "x"}})
+    m["states"].append({"name": "FAILED", "description": {"ru": "x", "en": "x", "uk": "x"}})
     m["transitions"].append({"from": "DRAINING", "to": "FAILED"})
     m["terminal"].append("FAILED")
 
@@ -4604,7 +4757,17 @@ def _engine_stop_without_drain(ctx):
 
 
 def _wsl_title_without_disclosure(ctx):
-    _step_kind(ctx, "update_wsl")["title"] = {"ru": "Обновить WSL", "en": "Update WSL"}
+    _step_kind(ctx, "update_wsl")["title"] = {"ru": "Обновить WSL", "en": "Update WSL", "uk": "Оновити WSL"}
+
+
+def _uk_title_without_placeholder(ctx):
+    """0.6.0 (sprut-contracts#9): uk keeps the placeholders of en and ru."""
+    _step_kind(ctx, "image_pull")["title"]["uk"] = "Завантажити образ"
+
+
+def _uk_reason_text_dropped(ctx):
+    reg = ctx["files"][P_REASON_CODES]
+    del reg["reason_codes"][0]["next_action"]["uk"]
 
 
 def _resize_title_without_disclosure(ctx):
@@ -4689,6 +4852,54 @@ def _allowlist_diagnostic_without_limits(ctx):
 
 
 # --- sprut-contracts 0.4.2 ---
+
+def _helper_schema_rule(comment, keyword):
+    """0.6.0 (SR-6): drop one outcome invariant of the helper result schema (the allOf entry whose
+    $comment contains `comment`), or only its `keyword` inside then.properties.steps."""
+    def apply(ctx):
+        schema = ctx["files"][P_HELPER_RESULT_SCHEMA]
+        entry = next(e for e in schema["allOf"] if comment in e["$comment"])
+        if keyword is None:
+            schema["allOf"].remove(entry)
+        else:
+            del entry["then"]["properties"]["steps"][keyword]
+    return apply
+
+
+def _helper_result_steps_unbounded(ctx):
+    del ctx["files"][P_HELPER_RESULT_SCHEMA]["properties"]["steps"]["maxItems"]
+
+
+def _helper_margin_zero(ctx):
+    ELEVATION_LIMITS_MS["HELPER_MARGIN_MS"] = 0
+
+
+def _diagnostic_drop_option(group):
+    """Remove one exact option group of the diagnostic profile (0.6.0)."""
+    def apply(ctx):
+        profile = _run_profile(ctx, "diagnostic")
+        profile["docker_run_options"] = [g for g in profile["docker_run_options"] if g != group]
+    return apply
+
+
+def _diagnostic_detail_dropped(detail):
+    def apply(ctx):
+        proto = ctx["files"][P_DIAGNOSTIC_PROTOCOL]
+        proto["details"] = [d for d in proto["details"] if d["id"] != detail]
+    return apply
+
+
+def _conflicting_packages_dropped_from_kind(ctx):
+    kind = next(k for k in ctx["files"][P_STEP_KINDS]["step_kinds"] if k["kind"] == "install_docker_engine")
+    kind["preconditions"] = [p for p in kind["preconditions"] if p != "no_conflicting_packages"]
+
+
+def _conflicting_packages_on_working_engine(ctx):
+    case = next(c for c in ctx["files"][P_STEP_FAILURE_VECTORS]["cases"]
+                if c["name"] == "linux-probing-engine-present-conflicting-packages-not-applicable")
+    case.update({"expected": "mapped", "reason_code": "CONFLICTING_PACKAGES", "expected_next_state": "ACTION_REQUIRED",
+                 "expected_event": "error"})
+
 
 def _helper_cancelled_outcome_removed(ctx):
     outcome = ctx["files"][P_HELPER_RESULT_SCHEMA]["properties"]["outcome"]
@@ -5029,7 +5240,7 @@ SELF_TEST_MUTATIONS = [
     ("reason codes: ELEVATION_DECLINED removed", _drop_reason_code("ELEVATION_DECLINED"), "all"),
     ("reason codes: ELEVATION_GRANT_EXPIRED removed", _drop_reason_code("ELEVATION_GRANT_EXPIRED"), "all"),
     ("helper result: a result for another plan or other steps accepted", _switch_off("helper_result_matches_start"), "all"),
-    ("helper result: steps left without a pending reboot accepted", _switch_off("helper_steps_left_need_reboot"), "all"),
+    ("helper result schema: steps left without a pending reboot accepted", _helper_schema_rule("left over", None), "all"),
     # 0.4.0 rework: SR-6, SR-8
     ("grant: another boot not detected", _switch_off("grant_boot_id"), "all"),
     ("helper result: a non-zero exit code ignored", _switch_off("helper_exit_code_zero"), "all"),
@@ -5052,8 +5263,8 @@ SELF_TEST_MUTATIONS = [
     ("bootstrap: WAITING_FOR_PRIVILEGE->ACTION_REQUIRED removed (re-ask precondition)",
      _without_edge("bootstrap", "WAITING_FOR_PRIVILEGE", "ACTION_REQUIRED"), "all"),
     # 0.4.2: sprut-client-windows#15, cancel while the helper runs
-    ("helper result: cancelled with every step completed accepted", _switch_off("helper_cancelled_needs_steps_left"), "all"),
-    ("helper result: cancelled with a failed step accepted", _switch_off("helper_cancelled_without_failure"), "all"),
+    ("helper result schema: cancelled with every step completed accepted", _helper_schema_rule("cancelled", "contains"), "all"),
+    ("helper result schema: cancelled with a failed step accepted", _helper_schema_rule("cancelled", "not"), "all"),
     ("helper cancel: a pending reboot lost to the cancel", _switch_off("helper_cancel_reboot_wins"), "all"),
     ("helper cancel: a requested cancel ignored after a completed batch", _switch_off("helper_cancel_request_applied"), "all"),
     ("helper result schema: outcome cancelled removed", _helper_cancelled_outcome_removed, "all"),
@@ -5091,6 +5302,31 @@ SELF_TEST_MUTATIONS = [
     ("diagnostic: container image, name or mounts not checked", _switch_off("diagnostic_identity_checked"), "all"),
     ("diagnostic: container isolation not checked", _switch_off("diagnostic_isolation_checked"), "all"),
     ("diagnostic: container limits not checked", _switch_off("diagnostic_limits_checked"), "all"),
+    # 0.6.0: sprut-contracts#9, #11, #12, #13
+    ("CR-12: WAITING_FOR_PRIVILEGE->ACTION_REQUIRED removed, caught by the registry alone",
+     _without_edge("bootstrap", "WAITING_FOR_PRIVILEGE", "ACTION_REQUIRED"), "registry"),
+    ("S-2: helper margin of 0 accepted", _helper_margin_zero, "all"),
+    ("CR-13: the largest download of a batch taken instead of the sum", _switch_off("helper_batch_download_sum"), "all"),
+    ("S-4: a Windows boot id above 4294967295 accepted", _switch_off("windows_boot_id_range"), "all"),
+    ("SR-6: helper result steps without maxItems", _helper_result_steps_unbounded, "all"),
+    ("SR-6: helper result schema: completed with steps left without a reboot accepted",
+     _helper_schema_rule("left over", None), "all"),
+    ("SR-6: helper result schema: completed with a failed step accepted",
+     _helper_schema_rule("completed has no failed step", "not"), "all"),
+    ("diagnostic: engine defaults (Tty, Binds, Runtime, RestartPolicy, ...) not checked",
+     _switch_off("diagnostic_defaults_checked"), "all"),
+    ("diagnostic: Cmd not checked", _switch_off("diagnostic_cmd_checked"), "all"),
+    ("diagnostic: a failed random source not checked first", _switch_off("diagnostic_random_source_checked"), "all"),
+    ("diagnostic: random_source_failed detail removed", _diagnostic_detail_dropped("random_source_failed"), "all"),
+    ("run profile without --runtime runc", _diagnostic_drop_option(["--runtime", "runc"]), "all"),
+    ("SR-9: run profile without --log-opt max-file=1", _diagnostic_drop_option(["--log-opt", "max-file=1"]), "all"),
+    ("SR-9: run profile without --log-opt max-size=4m", _diagnostic_drop_option(["--log-opt", "max-size=4m"]), "all"),
+    ("#12: install_docker_engine without the conflicting-package check", _conflicting_packages_dropped_from_kind, "all"),
+    ("CR-1: a host with a working engine refused for conflicting packages", _conflicting_packages_on_working_engine, "all"),
+    ("#12: CONFLICTING_PACKAGES removed from the registry", _drop_reason_code("CONFLICTING_PACKAGES"), "all"),
+    ("#9: a uk step title without the placeholder of en and ru", _uk_title_without_placeholder, "all"),
+    ("#9: a reason code without its uk next action", _uk_reason_text_dropped, "machines"),
+    ("#12: PROBING->REBOOT_REQUIRED removed", _without_edge("bootstrap", "PROBING", "REBOOT_REQUIRED"), "machines"),
 ]
 
 
@@ -5116,7 +5352,14 @@ def self_test(base: dict) -> int:
         r = Report()
         try:
             mutate(ctx)
-            if scope == "machines":
+            if scope == "registry":
+                # 0.6.0: the registry checks with the step-kind registry, no vectors (CR-12).
+                check_schemas(ctx, r)
+                check_exit_codes(ctx, r)
+                check_reason_codes(ctx, r)
+                check_state_machines(ctx, r)
+                check_step_kinds(ctx, r)
+            elif scope == "machines":
                 # Registry checks only: the mutation must be caught structurally,
                 # not merely by missing vector coverage.
                 check_schemas(ctx, r)

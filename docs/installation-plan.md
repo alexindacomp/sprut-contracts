@@ -108,7 +108,15 @@ command otherwise. Shells, interpreters, downloaders, program launchers such as
 `env`, and `sudo` never appear in a template. Environment variables are not set
 through argv: a kind declares them in `environment` (only
 `DEBIAN_FRONTEND=noninteractive`, for kinds running apt-get), and the executor
-adds them to its fixed base environment (SEC-N4). `resize_distro_disk` first
+adds them to its fixed base environment (SEC-N4). **Under sudo (0.6.0,
+sprut-contracts#12):** the default `env_reset` of sudo drops the environment
+of the caller, so on Linux a privileged step with `environment` runs as
+`/usr/bin/sudo --non-interactive -- /usr/bin/env VAR=value … argv`: the
+executor puts `/usr/bin/env` and the declared assignments (only those, each
+a separate argument) between `--` and the template's `argv`. This is the only
+place where `env` appears, and it is added by the executor, never written in
+a template. Sprut never edits sudoers and never uses `sudo -E` or
+`--preserve-env`. `resize_distro_disk` first
 runs `wsl --terminate {distro_name}` and then `wsl --manage ... --resize`: the
 resize needs a stopped distribution, and the stop is part of the consented
 template, not a hidden extra call (CR-49).
@@ -163,7 +171,17 @@ different hash is INTEGRITY_MISMATCH → FAILED with an error event (the
 deleted. A copy that cannot be opened or read for the re-hash is the client's
 own file and therefore `local_storage_failed` (LOCAL_STORAGE_FAILED →
 ACTION_REQUIRED, section 8.2 rule 2), never `insufficient_disk` (the re-hash
-writes nothing). Vectors: `rootfs-rehash-before-import-mismatch` in
+writes nothing). **What `wsl.exe --import` reads (0.6.0, SR-10).**
+`wsl.exe --import` runs as the user and reads the file by path, so the
+client gives it only a **private copy**: right before the import it copies
+the verified rootfs into a new file in a folder of its own under
+`%LOCALAPPDATA%\Sprut\` created for this import, with a protected DACL
+(inheritance disabled) that grants access only to the user, SYSTEM and
+Administrators, opened without following reparse points; it hashes **that
+copy** (this is the re-hash above, made after the copy, not before it),
+passes that copy's path to `wsl.exe --import`, and deletes the copy and its
+folder when the import has ended, whether it succeeded or failed. A copy
+whose hash differs is INTEGRITY_MISMATCH as above. Vectors: `rootfs-rehash-before-import-mismatch` in
 `test-vectors/step-preconditions/`, `windows-import-distro-rehash-copy-unreadable`
 in `test-vectors/step-failures/`.
 
@@ -687,9 +705,9 @@ directory, and a failure there is `elevated_step_failed`.
 
 | State | Windows | Linux |
 |---|---|---|
-| PROBING | `wsl_command_failed`, `engine_docker_desktop`, `engine_command_failed`, `probe_failed` | `engine_docker_desktop`, `engine_command_failed`, `probe_failed` |
+| PROBING | `wsl_command_failed`, `engine_docker_desktop`, `engine_command_failed`, `probe_failed` | `engine_docker_desktop`, `conflicting_packages`, `engine_command_failed`, `probe_failed` |
 | ENGINE_CHECK | `wsl_command_failed`, `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` | `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` |
-| SMOKE_TEST | `wsl_command_failed`, `smoke_test_failed`, `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` | `smoke_test_failed`, `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` |
+| SMOKE_TEST | `wsl_command_failed`, `smoke_test_failed`, `foreign_resource`, `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` | `smoke_test_failed`, `foreign_resource`, `engine_docker_desktop`, *engine conditions*, `engine_command_failed`, `probe_failed` |
 
 *Engine conditions* (0.5.0, sprut-contracts#7) are, in this order,
 `engine_cli_missing`, `engine_daemon_stopped`, `engine_permission_denied`
@@ -736,6 +754,53 @@ process started through `wsl.exe`.
   remove) is ENGINE_COMMAND_FAILED. In both cases the container and the state
   volume are removed (`docs/images-and-ownership.md` section 5,
   `docs/diagnostic-protocol.md` section 6).
+- **Conflicting packages (0.6.0, sprut-contracts#12; Linux).** The check
+  applies only when the plan would contain `install_docker_engine`, that
+  is, when Docker Engine is not installed. An installed engine that is
+  stopped or has a permission problem is never reinstalled: the engine
+  conditions handle it (`start_engine` or `docker_access` in the plan, or
+  ACTION_REQUIRED after PROBING). A host with an installed
+  engine is never refused for these packages, and the check is not run
+  there. When it applies, in PROBING the client looks for
+  `docker.io`, `docker-doc`, `docker-compose`, `docker-compose-v2`,
+  `podman-docker`, `containerd` and `runc` (the packages Docker's install
+  guide asks to remove). It runs `/usr/bin/dpkg-query --show
+  --showformat=${Package}\t${db:Status-Abbrev}\n` with no package names
+  (argument list, no shell; the format is one argument with `\t` and `\n`
+  written as backslash sequences, which dpkg-query expands), which lists every
+  package dpkg knows and exits with 0; a non-zero exit or a malformed line
+  is `probe_failed`. A listed package is installed when the second letter
+  of its status (the package state) is anything other than `n` (not
+  installed) and `c` (config files only): `ii` counts, `rc` and `un` do
+  not, and the half-installed, unpacked, half-configured and trigger states
+  (`H`, `U`, `F`, `W`, `t`, with or without the `R` error flag) count,
+  because a broken docker.io still conflicts. A package that is not listed
+  is not installed. If any of the seven is installed, the class is
+  `conflicting_packages`: ACTION_REQUIRED with CONFLICTING_PACKAGES and an
+  error event (exit code 3); no plan is built. The user removes the
+  packages; Sprut never removes, replaces or holds a package it did not
+  install. An answer that could not be read is `probe_failed`. The same
+  check, with the same rule for "installed", runs again right before
+  `install_docker_engine` (precondition `no_conflicting_packages`; the
+  fact `conflicting_packages` lists the seven names that count as
+  installed). Vectors: `test-vectors/step-failures/` (field
+  `plan_installs_engine`) and `test-vectors/step-preconditions/`.
+  FOREIGN_RESOURCE stays the code of containers,
+  volumes, networks and distributions that are not Sprut's; it is not used
+  for packages. On Windows the engine is installed into the distribution
+  Sprut created, and the check does not apply.
+- **Foreign resources in SMOKE_TEST (0.6.0).** `foreign_resource` is the
+  class of the ownership refusals of `docs/diagnostic-protocol.md` section 3
+  (rules 3, 4 and 6): a state volume or container that exists but is not
+  the one this smoke test created. Nothing is changed or removed:
+  ACTION_REQUIRED with FOREIGN_RESOURCE and an error event (exit code 3).
+- **A session without the new group (0.6.0, sprut-contracts#12; Linux).**
+  When the probe finds the user in the `docker` group in `/etc/group` but
+  not in the groups of the current session (an earlier operation added the
+  user and there was no new login since), there is nothing to plan: the
+  operation goes PROBING → REBOOT_REQUIRED with RELOGIN_REQUIRED and a state
+  event (exit code 5). After a new login the next `sprut setup apply` (or
+  `sprut setup resume`) probes again.
 - **Docker Desktop.** `engine_docker_desktop` is checked wherever the engine
   is examined or about to be used: PROBING, ENGINE_CHECK and right before the
   container run in SMOKE_TEST.
@@ -791,7 +856,7 @@ for exactly one batch (`schemas/elevation-grant.schema.json`):
 | `plan_id` | `object_hash` of the consented plan document (= `consented_plan_id`) |
 | `step_ids` | the ids of the batch, in plan order |
 | `steps_hash` | `object_hash` of `{"kind": "elevation_batch", "plan_id": <plan_id>, "steps": [<the step objects of step_ids, exactly as in the plan document, in that order>]}` (`docs/canonical-json.md` 2) |
-| `issued_at_ms` | time of issue in milliseconds since the start of the client process, on a monotonic clock (Java: `(System.nanoTime() - startNanos) / 1_000_000` with `startNanos` read once at process start, since `nanoTime` itself may be negative; Go: `time.Since(processStart).Milliseconds()`); never negative, never a wall-clock time |
+| `issued_at_ms` | time of issue in milliseconds since the start of the client process, on a monotonic clock (Java: `(System.nanoTime() - startNanos) / 1_000_000` with `startNanos` read once at process start, since `nanoTime` itself may be negative; Go: `time.Since(processStart).Milliseconds()`); never negative, never a wall-clock time. Whether time spent in sleep or hibernation counts depends on the clock: here it does not matter, because a resume drops the grant anyway |
 | `boot_id` | identity of the current boot, read when the grant is issued (see **Boot identity** below) |
 
 **Boot identity.** One source per platform, compared by exact string
@@ -803,7 +868,11 @@ match, never with a tolerance:
   machine stays up. It is read without elevation (Java: JNA
   `Advapi32Util.registryGetIntValue`) and written as an unsigned decimal
   without leading zeros, `0` to `4294967295` (Java:
-  `Integer.toUnsignedString`). A boot time computed from the current time
+  `Integer.toUnsignedString`). **Range (0.6.0, S-4):** the format pattern
+  admits up to 10 digits; a value above `4294967295` (for example
+  `4294967296`) is not a `REG_DWORD` and is refused like any other wrong
+  format (ELEVATION_GRANT_INVALID; vector `windows-boot-id-above-dword`).
+  A boot time computed from the current time
   (the current time minus `GetTickCount64`, `LastBootUpTime` of
   `Win32_OperatingSystem`) is **not** allowed: it shifts with tick
   granularity, the skew between the two readings and clock changes (time
@@ -825,7 +894,36 @@ match, never with a tolerance:
   missing there is a boot identity that cannot be read. A `BootId` value of
   another type, a failed read other than "absent", or a nonce that is not
   exactly 32 lowercase hex digits does not fall back: it is a boot identity
-  that cannot be read. Since the source is chosen at each reading, a grant
+  that cannot be read.
+  **Write order (0.6.0, S-7).** A new key becomes visible to other readers
+  before its value is written. If the platform API allows it, the client
+  makes the nonce visible together with the key (for example by creating
+  the key under a temporary name, writing `Nonce`, then renaming it with
+  `RegRenameKey`); otherwise a reader that finds the key without a `Nonce`
+  value retries 5 times, 50 ms apart, and then treats the boot identity as
+  unreadable (fail closed). A reader never writes the value itself.
+  **Volatile only (0.6.0, CR-15).** A `BootIdentity` key that already exists
+  but is not volatile (created by another process with
+  `REG_OPTION_NON_VOLATILE`, so it would survive a reboot) is a boot
+  identity that cannot be read. The one normative check is a probe with a
+  non-volatile subkey: the client calls `RegCreateKeyEx` on the subkey
+  `VolatileProbe` of the `BootIdentity` key with `REG_OPTION_NON_VOLATILE`.
+  Windows refuses a non-volatile key under a volatile parent, so:
+  - `ERROR_CHILD_MUST_BE_VOLATILE` (1021): the key is volatile; the check
+    passes and nothing was created;
+  - success: the key is not volatile; the boot identity cannot be read. If
+    the call created the subkey (disposition `REG_CREATED_NEW_KEY`), the
+    client deletes it right away; if the subkey already existed
+    (`REG_OPENED_EXISTING_KEY`), it is left as it is (a subkey another
+    process created makes the call succeed even under a volatile key; that
+    fails closed);
+  - any other error: the boot identity cannot be read.
+  A crash between the create and the delete is harmless: the leftover
+  subkey can only exist under a non-volatile key, which is unreadable
+  anyway, and the next check gives the same answer. Creating a volatile
+  subkey is never a check: it succeeds under both kinds of parent. The
+  client never deletes or rewrites a key it did not create.
+  Since the source is chosen at each reading, a grant
   issued with `BootId` and checked with the fallback (or the reverse) never
   matches and is refused (fail closed). The fallback protects against the
   same thing as `BootId` — a restart the client did not observe — and, like
@@ -881,6 +979,15 @@ evaluates, in this order:
 3. **Time** (ELEVATION_GRANT_EXPIRED): at most **30 000 ms** between
    `issued_at_ms` and the check, measured on the same monotonic clock; a
    reading before `issued_at_ms` also fails.
+
+**One privilege round at a time (0.6.0, S-3).** Per `operation_id` at most
+one privilege round (items 1 to 5 of 9.3) runs at a time. A re-ask (Desktop
+"Continue", a second `sprut setup` of the same operation) that arrives while
+a round of that operation is still running — preconditions being evaluated,
+a grant issued, a helper started or a sudo check running — is ignored: it
+issues no grant, shows no prompt and writes no event. The client holds this
+in memory with the grant (one round flag per operation, set and cleared
+under the same lock as the compare-and-clear of the grant).
 
 Why 30 seconds: the grant is issued only after every human interaction of
 the batch (the confirmation dialogs of section 4) and after its
@@ -963,8 +1070,31 @@ and:
    not started, or any step of a batch without a valid result, including a
    batch whose helper timed out — is treated as not done, and the next run
    re-probes it (CF15). On Linux the steps of the batch run one after another
-   through `/usr/bin/sudo --`; the first failing step (including
+   through `/usr/bin/sudo --non-interactive --` (with `/usr/bin/env` for
+   the step's `environment`, section 2); the first failing step (including
    INTEGRITY_MISMATCH of its `verify_source`) stops the batch.
+   **Sudo credentials lost in the middle of a batch (0.6.0,
+   sprut-contracts#12).** The credential check before the batch caches the
+   sudo timestamp; it can expire or be removed (`sudo -k`, a timeout
+   shorter than the batch) before a later step. The Linux executor detects
+   this deterministically: right before each step of the batch it runs
+   `/usr/bin/sudo --non-interactive --validate` (argument list, nothing
+   else run). Exit status 0: the step runs. Any other exit status: the
+   credentials are lost. The client never parses sudo's message (it is
+   localised). A `sudo --validate` that cannot be started or does not
+   finish within its timeout is `command_failed` (STEP_FAILED). When the
+   credentials are lost, the client stops the batch: the steps before are
+   done, this and the later steps are not run, and the operation goes
+   INSTALLING →
+   ACTION_REQUIRED (the batch runs after WAITING_FOR_PRIVILEGE →
+   INSTALLING) with PRIVILEGE_REQUIRED and an error event (exit code 3).
+   There is no new edge and no second prompt inside the operation: the
+   re-ask is a new `sprut setup apply`, which starts with PROBING, finds the
+   done steps as facts and asks for sudo once for the remaining batch. If
+   the timestamp expires in the short time between `--validate` and the
+   step, sudo refuses the step itself with exit status 1, which cannot be
+   told from a failure of the program: the step is `command_failed`
+   (STEP_FAILED), and the next run re-probes it.
 
 Vectors: `test-vectors/privilege-rounds/` (items 1 and 2, reference
 `privilege_round`: a precondition failing at a later step of the batch stops
@@ -983,7 +1113,11 @@ from WAITING_FOR_PRIVILEGE:
    observed facts (item 1 above; a confirmation given before the wait does
    not carry over). The first failing one decides by its `on_reject`, taken
    from WAITING_FOR_PRIVILEGE (every target — FAILED, PROBING,
-   ACTION_REQUIRED — is a transition of that state); no grant is issued;
+   ACTION_REQUIRED — is a transition of that state; from 0.6.0 the
+   validator checks this for every precondition of a privileged kind,
+   CR-12); no grant is issued. For example PLAN_STALE (the session user
+   changed, `target_user_current`) goes WAITING_FOR_PRIVILEGE → PROBING
+   with a state event (vector `linux-reask-plan-stale`);
 2. it issues a **new** grant (any earlier grant was consumed by the check of
    the first attempt) and evaluates the guard of INSTALLING →
    WAITING_FOR_PRIVILEGE exactly as in item 2: `consent_matches_plan`,
@@ -1009,6 +1143,15 @@ rejection moved to its `on_reject` target), except that the client must not
 report the allowed re-ask as a state event (`BootstrapExecutor` today records
 one with no reason code). Vectors: the `reask-*` cases of
 `test-vectors/privilege-rounds/`.
+
+**In a CLI (0.6.0, sprut-contracts#12).** The `sprut` process ends while the
+operation waits in WAITING_FOR_PRIVILEGE (exit code 4 without a TTY). The
+re-ask is the next `sprut setup apply` (or `sprut setup resume`): a new
+process, which starts the operation from NEW and, as after any restart,
+re-verifies from PROBING (CF15) with a new plan, consent and grant. It
+writes a `state` event for each state it passes; those are not the events
+of the in-process re-ask above, so the `linux-reask-*` vectors describe the
+round rules, not a CLI event log.
 
 ### 9.4. Helper rules (Windows)
 
@@ -1050,7 +1193,13 @@ one with no reason code). Vectors: the `reask-*` cases of
    `\\.\`), not a relative path, not on a removable or network drive. The
    file is opened once, without following reparse points; it must be a
    regular file and not a reparse point (symbolic link, junction, mount
-   point). Its size is checked on the opened handle before anything is read
+   point). **Every component (0.6.0, S-5):** not only the file but every
+   folder of the path, from the drive root down, is checked: none may be a
+   reparse point (the helper opens each component relative to the handle of
+   the one above with `FILE_FLAG_OPEN_REPARSE_POINT` and checks
+   `FILE_ATTRIBUTE_REPARSE_POINT` on that handle, as in the folder chain of
+   rule 13), so a junction in `%LOCALAPPDATA%` cannot redirect the read.
+   Its size is checked on the opened handle before anything is read
    and must not exceed 1 MiB (`docs/canonical-json.md` 5). Anything else is
    refused (`plan_refused`).
    The client writes the consented plan to
@@ -1238,11 +1387,27 @@ one with no reason code). Vectors: the `reask-*` cases of
     `SetFileInformationByHandle` with `FileRenameInfo`, `RootDirectory` set
     to the parent's handle and the new one-component name. The folder is
     never followed into and never deleted; that handle is then closed and
-    the folder is created anew and opened and checked as above. A `results` folder that fails the check is refused (inside
-    a checked `helper` only an administrator can have made it). A rename,
-    creation or check that fails, or a reparse point anywhere in the chain,
-    ends the helper with a non-zero code, without a result and without any
-    change (as in rule 6).
+    the folder is created anew and opened and checked as above. A `results`
+    folder that fails the check is refused (inside a checked `helper` only
+    an administrator can have made it). A rename, creation or check that
+    fails, or a reparse point anywhere in the chain, ends the helper with a
+    non-zero code, without a result and without any change (as in rule 6).
+    **Accepted (0.6.0, m2):** a squatter that keeps a file inside its
+    `Sprut` or `helper` folder open without `FILE_SHARE_DELETE` makes the
+    quarantine rename fail, so the helper cannot run until that handle is
+    closed. This is a fail-closed denial of service by a local process of
+    the same machine, never an elevation; it is accepted, and the user sees
+    ELEVATED_STEP_FAILED.
+    **Where `%ProgramData%` is (0.6.0, SR-2).** The helper does not trust
+    `SHGetKnownFolderPath(FOLDERID_ProgramData)` or `%SystemDrive%` alone:
+    the known folder and the environment can be redirected per user
+    (`HKCU\Environment`, a per-user folder redirection). It takes the drive
+    of the Windows directory from `GetSystemWindowsDirectoryW` (a value of
+    the system, not of the user) and requires the `%ProgramData%` path from
+    the known-folder API to be `<that drive>\ProgramData`, compared
+    case-insensitively after `GetFullPathNameW`; any other path, including
+    one on another drive, ends the helper with a non-zero code, without a
+    result and without any change.
     **Access (0.4.2, owner decision of 2026-12-03, sprut-client-windows#15).**
     The folders `helper` and `results` have exactly the DACL above: no ACE
     for BUILTIN\Users (`S-1-5-32-545`), Authenticated Users, Everyone,
@@ -1327,7 +1492,11 @@ one with no reason code). Vectors: the `reask-*` cases of
     (c) `GetFileInformationByHandleEx(FileBasicInfo)` (or
     `GetFileInformationByHandle`): its `CreationTime` is not before the
     helper's creation time from `GetProcessTimes` on the kept process handle
-    (both UTC `FILETIME`, compared exactly, no tolerance). Because NTFS
+    (both UTC `FILETIME`, compared exactly, no tolerance). If the system
+    clock is set back between the helper's start and the write, a genuine
+    result can look older than the helper and is refused: this fails closed
+    (ELEVATED_STEP_FAILED, the next run re-probes) and is accepted (0.6.0,
+    S-6). Because NTFS
     file-name tunnelling can give a file re-created under a deleted name the
     old creation time, the helper creates the result file with
     `CREATE_NEW` and sets its `CreationTime` to the current system time
@@ -1341,25 +1510,51 @@ one with no reason code). Vectors: the `reask-*` cases of
 
     | Constant | Value | Who | Meaning |
     |---|---|---|---|
-    | `HELPER_TOTAL_TIMEOUT_MS` | 3 600 000 (60 min) | client | from the return of `ShellExecuteEx` (the UAC prompt is before it and is not limited) until the process handle signals exit, on the monotonic clock of 9.2 |
+    | `HELPER_TOTAL_TIMEOUT_MS` | 3 900 000 (65 min, 0.6.0; was 60 min) | client and helper | client: from the return of `ShellExecuteEx` (the UAC prompt is before it and is not limited) until the process handle signals exit; helper: from its own start. Both on a clock that does not count sleep or hibernation (below) |
     | `HELPER_PROMPT_TIMEOUT_MS` | 600 000 (10 min) | helper | its own prompt (rule 8) unanswered for this long closes; that is not a decline |
 
-    Why 60 minutes: the limit must cover the helper's own prompt (10 min),
-    the longest download of a Windows elevated kind (`install_wsl` /
-    `update_wsl`: `download.timeout_seconds` 1800 in the registry) and the
-    `dism` / `msiexec` runs of the batch (20 min allowance:
-    `HELPER_RUN_ALLOWANCE_MS` = 1 200 000 in `tools/validate.py`, which fails
-    if the registry's longest elevated download no longer fits). A shorter
-    limit would kill a helper that is still downloading on a slow
-    connection; an unbounded wait would let a hung helper hold the
-    operation forever. A batch has at most one step with a download in every
-    plan the planners produce today (`install_wsl` and `update_wsl` are never
-    planned together).
+    Why 65 minutes (0.6.0, S-2, CR-13): the limit must cover the helper's own
+    prompt (10 min), the download time limits of **all** steps of the batch
+    **summed** (CR-13; today the longest is `install_wsl` / `update_wsl`,
+    `download.timeout_seconds` 1800 in the registry), the `dism` / `msiexec`
+    runs of the batch (20 min allowance: `HELPER_RUN_ALLOWANCE_MS` =
+    1 200 000 in `tools/validate.py`) and a **margin of at least 5 minutes**
+    (`HELPER_MARGIN_MS` = 300 000: the snapshot and hash of rule 3, the
+    hashing of the verified copy, the lock of this rule and the folder
+    chain of rule 13). 10 + 30 + 20 + 5 = 65 minutes is the smallest round
+    value that fits. `tools/validate.py` fails if the margin is below 5
+    minutes, if the longest single elevated download no longer fits, or if
+    any batch of a valid Windows plan vector needs more; vectors:
+    `test-vectors/helper-timeouts/` (two downloads that fit and two that do
+    not). Every plan the planners produce today has at most one download per
+    batch (`install_wsl` and `update_wsl` are never planned together); a
+    batch that does not fit may not be planned until the limit is raised in
+    a new contract version. If `download.timeout_seconds` is ever changed
+    from a total limit to a stall timeout (no bytes for that long), this sum
+    no longer bounds a download and the limit must be revisited (README,
+    S−1 checks). A shorter limit would kill a helper that is still
+    downloading on a slow connection; an unbounded wait would let a hung
+    helper hold the operation forever.
+
+    **Sleep and hibernation do not count (0.6.0, CR-14).** Both sides measure
+    the limit on a clock that stops while the machine sleeps or hibernates:
+    on Windows `QueryUnbiasedInterruptTime` (100 ns units; Java through JNA),
+    on Linux `CLOCK_MONOTONIC` (Go: the monotonic reading of `time.Now`,
+    which does not advance in suspend). So a laptop that sleeps for an hour
+    while the helper downloads does not make either side give up on wake;
+    the download itself fails or continues by its own rules.
 
     **Client, when the limit passes:** it calls `TerminateProcess` on its
     handle (exit code 1). The handle of an elevated process may lack
     `PROCESS_TERMINATE`; a refused or failed call is logged and not retried by
-    other means. Either way the client stops waiting, **never reads a result
+    other means. **Child processes (0.6.0, S-1, CR-11):** the helper puts
+    itself and every process it starts (`dism`, `msiexec`, `wsl.exe`) into a
+    Job object it creates with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and
+    holds the only handle to, so when the helper ends for any reason
+    (including `TerminateProcess`) its children end with it. Work that
+    Windows Installer does in its own service (`msiexec /i` hands the
+    installation to the Windows Installer service, which is not in the job)
+    is not covered: it may run to its end after the helper is gone. Either way the client stops waiting, **never reads a result
     of that start** (even one that appears later), records **no step of the
     batch as done** (fail closed, item 5 of 9.3), deletes the plan folder
     (rule 2), closes the handle and goes WAITING_FOR_PRIVILEGE → FAILED with
@@ -1372,7 +1567,7 @@ one with no reason code). Vectors: the `reask-*` cases of
     limit is found as a fact, never assumed. This is the only case in which
     the client terminates the helper; a user cancel never does (rule 15).
 
-    **Helper:** it measures its own time on a monotonic clock from its own
+    **Helper:** it measures its own time on the clock above from its own
     start. When its prompt has been open for `HELPER_PROMPT_TIMEOUT_MS`, it
     closes it and exits with a non-zero code, without a result and without
     any change (the client: ELEVATED_STEP_FAILED, not ELEVATION_DECLINED:
@@ -1396,7 +1591,12 @@ one with no reason code). Vectors: the `reask-*` cases of
     non-zero code, without a result and without any change. So no
     unprivileged process can open the lock and keep the helper from
     running. So a helper that outlived its client's
-    limit can never run at the same time as the helper of a retry. A lock
+    limit cannot start steps while the helper of a retry runs: the second
+    helper exits until the first has released the lock. Work left in the
+    Windows Installer service by the first helper (above) is outside the
+    lock, so two installations can still overlap there; Windows Installer
+    serialises its own installations (`ERROR_INSTALL_ALREADY_RUNNING`, 1618,
+    which the step reports as `failed`). A lock
     in that admin-only folder cannot be held by an unprivileged process
     (unlike a named mutex, whose name any user can take).
     Vectors: `helper-timed-out` in `test-vectors/elevated-helper-results/`.
@@ -1427,17 +1627,25 @@ one with no reason code). Vectors: the `reask-*` cases of
       owner Administrators; a protected DACL with `EVENT_ALL_ACCESS` for
       SYSTEM and Administrators and only `SYNCHRONIZE | EVENT_MODIFY_STATE`
       for the installing user, no other ACE; and the mandatory label Medium
-      with no-write-up, without which the label of the elevated helper
-      (High) would deny `EVENT_MODIFY_STATE` to the client, which runs at
-      Medium. Processes at Low integrity (sandboxes) cannot signal it. The
-      client never creates the event; the helper never resets it.
-    - **Squatting, fail closed:** if `CreateEventExW` fails or reports
-      `ERROR_ALREADY_EXISTS` (another process took the name first), the
-      helper closes any handle it got, never waits on or reads that object,
-      logs one line `cancel_channel_unavailable` and runs **without a cancel
-      channel**: no cancel can reach it and the batch runs to its end exactly
-      as if no cancel had been asked (no refusal, no other result). A
-      squatter can therefore only take the cancel away, never make the
+      with no-write-up. **Why Medium (0.6.0):** without an explicit label
+      the event gets the label of its creator, the elevated helper (High),
+      and no-write-up would then deny `EVENT_MODIFY_STATE` to the client,
+      which runs at Medium; Medium is the lowest label that still lets the
+      client signal, and it keeps Low-integrity processes (sandboxes) from
+      signalling. The client never creates the event; the helper never
+      resets it.
+    - **Squatting, fail closed:** the helper reads the result of
+      `CreateEventExW` right after the call, before any other API call can
+      overwrite the last error: a NULL handle (for example
+      `ERROR_ACCESS_DENIED`, when another process created an object of that
+      name that the helper may not open) or a handle with `GetLastError()`
+      `ERROR_ALREADY_EXISTS` (the call opened an object another process had
+      created first) both mean the name is taken. Then the helper closes the
+      handle to that existing object if it got one, never waits on or reads
+      it, logs one line `cancel_channel_unavailable` and runs **without a
+      cancel channel**: no cancel can reach it and the batch runs to its end
+      exactly as if no cancel had been asked (no refusal, no other result).
+      A squatter can therefore only take the cancel away, never make the
       helper do more.
     - **When the helper checks it** (`WaitForSingleObject` with timeout 0,
       or a wait together with the prompt): before it shows its own prompt
@@ -1448,7 +1656,10 @@ one with no reason code). Vectors: the `reask-*` cases of
       check, `dism` or `msiexec`) runs to its end and is reported
       `completed` or `failed` as usual; a failure ends the batch as
       `failed`. At a check point before a step the stop for a pending
-      reboot (rule 9) is evaluated first and is reported `completed`. A
+      reboot (rule 9) is evaluated first and is reported `completed`, also
+      when the signal is found at that same check point (vector
+      `cancel-and-reboot-stop-at-one-check`; the client goes to
+      REBOOT_REQUIRED, which runs nothing further). A
       signal found at a check point stops the helper: it starts no further
       step and writes the result `cancelled`, the steps that ran
       `completed`, the others `not_started`, `reboot_required` as for any

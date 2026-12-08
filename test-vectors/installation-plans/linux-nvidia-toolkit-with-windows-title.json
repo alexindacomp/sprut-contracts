@@ -23,7 +23,8 @@
         "kind": "install_nvidia_toolkit",
         "title": {
           "ru": "Установить NVIDIA Container Toolkit (Docker Engine в дистрибутиве Sprut будет перезапущен; его задачи сначала завершаются)",
-          "en": "Install the NVIDIA Container Toolkit (Docker Engine in the Sprut distribution is restarted; its tasks are drained first)"
+          "en": "Install the NVIDIA Container Toolkit (Docker Engine in the Sprut distribution is restarted; its tasks are drained first)",
+          "uk": "Встановити NVIDIA Container Toolkit (Docker Engine у дистрибутиві Sprut буде перезапущено; його завдання спочатку завершуються)"
         },
         "privileged": true,
         "requires_reboot": false,
@@ -42,7 +43,7 @@
     "licences": [],
     "docker_access": "docker_group",
     "disk_estimate_bytes": 120000000,
-    "hash": "bd193146e0d204292ec87b0df3431f0dc879942dfd9f2b58b6a3a43de3951fc5"
+    "hash": "c9064d8660951014993fe5ed99161c38350308527b10605b04d4e357d5a451b1"
   },
   "expected": "invalid",
   "expected_error": "TITLE_MISMATCH"

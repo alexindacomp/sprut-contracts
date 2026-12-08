@@ -83,13 +83,14 @@
           "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
         },
         "title": {
-          "description": "Exactly the title template of the kind, rendered (only {repository} for image_pull). Never free text from the host or a subprocess.",
+          "description": "Exactly the title template of the kind, rendered (only {repository} for image_pull), in every language of the registry (ru, en, uk; uk from 0.6.0). Never free text from the host or a subprocess.",
           "type": "object",
-          "required": ["ru", "en"],
+          "required": ["ru", "en", "uk"],
           "additionalProperties": false,
           "properties": {
             "ru": {"$ref": "#/$defs/display_text"},
-            "en": {"$ref": "#/$defs/display_text"}
+            "en": {"$ref": "#/$defs/display_text"},
+            "uk": {"$ref": "#/$defs/display_text"}
           }
         },
         "privileged": {"description": "Host elevation (UAC / sudo); must equal the registry value for the kind on the plan's platform.", "type": "boolean"},
