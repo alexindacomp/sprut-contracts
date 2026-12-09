@@ -1,0 +1,17 @@
+{
+  "description": "How a client opens its BootstrapJournal before parsing it (0.9.0, sprut-contracts#18; schemas/bootstrap-journal.schema.json, schemas/journal-read-vector.schema.json). The path is never followed (Linux: open with O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_NOCTTY|O_CLOEXEC, then fstat on the descriptor); only a regular file of at most 1 MiB is read, and the read itself is capped at 1 MiB (a file that grew after the fstat is unreadable; not expressible in these cases); anything else is unreadable (LOCAL_STORAGE_FAILED).",
+  "cases": [
+    {"name": "no-journal", "note": "a first run: nothing at the path", "file": null, "expected": "absent"},
+    {"name": "regular-file", "file": {"type": "regular", "size": 2048}, "expected": "read"},
+    {"name": "regular-file-empty", "note": "qa (sprut-contracts#18): an empty file is there, so it is read (and then fails the content rules: LOCAL_STORAGE_FAILED), never taken as no journal", "file": {"type": "regular", "size": 0}, "expected": "read"},
+    {"name": "regular-file-at-the-limit", "note": "exactly 1 MiB", "file": {"type": "regular", "size": 1048576}, "expected": "read"},
+    {"name": "regular-file-above-the-limit", "note": "checked on the opened file before anything is read", "file": {"type": "regular", "size": 1048577}, "expected": "unreadable"},
+    {"name": "regular-file-of-one-gibibyte", "file": {"type": "regular", "size": 1073741824}, "expected": "unreadable"},
+    {"name": "symlink-to-a-regular-file", "note": "the path is opened without following a link (O_NOFOLLOW), so a link planted at the journal path never redirects the read", "file": {"type": "symlink", "size": 40, "target": {"type": "regular", "size": 2048}}, "expected": "unreadable"},
+    {"name": "symlink-dangling", "note": "a link, also when it points nowhere: never read as no journal", "file": {"type": "symlink", "size": 40, "target": null}, "expected": "unreadable"},
+    {"name": "directory", "file": {"type": "directory", "size": 4096}, "expected": "unreadable"},
+    {"name": "fifo", "note": "a plain open(O_RDONLY) of a FIFO without a writer blocks before any fstat; the open uses O_NONBLOCK, so it returns and fstat on the descriptor sees no regular file","file": {"type": "fifo", "size": 0}, "expected": "unreadable"},
+    {"name": "device", "note": "for example /dev/zero, endless", "file": {"type": "device", "size": 0}, "expected": "unreadable"},
+    {"name": "socket", "file": {"type": "socket", "size": 0}, "expected": "unreadable"}
+  ]
+}

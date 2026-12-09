@@ -87,6 +87,9 @@ the chain, the identity rule (reference `identity_verdict`, vectors
    certificate on a node-scoped RPC), another node_id in the request than in
    the certificate, or a pinned fingerprint mismatch -> `PERMISSION_DENIED`;
    all with reason code AUTH_REJECTED. A refused call changes nothing.
+   Both share one fixed status message; the distinct gRPC code still tells a
+   holder of a valid certificate that its role or node_id does not fit the
+   RPC. Accepted (0.9.0): it reveals nothing the holder does not know.
 6. **owner_label** (NodeIdentity) is a display label chosen by the node
    owner, bounded as in section 3 (Bounds), stored from the latest accepted
    `RegisterNode`; it is never an authorization input.
@@ -98,9 +101,27 @@ the chain, the identity rule (reference `identity_verdict`, vectors
    the cluster CA; it is not bound to a node_id. It returns no secrets (no
    keys, no certificates; fingerprints are public values).
 
+9. **Certificate assumptions (0.9.0, sprut-contracts#19; no behaviour
+   change).** S1 assumes one active certificate per node_id, issued by the
+   operator; there is no revocation in S1 (no CRL, no OCSP). The revocation
+   path (remove the pin, drop the record and its remembered request_ids) is
+   needed before S2. Node certificates should have a short lifetime
+   (`notAfter`). Operator certificates have no revocation and no per-operator
+   scope in S1 (every operator may call `ListNodes`); they rely on a short
+   `notAfter` alone. Issuance rule: the CA never puts a `urn:sprut:operator:`
+   URI SAN on a certificate meant for a node, nor a `urn:sprut:node:` URI SAN
+   on an operator certificate (rule 1 already refuses a certificate with
+   both).
+
 Private keys never appear in requests, logs, journals or diagnostics
 (S1 acceptance). The node private key stays in the host client's storage
 and reaches the worker container only as a read-only file (section 1).
+**Accepted risk (0.9.0):** any code in the worker image (the agent, torch
+and the other ML dependencies) can read that key and act as the node. To
+limit it, the key file is mounted only into the worker container, read-only,
+with mode 0400 owned by the container user, and nowhere else (the worker run
+profile, still to be defined in `registry/run-profiles.json`, fixes the
+mount); short-lived node certificates are to be considered in S2.
 
 ## 3. Transport, errors, deadlines and retries
 
@@ -192,7 +213,9 @@ in the JSON; this list names them:
   per node (section 6).
 - **ListNodes:** paged (section 5). Inside `ListNodesResponse`,
   `TimingSeries.samples_us` has `list_nodes_max_items` = 0: the snapshot
-  carries median and p95 only, never the raw samples.
+  carries median and p95 only, never the raw samples (0.9.0: request-limit
+  vectors with `context` `list_nodes`, `list-nodes-samples-empty` and
+  `list-nodes-samples-present`).
 
 ## 4. Registry states, lease and client view
 
@@ -268,6 +291,15 @@ lost response). The `device` check applies section 9 without a task:
 explicit `cuda` without a usable, free CUDA device fails with
 DEVICE_UNAVAILABLE (no CPU fallback); `auto` and `cpu` need a usable CPU.
 
+**After REJECTED (0.9.0, sprut-contracts#19 CR-4).** When `ReportPreflight`
+or `RegisterNode` returns REJECTED, the agent stops its heartbeats and polls
+(REJECTED holds no lease, so they would only get LEASE_EXPIRED, whose next
+action is not the cause) and reports the stored reason code of the response
+to the host client, which shows it (`client_view`: OFFLINE with the reason
+code). It does not register again in a loop: a repeat with the same boot_id
+and capabilities stays REJECTED (table above). A new attempt follows a new
+boot, other capabilities or a user action.
+
 **Heartbeat**: valid for a live record of the boot, otherwise
 LEASE_EXPIRED. `sequence` must be strictly greater than the last accepted
 one of this (node_id, boot_id) (starting at 1); then it is accepted and the
@@ -295,7 +327,23 @@ profiles carry median and p95 per series without the raw `samples_us`
 value above the `ListNodesResponse.nodes` bound means that bound;
 `page_token` is the opaque `next_page_token` of the previous page (empty for
 the first page); `next_page_token` is empty on the last page. Safe to
-repeat.
+repeat. **Page token (0.9.0, sprut-contracts#19; clarification):** the
+token is a keyset cursor, "start after node_id X", in a form only the
+coordinator decodes; a client never builds or parses one. It never goes
+stale: a later call with it continues after X, so records added or removed
+between two pages may be seen or missed (a page is no snapshot of the whole
+registry). The token is accepted by its form, not by its origin (it carries
+no MAC): a token that does not decode to the coordinator's own cursor form,
+including one whose node_id does not match `bounds.formats.node_id`, is
+INVALID_ARGUMENT with the fixed message (section 3, Errors), which never
+echoes the token; a well-formed cursor is honoured whether or not this
+coordinator instance issued it (it only says where the sorted listing
+resumes and grants nothing beyond the operator role). The caller role check
+(section 2) runs before the token is decoded: a node certificate with any
+token, well-formed or not, gets PERMISSION_DENIED with AUTH_REJECTED, never
+INVALID_ARGUMENT. Like every string the token is bounded (vectors
+`page-token-*` in `test-vectors/node-registry/request-limits.json`; they
+check the bounds only, not the cursor form).
 
 ## 6. Commands, request_id and digest
 
@@ -316,9 +364,20 @@ repeat.
   known for the node across registrations, up to
   `bounds.max_remembered_request_ids` finished ones per node: beyond that the
   oldest finished request_id is forgotten, and the same request_id later is
-  a new command (scenario `profile-retention`). At most one command per node
-  is outstanding (queued or running); a profile is queued only for a READY
-  node.
+  a new command (scenario `profile-retention`). Not exploitable: only the
+  coordinator issues commands and request_ids (0.9.0 note). At most one
+  command per node is outstanding (queued or running); a profile is queued
+  only for a READY node.
+- **Enqueueing (0.9.0, sprut-contracts#19 CR-6; clarification).** No RPC
+  enqueues a ProfileTask in S1: an operator asks for a profile through the
+  coordinator itself (its CLI or automation on the coordinator host), never
+  through `NodeRegistryService`. The scenario event `enqueue_profile` models
+  that internal call. Its results are internal results, not wire errors:
+  `queued`, `duplicate`, `refused`, and the two written with gRPC code
+  names only as labels, `ALREADY_EXISTS` + REQUEST_ID_CONFLICT (a known
+  request_id with another digest) and `INVALID_ARGUMENT` (a ProfileTask
+  outside its bounds). No gRPC status is sent for them; how the coordinator
+  CLI shows them is the coordinator's own.
 - **Delivery.** A queued command is delivered by the next `PollCommands` of a
   READY node: the record moves READY -> PROFILING and the benchmark deadline
   starts (`deadline_at = now + deadline_ms`). The running command is
@@ -357,7 +416,7 @@ INVALID_ARGUMENT; another digest: REQUEST_ID_CONFLICT.
 | status | Meaning | reason_code |
 |---|---|---|
 | OK | measured, every series stable | empty |
-| UNSTABLE | measured, at least one series spread above the limit; raw samples kept; never presented as a precise speed estimate (S1 acceptance) | empty |
+| UNSTABLE | measured, at least one series spread above the limit; raw samples kept (section 7, Raw samples); never presented as a precise speed estimate (S1 acceptance) | empty |
 | FAILED | the benchmark ran and did not complete (T14); never used for planning | BENCHMARK_FAILED, or MEMORY_BUDGET for out of memory |
 | REJECTED | refused before measuring: the task, image, versions or device do not fit this node (T13); the node stays READY | VERSION_MISMATCH (task hash, image, torch build), DATA_HASH_MISMATCH, MEMORY_BUDGET, DEVICE_UNAVAILABLE |
 
@@ -382,7 +441,15 @@ index ceil(n * 95 / 100) - 1 (nearest rank); `unstable` =
 The coordinator recomputes the statistics from the samples. A series with
 fewer than `min_measured_iterations` (30) samples makes an OK/UNSTABLE
 report invalid (INVALID_ARGUMENT). The profile is UNSTABLE when any series
-is.
+is. **Raw samples** (S1 keeps raw observations): the coordinator keeps the
+raw `samples_us` of every stored profile, within the retention caps
+(section 3), next to the recomputed `median_us`, `p95_us` and `unstable`;
+`ListNodes` never returns them. **Footprint (0.9.0 note, sprut-contracts#19;
+no change):** the caps bound it per node: at most
+`bounds.max_profiles_per_node` (16) profiles x `TaskProfile.series` (260)
+series x `TimingSeries.samples_us` (200) samples = 832,000 uint64 samples,
+about 6.4 MiB of raw values per node in the worst case; a profile with one
+microbatch and four local batches (9 series x 200 samples) is about 14 KiB.
 
 ## 8. Freshness and invalidation
 

@@ -689,13 +689,208 @@
           "disk_estimate_bytes": 3450004096,
           "hash": "1c838fdfb2ca68330be924fa5daef2c0a0e84caea6f273b30b648ecb63ee2ab4"
         },
-        "plan_id": "3035c11d312c4dde535a49d1134771c8680609047149725bd88728c03185185c",
+        "plan_id": "0000000000000000000000000000000000000000000000000000000000000000",
         "required_acknowledgements": [
           "docker_group"
         ]
       },
       "expected": "invalid",
-      "invalid_at": "$.plan_id"
+      "invalid_at": "$.plan_id",
+      "note": "0.9.0 (sprut-contracts#18 QR-1): a plan_id that is no plan's hash (and not the alternative's, so only $.plan_id fails)"
+    },
+    {
+      "name": "alternative-with-the-plan-id-of-the-plan",
+      "note": "0.9.0 (sprut-contracts#18 QR-1): an alternative that repeats the chosen plan; its plan_id is the plan_id of another choice, the only failure",
+      "output": {
+        "alternatives": [
+          {
+            "docker_access": "none",
+            "plan": {
+              "kind": "installation_plan",
+              "schema_version": 1,
+              "platform": "linux",
+              "current_state": {
+                "docker_engine": "absent",
+                "docker_group": "not_member",
+                "worker_image": "absent"
+              },
+              "target_state": {
+                "docker_engine": "running",
+                "docker_group": "not_member",
+                "worker_image": "present"
+              },
+              "steps": [
+                {
+                  "id": "apt-add-docker-repo",
+                  "kind": "apt_add_docker_repo",
+                  "title": {
+                    "ru": "Подключить официальный apt-репозиторий Docker",
+                    "en": "Add the official Docker apt repository",
+                    "uk": "Підключити офіційний apt-репозиторій Docker"
+                  },
+                  "privileged": true,
+                  "requires_reboot": false,
+                  "requires_relogin": false,
+                  "requires_wsl_restart": false,
+                  "estimated_bytes": 4096,
+                  "source": {
+                    "url": "https://download.docker.com/linux/ubuntu/gpg",
+                    "sha256": "fdca262f9e7d5743c013fa738cfd2ecb5498cf9279f264b54a7119ab8b57fa37"
+                  }
+                },
+                {
+                  "id": "install-docker-engine",
+                  "kind": "install_docker_engine",
+                  "title": {
+                    "ru": "Установить Docker Engine",
+                    "en": "Install Docker Engine",
+                    "uk": "Встановити Docker Engine"
+                  },
+                  "privileged": true,
+                  "requires_reboot": false,
+                  "requires_relogin": false,
+                  "requires_wsl_restart": false,
+                  "estimated_bytes": 450000000
+                },
+                {
+                  "id": "start-engine",
+                  "kind": "start_engine",
+                  "title": {
+                    "ru": "Запустить Docker Engine и включить его автозапуск",
+                    "en": "Start Docker Engine and enable it at boot",
+                    "uk": "Запустити Docker Engine та ввімкнути його автозапуск"
+                  },
+                  "privileged": true,
+                  "requires_reboot": false,
+                  "requires_relogin": false,
+                  "requires_wsl_restart": false,
+                  "estimated_bytes": 0
+                },
+                {
+                  "id": "pull-worker",
+                  "kind": "image_pull",
+                  "title": {
+                    "ru": "Загрузить образ ghcr.io/alexindacomp/sprut-worker",
+                    "en": "Download image ghcr.io/alexindacomp/sprut-worker",
+                    "uk": "Завантажити образ ghcr.io/alexindacomp/sprut-worker"
+                  },
+                  "privileged": false,
+                  "requires_reboot": false,
+                  "requires_relogin": false,
+                  "requires_wsl_restart": false,
+                  "estimated_bytes": 3000000000,
+                  "image": "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+                }
+              ],
+              "images": [
+                "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+              ],
+              "licences": [],
+              "docker_access": "none",
+              "disk_estimate_bytes": 3450004096,
+              "hash": "3035c11d312c4dde535a49d1134771c8680609047149725bd88728c03185185c"
+            },
+            "plan_id": "3035c11d312c4dde535a49d1134771c8680609047149725bd88728c03185185c",
+            "required_acknowledgements": []
+          }
+        ],
+        "kind": "setup_plan",
+        "operation_id": "op-20261208-0001",
+        "profile": "default",
+        "schema_version": 1,
+        "state": "WAITING_FOR_CONSENT",
+        "subjects": [],
+        "docker_access": "none",
+        "plan": {
+          "kind": "installation_plan",
+          "schema_version": 1,
+          "platform": "linux",
+          "current_state": {
+            "docker_engine": "absent",
+            "docker_group": "not_member",
+            "worker_image": "absent"
+          },
+          "target_state": {
+            "docker_engine": "running",
+            "docker_group": "not_member",
+            "worker_image": "present"
+          },
+          "steps": [
+            {
+              "id": "apt-add-docker-repo",
+              "kind": "apt_add_docker_repo",
+              "title": {
+                "ru": "Подключить официальный apt-репозиторий Docker",
+                "en": "Add the official Docker apt repository",
+                "uk": "Підключити офіційний apt-репозиторій Docker"
+              },
+              "privileged": true,
+              "requires_reboot": false,
+              "requires_relogin": false,
+              "requires_wsl_restart": false,
+              "estimated_bytes": 4096,
+              "source": {
+                "url": "https://download.docker.com/linux/ubuntu/gpg",
+                "sha256": "fdca262f9e7d5743c013fa738cfd2ecb5498cf9279f264b54a7119ab8b57fa37"
+              }
+            },
+            {
+              "id": "install-docker-engine",
+              "kind": "install_docker_engine",
+              "title": {
+                "ru": "Установить Docker Engine",
+                "en": "Install Docker Engine",
+                "uk": "Встановити Docker Engine"
+              },
+              "privileged": true,
+              "requires_reboot": false,
+              "requires_relogin": false,
+              "requires_wsl_restart": false,
+              "estimated_bytes": 450000000
+            },
+            {
+              "id": "start-engine",
+              "kind": "start_engine",
+              "title": {
+                "ru": "Запустить Docker Engine и включить его автозапуск",
+                "en": "Start Docker Engine and enable it at boot",
+                "uk": "Запустити Docker Engine та ввімкнути його автозапуск"
+              },
+              "privileged": true,
+              "requires_reboot": false,
+              "requires_relogin": false,
+              "requires_wsl_restart": false,
+              "estimated_bytes": 0
+            },
+            {
+              "id": "pull-worker",
+              "kind": "image_pull",
+              "title": {
+                "ru": "Загрузить образ ghcr.io/alexindacomp/sprut-worker",
+                "en": "Download image ghcr.io/alexindacomp/sprut-worker",
+                "uk": "Завантажити образ ghcr.io/alexindacomp/sprut-worker"
+              },
+              "privileged": false,
+              "requires_reboot": false,
+              "requires_relogin": false,
+              "requires_wsl_restart": false,
+              "estimated_bytes": 3000000000,
+              "image": "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+            }
+          ],
+          "images": [
+            "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+          ],
+          "licences": [],
+          "docker_access": "none",
+          "disk_estimate_bytes": 3450004096,
+          "hash": "3035c11d312c4dde535a49d1134771c8680609047149725bd88728c03185185c"
+        },
+        "plan_id": "3035c11d312c4dde535a49d1134771c8680609047149725bd88728c03185185c",
+        "required_acknowledgements": []
+      },
+      "expected": "invalid",
+      "invalid_at": "$.alternatives[0].plan_id"
     },
     {
       "name": "acknowledgements-not-derived",
@@ -2559,7 +2754,7 @@
         "state": "ACTION_REQUIRED"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.subjects"
     },
     {
       "name": "wrong-kind",
@@ -3416,7 +3611,7 @@
         "unknown": true
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.unknown"
     },
     {
       "name": "missing-schema-version",
@@ -3629,7 +3824,7 @@
         "subjects": []
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.schema_version"
     },
     {
       "name": "missing-kind",
@@ -3842,7 +4037,7 @@
         "subjects": []
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.kind"
     },
     {
       "name": "missing-profile",
@@ -4055,7 +4250,7 @@
         "subjects": []
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.profile"
     },
     {
       "name": "missing-operation-id",
@@ -4268,7 +4463,7 @@
         "subjects": []
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.operation_id"
     },
     {
       "name": "missing-state",
@@ -4481,7 +4676,7 @@
         "subjects": []
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.state"
     },
     {
       "name": "missing-alternatives",
@@ -4603,7 +4798,7 @@
         "subjects": []
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.alternatives"
     },
     {
       "name": "profile-with-trailing-space",

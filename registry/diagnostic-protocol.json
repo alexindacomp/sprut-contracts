@@ -15,9 +15,9 @@
   "nonce_pattern": "^[0-9a-f]{64}$",
   "container_inspect": {
     "identity": ["Image", "Name", "Mounts"],
-    "isolation": ["HostConfig.Privileged", "HostConfig.Devices", "HostConfig.PidMode", "HostConfig.IpcMode", "HostConfig.NetworkMode", "HostConfig.SecurityOpt", "HostConfig.CapAdd", "HostConfig.CapDrop", "HostConfig.ReadonlyRootfs", "Config.User"],
+    "isolation": ["HostConfig.Privileged", "HostConfig.Devices", "HostConfig.PidMode", "HostConfig.IpcMode", "HostConfig.NetworkMode", "HostConfig.SecurityOpt", "HostConfig.CapAdd", "HostConfig.CapDrop", "HostConfig.ReadonlyRootfs", "Config.User", "HostConfig.MaskedPaths", "HostConfig.ReadonlyPaths"],
     "limits": ["HostConfig.Memory", "HostConfig.MemorySwap", "HostConfig.NanoCpus", "HostConfig.PidsLimit", "HostConfig.Ulimits", "Config.StopSignal", "HostConfig.LogConfig"],
-    "defaults": ["Config.Tty", "Config.OpenStdin", "HostConfig.Binds", "HostConfig.Tmpfs", "HostConfig.PortBindings", "HostConfig.Runtime", "HostConfig.UsernsMode", "HostConfig.DeviceRequests", "HostConfig.VolumesFrom", "HostConfig.Sysctls", "HostConfig.RestartPolicy", "HostConfig.GroupAdd", "HostConfig.CgroupParent", "HostConfig.Cgroup", "HostConfig.CgroupnsMode", "HostConfig.UTSMode", "HostConfig.DeviceCgroupRules", "HostConfig.ExtraHosts", "HostConfig.Dns", "HostConfig.Links", "HostConfig.Init", "HostConfig.ShmSize", "HostConfig.Isolation"],
+    "defaults": ["Config.Tty", "Config.OpenStdin", "HostConfig.Binds", "HostConfig.Tmpfs", "HostConfig.PortBindings", "HostConfig.Runtime", "HostConfig.UsernsMode", "HostConfig.DeviceRequests", "HostConfig.VolumesFrom", "HostConfig.Sysctls", "HostConfig.RestartPolicy", "HostConfig.GroupAdd", "HostConfig.CgroupParent", "HostConfig.Cgroup", "HostConfig.CgroupnsMode", "HostConfig.UTSMode", "HostConfig.DeviceCgroupRules", "HostConfig.ExtraHosts", "HostConfig.Dns", "HostConfig.Links", "HostConfig.Init", "HostConfig.ShmSize", "HostConfig.Isolation", "HostConfig.OomKillDisable", "HostConfig.AutoRemove"],
     "image_config": ["Config.Entrypoint", "Config.WorkingDir", "Config.Env", "Config.Labels"],
     "command": ["Config.Cmd"]
   },

@@ -126,7 +126,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.plan_id"
     },
     {
       "name": "container-of-another-volume",
@@ -646,7 +646,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.unknown"
     },
     {
       "name": "missing-kind",
@@ -666,7 +666,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.kind"
     },
     {
       "name": "missing-schema-version",
@@ -686,7 +686,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.schema_version"
     },
     {
       "name": "missing-operation-id",
@@ -706,7 +706,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.operation_id"
     },
     {
       "name": "missing-state",
@@ -726,7 +726,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.state"
     },
     {
       "name": "missing-reason-code",
@@ -746,7 +746,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.reason_code"
     },
     {
       "name": "missing-completed-steps",
@@ -766,7 +766,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.completed_steps"
     },
     {
       "name": "missing-pulled-images",
@@ -786,7 +786,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.pulled_images"
     },
     {
       "name": "missing-image-ids",
@@ -806,7 +806,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.image_ids"
     },
     {
       "name": "missing-diagnostic",
@@ -826,7 +826,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.diagnostic"
     },
     {
       "name": "missing-smoke-test-detail",
@@ -846,7 +846,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.smoke_test_detail"
     },
     {
       "name": "missing-boot-id",
@@ -866,7 +866,7 @@
         "updated": "2026-12-08T10:15:30Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.boot_id"
     },
     {
       "name": "missing-updated",
@@ -886,7 +886,7 @@
         "state": "NEW"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.updated"
     },
     {
       "name": "operation-id-with-trailing-space",

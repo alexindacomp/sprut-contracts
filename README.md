@@ -21,11 +21,11 @@ them by conformance tests in its own CI.
 | `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options, arguments and fixed limits of the diagnostic container; worker and inference are not defined yet |
 | `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED; the compared container inspect fields and the recorded container id pattern (0.7.0) |
 | `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.6.0, so every image is refused (fail closed) |
-| `registry/node-registry.json` | The coordinator's node registry (0.8.0): limits and timing (heartbeat, lease, deadlines, long-poll, payload, retries), the mTLS identity rule, profiling parameters, device types and policies, ordered preflight checks, retry class per RPC and the gRPC status of each rejection |
+| `registry/node-registry.json` | The coordinator's node registry (0.8.0): limits and timing (heartbeat, lease, deadlines, long-poll, payload, retries), the mTLS identity rule for the node and the operator role, profiling parameters, request bounds and retention caps (`bounds`, with `list_nodes_max_items` for the `ListNodes` snapshot), device types and policies, ordered preflight checks with `evaluated_by`, caller role (`rpcs[].caller`), deadline and retry class per RPC, and the gRPC status and fixed message of each rejection |
 | `registry/ownership.json` | Ownership label namespace, labels, charset and rules for Sprut containers, volumes and networks |
 | `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json`, `elevation-grant.schema.json` and `elevated-helper-result.schema.json` (privilege batches, docs/installation-plan.md section 9) and the vector file formats |
 | `schemas/cli-*.schema.json` | The result objects of the `sprut` CLI with `--json` (0.7.0): `host_probe`/`doctor`, `setup_plan`, `setup_status`, `error`, `version` |
-| `schemas/bootstrap-journal.schema.json` | The BootstrapJournal record, kind `bootstrap_journal` (0.7.0; normative for the Linux client) |
+| `schemas/bootstrap-journal.schema.json` | The BootstrapJournal record, kind `bootstrap_journal` (0.7.0; normative for both clients; the journal open rule, 0.9.0) |
 | `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`; `RpcErrorDetail` (reason code in the details of a rejected gRPC call, 0.8.0) |
 | `proto/sprut/v1/registry.proto` | `NodeRegistryService` (S1, 0.8.0): RegisterNode, ReportPreflight, Heartbeat, PollCommands, ReportProfile, DrainNode, LeaveNode, ListNodes; NodeIdentity, NodeCapabilities, ProfileTask, TaskProfile |
 | `buf.yaml` | buf lint/breaking configuration for `proto/` (run in CI from 0.8.0) |
@@ -33,7 +33,7 @@ them by conformance tests in its own CI.
 | `docs/installation-plan.md` | InstallationPlan format and rules (CF12, CF13), guard inputs derived from a plan, error categories, execution preconditions, download and redirect rule, step failures, the elevated helper |
 | `docs/images-and-ownership.md` | ImageDigest / ImageReference, the bundled allowlist, ownership labels, FOREIGN_RESOURCE (CF20–CF23), container run profiles |
 | `docs/wsl-resources.md` | Managed `.wslconfig` keys and the Sprut distribution disk size, rules CR01–CR07 (CR05 warning WSL_RESOURCES_MISMATCH) |
-| `docs/node-registry.md` | The coordinator's node registry (0.8.0): mTLS identity and pinning, errors and retries, registry states and lease, the node RPCs, commands with request_id and digest, TaskProfile statistics, freshness and invalidation, device selection |
+| `docs/node-registry.md` | The coordinator's node registry (0.8.0): roles (agent, host client, operator, coordinator), mTLS identity and pinning, certificate assumptions (0.9.0), errors, deadlines and retries, request bounds and retention caps, registry states and lease, the node RPCs, `ListNodes` with its operator role and paging (keyset `page_token`, 0.9.0), commands with request_id and digest, TaskProfile statistics, freshness and invalidation, device selection |
 | `docs/diagnostic-protocol.md` | The diagnostic image protocol of the smoke test (CF16, CR-57): container start, nonce and state volume, image behaviour, result line, verdict of a run, transitions from SMOKE_TEST |
 | `test-vectors/canonical-json/` | Canonicalization and `object_hash` vectors |
 | `test-vectors/canonical-json-invalid/` | Inputs that must be rejected before hashing |
@@ -49,7 +49,8 @@ them by conformance tests in its own CI.
 | `test-vectors/download-redirects/` | Requested URL + redirect targets + response size → download allowed or refused |
 | `test-vectors/run-profiles/` | `docker run` options and arguments after the image → conforming to the run profile or not |
 | `test-vectors/diagnostic-runs/` | One diagnostic run (stdout, stderr, stop, OOM) → pass, or SMOKE_TEST_FAILED with a detail code (0.7.0: or ENGINE_COMMAND_FAILED for an unreadable engine time) |
-| `test-vectors/diagnostic-cleanup/` | Journal-recorded diagnostic resources → what the cleanup may look up and remove (0.7.0) |
+| `test-vectors/diagnostic-cleanup/` | Journal-recorded diagnostic resources → what the cleanup may look up and remove (0.7.0); a recorded container + its inspect after the lookup → not found, FOREIGN_RESOURCE or removed (0.9.0) |
+| `test-vectors/journal-read/` | What is at the BootstrapJournal path (type, size) → no journal, read, or unreadable (0.9.0) |
 | `test-vectors/privilege-round-flags/` | Requests, re-asks and round ends of one operation → round started or ignored (0.7.0) |
 | `test-vectors/dpkg-status/` | `dpkg-query` output → the conflicting packages that count as installed, or probe_failed (0.7.0) |
 | `test-vectors/cli-outputs/` | One file per CLI result shape and the journal: outputs a producer may or may not print (0.7.0) |
@@ -403,8 +404,16 @@ producer prints exactly the schema; reason codes are registered, states are
 bootstrap states, a plan's `plan_id`, `docker_access` and
 `required_acknowledgements` are derived from the plan it carries, and the
 error object carries the English registry texts of its code. Vectors:
-`test-vectors/cli-outputs/`. The CLI is Linux-only; Sprut Desktop has no
-such output.
+`test-vectors/cli-outputs/`. **Journal open rule (0.9.0;
+`test-vectors/journal-read/`):** the CLI opens the journal path with
+`O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_NOCTTY|O_CLOEXEC` (no link is followed; a
+FIFO or device cannot block the open), then `fstat`s the descriptor and
+reads only a regular file of at most 1048576 bytes; the read itself is
+capped as well (at most 1048577 bytes are read, more than 1048576 is
+LOCAL_STORAGE_FAILED). ENOENT is no journal; anything else is
+LOCAL_STORAGE_FAILED. Sprut Desktop writes and reads the same record under
+the same rule in Windows terms (no reparse point, regular file, capped
+read). The CLI is Linux-only; Sprut Desktop has no such output.
 
 ### CLI exit codes
 
@@ -475,6 +484,19 @@ release train so that the same operation yields the same states, reason codes
 and result shape on both platforms.
 
 ## Status
+
+`0.9.0` — the non-blocking items of the 0.7.0 reviews (sprut-contracts#18)
+and of the 0.8.0 reviews (sprut-contracts#19): the diagnostic container gets
+`--cgroupns private`, PidMode and IpcMode allowlists, non-empty MaskedPaths
+and ReadonlyPaths, OomKillDisable and AutoRemove false, and an explicit list
+of fields not compared; the cleanup compares the inspect Name and Id with
+the record and fails closed on a missing image id; the journal is opened
+without following a link and capped at 1 MiB; S1 registry clarifications
+(REJECTED stops the agent, enqueueing is coordinator-internal, the keyset
+`page_token` accepted by form, certificate assumptions, the raw samples
+footprint); validator
+hardening (exact failure paths of the CLI vectors, `map<>` fields, the
+`ListNodes` bound context). Client impact: CHANGELOG 0.9.0.
 
 `0.8.0` — the coordinator's node registry for stage S1
 (sprut-contracts#17): the gRPC service `NodeRegistryService`
@@ -619,10 +641,16 @@ has no such profile.
   `Nonce` of the volatile fallback key visible together with the key (9.2,
   S-7); that `wsl.exe --import` can read the private rootfs copy while the client
   holds it open with `GENERIC_READ` and `FILE_SHARE_READ` only (docs/installation-plan.md
-  section 2, SR-10; the `ERROR_CHILD_MUST_BE_VOLATILE` probe of 9.2 is
+  section 2, SR-10; **a release gate of the Windows client**: the Windows
+  mirror of the import is not released before this is confirmed on a real
+  host, 0.9.0; the `ERROR_CHILD_MUST_BE_VOLATILE` probe of 9.2 is
   already confirmed); that the diagnostic container inspect shows
   `ShmSize` 67108864 from `--shm-size 64m` on a host with `default-shm-size`
-  in `daemon.json` (docs/diagnostic-protocol.md 2.1); that `--runtime runc` works on a host where the NVIDIA Container
+  in `daemon.json` (docs/diagnostic-protocol.md 2.1); that `--cgroupns private` gives `CgroupnsMode` `private` and that
+  `MaskedPaths` and `ReadonlyPaths` are non-empty in the inspect after the create, before the start, on the supported engines
+  (0.9.0, docs/diagnostic-protocol.md 2.1; source-confirmed for Docker 27.1.1: `daemon/create_unix.go` 35-43 fills both
+  lists at create, `daemon/daemon_unix.go` 328-365 fills IpcMode, CgroupnsMode and OomKillDisable at create; the
+  real-host check stays only as release evidence); that `--runtime runc` works on a host where the NVIDIA Container
   Toolkit set `default-runtime` to `nvidia` (docs/diagnostic-protocol.md
   2.1); for the result channel of sprut-contracts#11 (9.4 rule 13): that the
   elevated helper can open the client process with
@@ -638,10 +666,10 @@ has no such profile.
   pins one, is a client constant next to the SHA-256; showing it in
   `source` would be a new plan member and needs a new `schema_version`.
 - **C1: BootstrapJournal and diagnostics contract.** The record format
-  of the Linux client is fixed in 0.7.0 (`schemas/bootstrap-journal.schema.json`,
-  with the rule that its content is never used to continue execution
-  without a probe); still planned: whether it is hashed with `object_hash`,
-  the Windows client's adoption, and the diagnostic archive manifest
+  is fixed in 0.7.0 (`schemas/bootstrap-journal.schema.json`, written and
+  read by both clients, with the rule that its content is never used to
+  continue execution without a probe); still planned: whether it is hashed
+  with `object_hash` and the diagnostic archive manifest
   without secrets (CF18, CF81, CF82). Deferred from SEC-m10.
 - **Signed, updatable image allowlist** (today only the bundled one).
 - **ClientProfile contract**, including the profile id format (the ownership

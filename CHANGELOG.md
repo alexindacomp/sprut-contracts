@@ -1,5 +1,225 @@
 # Changelog
 
+## 0.9.0 — diagnostic container and cleanup hardening, journal open rule, S1 registry follow-ups
+
+sprut-contracts#18 (non-blocking items of the 0.7.0 reviews) and #19
+(non-blocking items of the 0.8.0 reviews). New normative checks and vector
+members (MINOR). **Breaking for clients that move their pin:** the
+diagnostic profile gets `--cgroupns private` and the container inspect
+compares more fields (a container that passed under 0.8.0 with
+CgroupnsMode `host`, IpcMode `none` or empty MaskedPaths now fails with
+`container_config_mismatch`); `registry/diagnostic-protocol.json`
+`container_inspect` has four more fields; vector formats gain required
+members (`lookup_cases` of the cleanup vectors, four container members of
+the run vectors) and an optional one (`context` of the request-limit
+vectors); the journal is opened under a new rule. No reason code, state,
+transition, exit code, event field, plan id, `schema_version` or Protobuf
+field changes; `registry.proto` changes in comments only (`buf breaking`
+against v0.8.0 passes). Not done: the sudo environment item of #15/#18
+(owner decision); the real-host checks are listed in the README S−1 list.
+Items of #20 (oversize message, restart semantics, polling, TaskProfile
+reason codes per status, freshness inputs, enqueue check order, ...) and
+#16 (GPU profile and device policy) are untouched.
+
+### Behaviour changes
+
+- **CgroupnsMode (#18).** The diagnostic profile sets `--cgroupns private`
+  (Engine API `HostConfig.CgroupnsMode = "private"` in the create); the
+  inspect requires exactly `private`. `host` (the cgroup v1 default) was
+  accepted before. Vectors `write-container-cgroupns-host`,
+  `diagnostic-without-cgroupns`, `diagnostic-cgroupns-host`,
+  `diagnostic-cgroupns-twice`; the run-profile vectors carry the option.
+- **PidMode / IpcMode (#18).** An allowlist instead of a denylist: PidMode
+  `""`; IpcMode `""`, `private` or `shareable`. Vectors
+  `write-container-pid-mode-not-allowlisted`,
+  `write-container-ipc-mode-none`; `write-pass-default-namespaces` and
+  `write-pass-engine-default-variants` (IpcMode `""`) pass.
+- **More inspect fields (#18).** `HostConfig.MaskedPaths` and
+  `ReadonlyPaths` non-empty (a backstop against `--security-opt
+  systempaths=unconfined`, whose primary defence is the exact `SecurityOpt`
+  comparison; the exact engine list is not compared, it differs between
+  engine versions), `OomKillDisable` null or false,
+  `AutoRemove` false. docs/diagnostic-protocol.md 2.1 lists the fields
+  intentionally not compared (OomScoreAdj, VolumeDriver, StorageOpt,
+  PublishAllPorts, the HostConfig.Mounts form, Config.Healthcheck,
+  ExposedPorts, Hostname, NetworkDisabled). Vectors
+  `write-container-masked-paths-empty`, `-masked-paths-empty-only`,
+  `-readonly-paths-empty`, `-oom-kill-disabled`, `-auto-remove`.
+- **Cleanup identity (#18, section 3 rule 6).** After the lookup by id or
+  name, the inspect `Name` (one leading `/` removed) must be the recorded
+  name and, when an id is recorded, `Id` the recorded id; an inspect whose
+  `Name` is missing, null or not a string fails too; otherwise
+  FOREIGN_RESOURCE, nothing touched. Stop and remove then use the inspected
+  64-hex `Id`, never the name. Reference `diagnostic_cleanup_container`;
+  17 `lookup_cases` in `test-vectors/diagnostic-cleanup/cases.json`.
+- **Journal open rule (#18).** On Linux the BootstrapJournal path is opened
+  with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_NOCTTY|O_CLOEXEC` (no symbolic link
+  is followed; a FIFO or device cannot block the open), then `fstat` on the
+  descriptor: only a regular file of at most 1048576 bytes is read, and the
+  read itself is capped (at most 1048577 bytes read; more than 1048576 is
+  unreadable). On Windows: no reparse point, a regular file, a capped read.
+  Nothing there (ENOENT) is no journal; anything else is unreadable
+  (LOCAL_STORAGE_FAILED). The rule is in
+  `schemas/bootstrap-journal.schema.json`; docs/canonical-json.md 3 rule 6
+  (the 1 MiB limit, which covered only received documents) now points to
+  it. Reference `journal_file_verdict`; new `test-vectors/journal-read/`
+  (12 cases) and `schemas/journal-read-vector.schema.json`.
+- **REJECTED stops the agent (#19 CR-4).** After REJECTED from
+  ReportPreflight or RegisterNode the agent stops heartbeats and polls and
+  reports the stored reason code; no re-register loop
+  (docs/node-registry.md 5). The LEASE_EXPIRED texts are unchanged.
+
+### Clarifications (no behaviour change)
+
+- **Journal `diagnostic` read back (#18).** The schema's "treated as
+  absent" rule applies to `diagnostic` value by value through rule 6, as the
+  0.7.0 cleanup vectors already fixed: an invalid container entry drops
+  that entry, an invalid volume name the whole record, an invalid
+  `image_id` reads as null; a null image id matches no image, so every
+  found container is FOREIGN_RESOURCE (lookup vectors
+  `lookup-recorded-image-id-*`).
+- **Ownership labels (#18).** They carry no installation or user binding;
+  the pattern checks do not defend against another user of the same engine
+  (Docker access is root-equivalent).
+- **SR-10 (#18).** `wsl.exe --import` reading the `FILE_SHARE_READ`-held
+  copy is a release gate of the Windows mirror (README S−1 list).
+- **Vector lists (#18).** docs/diagnostic-protocol.md 2.1 now lists the
+  qa vector of 0.7.0 `write-pass-image-labels-next-to-the-sprut-namespace`
+  and the run-profile vectors `diagnostic-without-shm-size`,
+  `diagnostic-shm-size-twice`, `diagnostic-shm-size-other-value`.
+- **Enqueueing (#19 CR-6).** Coordinator-internal in S1 (its CLI or
+  automation), not an RPC; the `enqueue_profile` results written with
+  gRPC code names are internal results, not wire errors.
+- **page_token (#19).** An opaque keyset cursor "start after node_id X"
+  that only the coordinator decodes; never stale; records added or removed
+  between pages may be seen or missed. Accepted by form (it carries no
+  MAC): a token that does not decode to the coordinator's own cursor form,
+  including a node_id outside the node_id format, is INVALID_ARGUMENT
+  (fixed message that never echoes the token, empty reason code); a
+  well-formed cursor is honoured whether or not this coordinator instance
+  issued it. The caller role check runs before the token is decoded: a node
+  certificate with any token gets PERMISSION_DENIED + AUTH_REJECTED, never
+  INVALID_ARGUMENT. `registry.proto` comments, docs/node-registry.md 5;
+  request-limit cases `page-token-*` (bounds only). sprut-coordinator
+  07d9593 already implements this.
+- **Certificates (#19 SEC-m4).** One active certificate per node_id issued
+  by the operator; revocation (remove the pin, drop the record and
+  request_ids) needed before S2; short lifetimes; operator certificates
+  have no revocation or scope in S1 and rely on a short `notAfter`; the CA
+  never puts a `urn:sprut:operator:` URI SAN on a node certificate. The
+  node key in the worker container is an accepted risk (mode 0400 for the
+  container user, mounted nowhere else; short-lived certificates in S2).
+- **Raw samples footprint (#19; no change).** The coordinator keeps the raw
+  `samples_us` of every stored profile within the retention caps, as in
+  0.8.0 (S1 keeps raw observations); ListNodes never returns them. The
+  storage question of #19 is answered by the bound: at most 16 profiles x
+  260 series x 200 samples = 832,000 uint64 samples, about 6.4 MiB per node
+  in the worst case (docs/node-registry.md 7). Request-limit cases with
+  `context: list_nodes` (`list-nodes-samples-empty`,
+  `list-nodes-samples-present`).
+- **Notes (#19).** request_id eviction is not exploitable (only the
+  coordinator issues commands); the shared AUTH_REJECTED message with
+  distinct gRPC codes is accepted. Scenario `operator-role`: an operator
+  preflight and leave against a READY node are refused and leave it READY
+  (QR-1). README rows of `registry/node-registry.json` and
+  `docs/node-registry.md` name the operator role, bounds and retention
+  caps, `evaluated_by`, `rpcs[].caller` and paging (CR-8). The
+  `preflight_missing_fails` switch stays (QR-2, no change).
+
+### Vectors
+
+- `test-vectors/diagnostic-runs/cases.json`: four new container members in
+  every case, 11 new cases (138 in total).
+- `test-vectors/run-profiles/cases.json`: `--cgroupns private` in every
+  diagnostic case, 3 new cases.
+- `test-vectors/diagnostic-cleanup/cases.json`: `lookup_cases` (17, three
+  of them an inspect without a string `Name`); in
+  `schemas/diagnostic-cleanup-vector.schema.json` the lookup `found.name`
+  is optional and of any type.
+- `test-vectors/journal-read/cases.json` (new, 12 cases).
+- `test-vectors/cli-outputs/`: missing-member and unknown-member cases name
+  the member (`invalid_at` `$.kind`, `$.unknown`, ...);
+  `supported-as-string` and `plan-id-not-the-plan-hash` fail at one path
+  each (QR-1); new `alternative-with-the-plan-id-of-the-plan` keeps the
+  "plan_id of another choice" rule covered; new
+  `doctor-without-contracts-version` keeps `contracts_version` of a doctor
+  result required.
+- `test-vectors/ownership/cases.json`: caller label
+  `lookalike-namespace-key` (accepted).
+- `test-vectors/node-registry/`: `request-limits.json` +8 (page token
+  bounds, among them `page-token-opaque-within-bounds`; ListNodes samples),
+  `scenarios.json` `operator-role` +4 events.
+
+### Validator
+
+CLI vectors: a missing required member is located at the member and
+`invalid_at: "$"` matches only an error at `$` (QR-2). Proto: any
+non-comment message line that is not a plain field (a `map<...>` field)
+fails (CR-7). The request-limit verdict takes the ListNodes context. New
+references `diagnostic_cleanup_container` and `journal_file_verdict`;
+coverage for the operator role against READY nodes. Self-test mutations
+for the dpkg package-name regex and the label-namespace dot boundary
+(QR-3) and for every new rule: 49 new, the 0.7.0 mutation "cgroupns host
+refused" removed (it is now the rule); 458 in total. Checks: 2278. An
+inspect without a string `Name` is FOREIGN_RESOURCE in the reference
+(SEC-4), with its own switch and mutations.
+
+### Client impact
+
+**Linux client (Go, sprut-client-linux)** — pin v0.9.0:
+1. Diagnostic create: `HostConfig.CgroupnsMode = "private"`; container
+   inspect: CgroupnsMode exactly `private`; PidMode `""`; IpcMode `""`,
+   `private` or `shareable`; MaskedPaths and ReadonlyPaths non-empty (a
+   null or missing list counts as empty: map it to empty before the
+   check); OomKillDisable null or false; AutoRemove false.
+2. Cleanup (rule 6): after the lookup compare the inspect Name (one leading
+   `/` removed) and, when recorded, Id with the record, else
+   FOREIGN_RESOURCE; a missing, null or non-string Name is
+   FOREIGN_RESOURCE; stop and remove by the inspected 64-hex Id, never by
+   name; a null or malformed recorded image id makes every found container
+   FOREIGN_RESOURCE (check that an empty `ImageID` never matches).
+3. Journal: open with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_NOCTTY|O_CLOEXEC`
+   (a plain `O_RDONLY|O_NOFOLLOW` open blocks on a FIFO before any fstat),
+   then fstat the descriptor: a regular file, size ≤ 1048576; read at most
+   1048577 bytes and treat more than 1048576 as LOCAL_STORAGE_FAILED;
+   ENOENT is no journal; anything else (ELOOP for a link included)
+   LOCAL_STORAGE_FAILED. The value-by-value reading of `diagnostic` the
+   client already does is the contract.
+4. Conformance: read the four new run-vector container members,
+   `lookup_cases`, `test-vectors/journal-read/`; CLI output vectors locate a
+   missing member at `$.<member>` and `$` only exactly; the new run-profile,
+   ownership and CLI cases.
+
+**Windows client (Java, sprut-client-windows)** — pin v0.9.0:
+1. and 2. as for Linux, for the diagnostic container in the Sprut
+   distribution's engine.
+3. Journal open rule in Windows terms: no reparse point at the path or in
+   any component, a regular file, the read capped at 1 MiB. The FileStore
+   (`FileStore.MAX_READ_BYTES`, `LocalFileStore`) already does this for the
+   BootstrapJournal the client writes and reads since 0.7.0. Still to
+   check: that the type and size checks and the read refer to the same
+   opened file (not a check of the path followed by a second open), and
+   that a directory at the journal path is unreadable, not "no journal".
+   Named pipes and devices cannot appear under the data directory (they
+   live in the `\\.\` namespace), so no O_NONBLOCK counterpart is needed.
+4. Conformance as for Linux, now: the four new run-vector container
+   members, `lookup_cases` and `test-vectors/journal-read/` (type and size
+   map to the FileStore checks). SR-10 is a release gate of the import.
+
+**Coordinator (Go, sprut-coordinator)** — no code change needed: the
+keyset `page_token` of 07d9593 (bounds check, role check by the identity
+interceptor before decoding, fixed message) is the contract, and it
+already keeps the raw samples of each stored profile (the whole
+TaskProfile). The comment of `internal/registry/list.go` that calls the
+token semantics an open item of #19 can be updated. Conformance: read the
+optional `context` of request-limit cases (`list_nodes`: apply
+`list_nodes_max_items`), the new
+`page-token-*` cases and the longer `operator-role` scenario; regenerating
+the Go code only updates comments.
+
+**Node agent (Python, worker image)** — when implemented: stop heartbeats
+and polls after REJECTED and report its reason code.
+
 ## 0.8.0 — S1 node registry: gRPC service, identity, registry states, task profiles
 
 sprut-contracts#17 (unblocks sprut-coordinator#2). New Protobuf service and

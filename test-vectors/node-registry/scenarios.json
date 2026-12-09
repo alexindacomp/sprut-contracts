@@ -2340,7 +2340,7 @@
   },
   {
    "name": "operator-role",
-   "description": "Review #17 SEC-M2: ListNodes needs an operator certificate (single URI SAN urn:sprut:operator:<name>); a node certificate gets PERMISSION_DENIED, no usable identity UNAUTHENTICATED; an operator certificate on a node RPC gets PERMISSION_DENIED and changes nothing.",
+   "description": "Review #17 SEC-M2: ListNodes needs an operator certificate (single URI SAN urn:sprut:operator:<name>); a node certificate gets PERMISSION_DENIED, no usable identity UNAUTHENTICATED; an operator certificate on a node RPC gets PERMISSION_DENIED and changes nothing. 0.9.0 (sprut-contracts#19 QR-1): an operator preflight and leave against a READY node are refused the same way and leave it READY.",
    "events": [
     {
      "at_ms": 0,
@@ -2532,6 +2532,88 @@
        {
         "node_id": "node-a",
         "state": "REGISTERED",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "note": "0.9.0 (sprut-contracts#19 QR-1): the node's own certificate",
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": false,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "peer": {
+      "operator": "ops-1"
+     },
+     "note": "an operator certificate against a READY node: refused before the request, the node is not rejected",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "leave",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "peer": {
+      "operator": "ops-1"
+     },
+     "note": "an operator certificate never ends a READY node's registration",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "list",
+     "peer": {
+      "operator": "ops-1"
+     },
+     "note": "node-a is still READY",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
         "reason_code": null,
         "boot_id": "a1",
         "capabilities": "caps-a",

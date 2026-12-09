@@ -27,6 +27,7 @@
     {"name": "reserved-namespace-key", "accepted": false, "labels": {"io.github.alexindacomp.sprut.managed": "true"}},
     {"name": "reserved-namespace-other-key", "accepted": false, "labels": {"io.github.alexindacomp.sprut.anything": "x"}},
     {"name": "namespace-itself-as-key", "accepted": false, "labels": {"io.github.alexindacomp.sprut": "x"}},
+    {"name": "lookalike-namespace-key", "note": "0.9.0 (sprut-contracts#18 QR-3): a key that only starts like the namespace (no dot after it) is not in it, so a caller may set it", "accepted": true, "labels": {"io.github.alexindacomp.sprutx.purpose": "x"}},
     {"name": "value-with-space", "accepted": false, "labels": {"com.example.note": "two words"}},
     {"name": "value-with-quote", "accepted": false, "labels": {"com.example.note": "a\"b"}},
     {"name": "value-non-ascii", "accepted": false, "labels": {"com.example.note": "спрут"}},

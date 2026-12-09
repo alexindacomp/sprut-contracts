@@ -638,6 +638,81 @@
     "enum": "TIMING_METRIC_UNSPECIFIED"
    },
    "expected": "invalid"
+  },
+  {
+   "name": "page-token-empty",
+   "note": "0.9.0 (sprut-contracts#19): the first page",
+   "field": "ListNodesRequest.page_token",
+   "value": {
+    "string": ""
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "page-token-opaque-within-bounds",
+   "note": "0.9.0 (sprut-contracts#19): an opaque token within the bounds; this case checks the bounds only. The value is no coordinator cursor: whether a token decodes to the coordinator's cursor form is not a bound, and a token that does not is INVALID_ARGUMENT after the bounds pass (docs/node-registry.md 5)",
+   "field": "ListNodesRequest.page_token",
+   "value": {
+    "string": "q3Vb9Xk2Lm0Rt8sYp4Zw1A"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "page-token-above-max-string-bytes",
+   "note": "0.9.0 (sprut-contracts#19): a page token is a string like any other: at most bounds.max_string_bytes",
+   "field": "ListNodesRequest.page_token",
+   "value": {
+    "string": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "page-token-at-max-string-bytes",
+   "note": "0.9.0 (sprut-contracts#19, qa): exactly bounds.max_string_bytes (256 bytes) is within the bounds",
+   "field": "ListNodesRequest.page_token",
+   "value": {
+    "string": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "page-token-with-control-character",
+   "note": "0.9.0 (sprut-contracts#19): bounds.text_pattern applies",
+   "field": "ListNodesRequest.page_token",
+   "value": {
+    "string": "abc\u0000def"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "list-nodes-samples-empty",
+   "note": "0.9.0 (sprut-contracts#19): inside ListNodesResponse a series carries median and p95 only",
+   "field": "TimingSeries.samples_us",
+   "value": {
+    "items": 0
+   },
+   "context": "list_nodes",
+   "expected": "valid"
+  },
+  {
+   "name": "list-nodes-samples-present",
+   "note": "0.9.0 (sprut-contracts#19): one raw sample in a ListNodesResponse exceeds list_nodes_max_items 0",
+   "field": "TimingSeries.samples_us",
+   "value": {
+    "items": 1
+   },
+   "context": "list_nodes",
+   "expected": "invalid"
+  },
+  {
+   "name": "list-nodes-profiles-at-max-items",
+   "note": "0.9.0 (sprut-contracts#19, qa): in a ListNodes response a bound without list_nodes_max_items keeps its max_items (16 profiles per node)",
+   "field": "NodeRecord.profiles",
+   "value": {
+    "items": 16
+   },
+   "context": "list_nodes",
+   "expected": "valid"
   }
  ]
 }

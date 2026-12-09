@@ -42,7 +42,9 @@ user `65532:65532` (never root), pids 64, memory 256 MiB with no swap
 the NVIDIA Container Toolkit may set the daemon's `default-runtime` to
 `nvidia`, and the diagnostic container never depends on the daemon
 default), `/dev/shm` of 64 MiB (`--shm-size 64m`, explicit for the same reason: a daemon
-`default-shm-size` never applies; 0.7.0), the
+`default-shm-size` never applies; 0.7.0), a private cgroup namespace
+(`--cgroupns private`, explicit too: neither the daemon's
+`default-cgroupns-mode` nor the cgroup version decides it; 0.9.0), the
 `json-file` log driver with `max-size=4m` and `max-file=1` (section 2.2), no core dumps (`--ulimit core=0`),
 at most 1024 open files (`--ulimit nofile=1024`), the mandatory name
 `sprut-diag-<32 hex>-<mode>` (section 3 rule 3) and exactly one mount: the
@@ -60,7 +62,8 @@ its name argument; `Config` = {`Image`, `Labels`, `User: "65532:65532"`,
 `OpenStdin: false`} and nothing else;
 `HostConfig` = {`NetworkMode: "none"`, `CapDrop: ["ALL"]`,
 `SecurityOpt: ["no-new-privileges"]`, `ReadonlyRootfs: true`,
-`Runtime: "runc"`, `Resources.PidsLimit: 64`, `Resources.Memory` = `Resources.MemorySwap` =
+`Runtime: "runc"`, `ShmSize: 67108864`, `CgroupnsMode: "private"` (0.9.0),
+`Resources.PidsLimit: 64`, `Resources.Memory` = `Resources.MemorySwap` =
 268435456, `Resources.NanoCPUs: 1000000000`,
 `Resources.Ulimits: [{Name: "core", Soft: 0, Hard: 0}, {Name: "nofile", Soft: 1024, Hard: 1024}]`,
 `LogConfig: {Type: "json-file", Config: {"max-size": "4m", "max-file": "1"}}`,
@@ -121,10 +124,20 @@ Reference: `diagnostic_config_verdict` in `tools/validate.py`.
      `Mounts` exactly one entry {`Type: "volume"`, `Name`: the recorded
      volume, `Driver: "local"`, `RW: true`, `Destination: "/sprut/state"`};
    - isolation: `HostConfig.Privileged` false, `HostConfig.Devices` empty,
-     `PidMode` and `IpcMode` neither `host` nor `container:<id>` (the engine
-     defaults are accepted), `NetworkMode` `none`, `SecurityOpt` exactly
+     `PidMode` `""` and `IpcMode` `""`, `private` or `shareable` (0.9.0,
+     sprut-contracts#18: an allowlist of the engine defaults, so `host`,
+     `container:<id>`, `none` and any unknown value are a mismatch; before
+     0.9.0 only `host` and `container:<id>` were refused), `NetworkMode`
+     `none`, `SecurityOpt` exactly
      `["no-new-privileges"]`, `CapAdd` empty, `CapDrop` exactly `["ALL"]`,
      `ReadonlyRootfs` true, `Config.User` `65532:65532`;
+     `HostConfig.MaskedPaths` and `HostConfig.ReadonlyPaths` (0.9.0) each a
+     non-empty list (a null or missing list counts as empty). The engine
+     fills both with its own default `/proc` and `/sys` paths at the create;
+     `--security-opt systempaths=unconfined` empties them. The exact lists
+     are not compared: they differ between engine versions. This check is a
+     backstop; the primary defence against `systempaths=unconfined` is the
+     exact `SecurityOpt` comparison above (any extra option fails it);
    - limits: `Memory` and `MemorySwap` 268435456, `NanoCpus` 1000000000,
      `PidsLimit` 64, `Ulimits` exactly core 0/0 and nofile 1024/1024 (any
      order), `Config.StopSignal` `SIGTERM`, `LogConfig` `json-file` with
@@ -141,7 +154,8 @@ Reference: `diagnostic_config_verdict` in `tools/validate.py`.
    - command (0.6.0): `Config.Cmd` exactly the run's arguments (`write`
      and the nonce of this smoke test, or `read`).
    - more defaults (0.7.0, sprut-contracts#15), in the same `defaults`
-     family. The profile sets none of these but `ShmSize`, so each other
+     family. The profile sets none of these but `ShmSize` and (0.9.0)
+     `CgroupnsMode`, so each other
      field must be what the engine gives a container that does not set it:
 
      | Field | Accepted value |
@@ -149,7 +163,7 @@ Reference: `diagnostic_config_verdict` in `tools/validate.py`.
      | `HostConfig.GroupAdd` | empty |
      | `HostConfig.CgroupParent` | `""` (a daemon `cgroup-parent` is applied at start and not written here) |
      | `HostConfig.Cgroup` | `""` (not the cgroup of another container) |
-     | `HostConfig.CgroupnsMode` | `private` or `host`: the daemon fills it at the create (`private` on cgroup v2, `host` on cgroup v1, or its `default-cgroupns-mode`); any other value is a mismatch |
+     | `HostConfig.CgroupnsMode` | exactly `private` (0.9.0, sprut-contracts#18): the profile sets `--cgroupns private` (Engine API `HostConfig.CgroupnsMode = "private"` in the create request), so the daemon's own choice (`host` on cgroup v1, its `default-cgroupns-mode`) never applies; any other value, `host` included, is a mismatch. Before 0.9.0 `host` was accepted |
      | `HostConfig.UTSMode` | `""` (not `host`) |
      | `HostConfig.DeviceCgroupRules` | empty |
      | `HostConfig.ExtraHosts` | empty |
@@ -158,6 +172,8 @@ Reference: `diagnostic_config_verdict` in `tools/validate.py`.
      | `HostConfig.Init` | null or `false`. A daemon-wide `"init": true` is applied at start and does not show here; it only puts `docker-init` in front of the image as PID 1, which forwards SIGTERM, so the protocol is unaffected (accepted) |
      | `HostConfig.ShmSize` | exactly 67108864, the profile's `--shm-size 64m` (Engine API `HostConfig.ShmSize = 67108864` in the create request). Like `--runtime runc` it is explicit: the daemon writes its own `default-shm-size` into `ShmSize` only when the request leaves it 0, so a host with `default-shm-size` in `daemon.json` (common on ML/GPU hosts) still gets 67108864; another value is a mismatch |
      | `HostConfig.Isolation` | `""` or `default` (the Linux values for "no isolation technology chosen") |
+     | `HostConfig.OomKillDisable` | null or `false` (0.9.0): the OOM killer stays on, so `oom_killed` can be observed |
+     | `HostConfig.AutoRemove` | `false` (0.9.0): `--rm` is not used; the client removes the container itself (section 5 step 7) |
 
    - image config (0.7.0, sprut-contracts#15, new family `image_config`).
      At the create the engine merges the image's config into the
@@ -187,8 +203,31 @@ Reference: `diagnostic_config_verdict` in `tools/validate.py`.
    `write-container-working-dir-differs`, `write-container-env-added`,
    `write-container-label-added`, `write-image-label-in-sprut-namespace`;
    passing variants `write-pass-engine-default-variants`,
-   `write-pass-image-label-overridden-by-client` and
-   `write-pass-daemon-default-shm-size`.
+   `write-pass-image-label-overridden-by-client`,
+   `write-pass-image-labels-next-to-the-sprut-namespace` (added by qa in
+   0.7.0) and `write-pass-daemon-default-shm-size`; in
+   `test-vectors/run-profiles/` `diagnostic-without-shm-size`,
+   `diagnostic-shm-size-twice` and `diagnostic-shm-size-other-value`.
+   Vectors (0.9.0, sprut-contracts#18): `write-container-cgroupns-host`,
+   `write-container-pid-mode-not-allowlisted`,
+   `write-container-ipc-mode-none`, `write-container-masked-paths-empty`,
+   `write-container-masked-paths-empty-only`,
+   `write-container-readonly-paths-empty`,
+   `write-container-oom-kill-disabled`, `write-container-auto-remove`;
+   `write-pass-default-namespaces` and `write-pass-engine-default-variants`
+   (IpcMode `""`, OomKillDisable null, the MaskedPaths of an older engine)
+   pass; in `test-vectors/run-profiles/` `diagnostic-without-cgroupns`,
+   `diagnostic-cgroupns-host` and `diagnostic-cgroupns-twice`.
+
+   **Not compared (0.9.0), on purpose:** `HostConfig.OomScoreAdj`,
+   `VolumeDriver`, `StorageOpt`, `PublishAllPorts` (no port is published
+   without a network and `PortBindings` is empty), the form of
+   `HostConfig.Mounts` (the effective mount is compared in `Mounts`),
+   `Config.Healthcheck` (the image inspect of rule 1 refuses one),
+   `Config.ExposedPorts`, `Config.Hostname` and `Config.NetworkDisabled`
+   (`NetworkMode` `none` decides). None of them widens what the container
+   can reach; like any field not in `container_inspect`, they are not
+   compared.
 
    Any difference: `container_config_mismatch`; the container is never
    started and is removed (section 5 step 7).
@@ -280,9 +319,24 @@ involved here.
    `test-vectors/diagnostic-cleanup/`. Each remaining resource is found
    by its recorded name (a container also by its recorded id, if any):
    - not found: nothing to do, the record is dropped;
+   - **a container's identity (0.9.0, sprut-contracts#18):** whichever
+     lookup found it, its inspect must show `Name` (one leading `/`
+     removed) equal to the recorded name and, when an id is recorded, `Id`
+     equal to the recorded id; otherwise FOREIGN_RESOURCE (ACTION_REQUIRED),
+     not touched. An inspect whose `Name` is missing, null or not a string
+     is FOREIGN_RESOURCE too (never treated as matching). So a damaged or
+     tampered journal that pairs a valid name with the id of another Sprut
+     container (another smoke test, the other mode) never removes that
+     container. Every later command on the container (stop, rm) uses the
+     full 64-hex `Id` of this inspect, never the name, so a container
+     renamed or recreated under the name after the inspect is not hit;
    - found without the ownership labels, or a container whose image is not
      the recorded image id, or a volume with another driver or with driver
-     options: FOREIGN_RESOURCE (ACTION_REQUIRED), not touched;
+     options: FOREIGN_RESOURCE (ACTION_REQUIRED), not touched. A recorded
+     `diagnostic.image_id` that is null, or that is read as absent because
+     it does not match its pattern, matches no image: every container found
+     fails this check (fail closed; a conforming client never creates a
+     container without a recorded image id, section 2.1 rule 1);
    - a Sprut container (labels match): force-removed, also when it is still
      running (`ContainerRemove{Force: true, RemoveVolumes: true}`, `docker rm
      -f -v`); `RemoveVolumes` removes no named volume, only an anonymous one
@@ -294,7 +348,32 @@ involved here.
      neither it nor the volume is touched.
 
    If a removal fails, the operation ends with ENGINE_COMMAND_FAILED and the
-   record stays in the journal.
+   record stays in the journal. Reference for one recorded container after
+   its lookup (0.9.0): `diagnostic_cleanup_container` in `tools/validate.py`;
+   vectors: `lookup_cases` of `test-vectors/diagnostic-cleanup/cases.json`.
+
+   **Reading `diagnostic` back (0.9.0, sprut-contracts#18; clarification).**
+   The read rule of `schemas/bootstrap-journal.schema.json` ("a member that
+   does not match is treated as absent") applies to `diagnostic` value by
+   value, through the checks above, not to the member as a whole: a
+   container entry with an invalid or unbound name drops that entry only
+   (the volume and the other container stay targets, vector
+   `container-of-another-volume`), an invalid container id is ignored and the
+   container is looked up by its name (`container-id-short`), an invalid
+   volume name drops the whole record (its container names are bound to it,
+   `volume-name-of-another-resource`), and an invalid `image_id` is read as
+   null, which makes the image check fail closed as said above (vectors
+   `lookup-recorded-image-id-null`, `lookup-recorded-image-id-malformed`).
+   Every rule fails closed: a value that is not proven to be Sprut's is
+   either never passed to the engine or ends in FOREIGN_RESOURCE.
+
+   **Ownership labels are not a user binding (0.9.0, note).** The labels
+   name no installation and no user, and the name patterns only say what a
+   Sprut name looks like. Another user of the same engine can create
+   containers and volumes with these labels and names; the checks of this
+   rule do not defend against that. They need not: access to the Docker
+   engine is root-equivalent, so such a user can already do anything the
+   client could.
 7. **Volume size (accepted risk).** The `local` driver has no quota, so the
    state volume is not size-limited. The risk is accepted: the image is
    trusted (allowlisted by digest), writes one 65-byte file, runs for at most

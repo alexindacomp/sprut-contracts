@@ -239,7 +239,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.engine"
     },
     {
       "name": "engine-identity-incomplete",
@@ -400,7 +400,49 @@
         "smoke_test_detail": "read/state_mismatch"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.client_version"
+    },
+    {
+      "name": "doctor-without-contracts-version",
+      "output": {
+        "architecture": "amd64",
+        "conflicting_packages": [],
+        "diagnoses": [],
+        "docker_group": {
+          "exists": true,
+          "in_session": true,
+          "listed": true
+        },
+        "engine": {
+          "access": true,
+          "operating_system": "Ubuntu 24.04.1 LTS",
+          "os_type": "linux",
+          "server_version": "27.3.1",
+          "state": "running"
+        },
+        "free_bytes": 52428800000,
+        "kernel": "6.8.0-48-generic",
+        "kind": "doctor",
+        "os": {
+          "codename": "noble",
+          "id": "ubuntu"
+        },
+        "present_images": [
+          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
+        ],
+        "profile": "default",
+        "remote_context": false,
+        "schema_version": 1,
+        "supported": true,
+        "user": {
+          "name": "alex",
+          "uid": 1000
+        },
+        "smoke_test_detail": "read/state_mismatch",
+        "client_version": "0.1.0"
+      },
+      "expected": "invalid",
+      "invalid_at": "$.contracts_version"
     },
     {
       "name": "doctor-detail-unregistered",
@@ -810,7 +852,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.unknown"
     },
     {
       "name": "missing-schema-version",
@@ -850,7 +892,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.schema_version"
     },
     {
       "name": "missing-kind",
@@ -890,7 +932,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.kind"
     },
     {
       "name": "missing-profile",
@@ -930,7 +972,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.profile"
     },
     {
       "name": "missing-os",
@@ -967,7 +1009,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.os"
     },
     {
       "name": "missing-architecture",
@@ -1007,7 +1049,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.architecture"
     },
     {
       "name": "missing-kernel",
@@ -1047,7 +1089,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.kernel"
     },
     {
       "name": "missing-supported",
@@ -1087,7 +1129,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.supported"
     },
     {
       "name": "missing-diagnoses",
@@ -1127,7 +1169,7 @@
         }
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.diagnoses"
     },
     {
       "name": "profile-with-trailing-space",
@@ -1255,41 +1297,19 @@
     },
     {
       "name": "supported-as-string",
-      "note": "0.7.0 (sprut-contracts#14): supported as string is refused",
+      "note": "0.7.0 (sprut-contracts#14): supported as string is refused. 0.9.0 (sprut-contracts#18 QR-1): without the members of a supported host, so it fails only at $.supported",
       "output": {
         "architecture": "amd64",
-        "conflicting_packages": [],
         "diagnoses": [],
-        "docker_group": {
-          "exists": true,
-          "in_session": true,
-          "listed": true
-        },
-        "engine": {
-          "access": true,
-          "operating_system": "Ubuntu 24.04.1 LTS",
-          "os_type": "linux",
-          "server_version": "27.3.1",
-          "state": "running"
-        },
-        "free_bytes": 52428800000,
         "kernel": "6.8.0-48-generic",
         "kind": "host_probe",
         "os": {
           "codename": "noble",
           "id": "ubuntu"
         },
-        "present_images": [
-          "ghcr.io/alexindacomp/sprut-worker@sha256:61691fa265f5c46b5084d70cd89bd321f7b45fa31055a944b3bf698806615e22"
-        ],
         "profile": "default",
-        "remote_context": false,
         "schema_version": 1,
-        "supported": "true",
-        "user": {
-          "name": "alex",
-          "uid": 1000
-        }
+        "supported": "true"
       },
       "expected": "invalid",
       "invalid_at": "$.supported"

@@ -114,7 +114,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.next_action"
     },
     {
       "name": "wrong-kind",
@@ -170,7 +170,7 @@
         "unknown": true
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.unknown"
     },
     {
       "name": "missing-schema-version",
@@ -183,7 +183,7 @@
         "reason_code": "PROFILE_LOCKED"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.schema_version"
     },
     {
       "name": "missing-kind",
@@ -196,7 +196,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.kind"
     },
     {
       "name": "missing-profile",
@@ -209,7 +209,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.profile"
     },
     {
       "name": "missing-reason-code",
@@ -222,7 +222,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.reason_code"
     },
     {
       "name": "missing-message",
@@ -235,7 +235,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.message"
     },
     {
       "name": "next-action-with-trailing-space",

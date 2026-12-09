@@ -418,7 +418,16 @@ message ListNodesRequest {
   // Records per page; 0 or above bounds ListNodesResponse.nodes max_items
   // means that maximum.
   uint32 page_size = 1;
-  // next_page_token of the previous page; empty for the first page. Opaque.
+  // next_page_token of the previous page; empty for the first page. Opaque:
+  // a keyset cursor "start after node_id X" that only the coordinator decodes.
+  // It never goes stale; records added or removed between pages may be seen
+  // or missed. Accepted by form: a token that does not decode to the
+  // coordinator's cursor form (including a node_id outside the node_id
+  // format) is INVALID_ARGUMENT (fixed message that never echoes the token;
+  // RpcErrorDetail.reason_code empty); a well-formed cursor is honoured
+  // whether or not this coordinator instance issued it. The caller role check
+  // runs first: a caller without the operator role gets PERMISSION_DENIED +
+  // AUTH_REJECTED whatever the token.
   string page_token = 2;
 }
 
@@ -457,6 +466,7 @@ message NodeRecord {
 message ListNodesResponse {
   // Sorted by node_id; raw samples_us are left out (median and p95 only).
   repeated NodeRecord nodes = 1;
-  // Token of the next page; empty on the last page.
+  // Token of the next page (the cursor after the last node of this page);
+  // empty on the last page.
   string next_page_token = 2;
 }

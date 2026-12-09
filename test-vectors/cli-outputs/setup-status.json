@@ -96,7 +96,7 @@
         "updated": "2026-12-08T10:15:30.123456789Z"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.completed_steps"
     },
     {
       "name": "updated-not-utc",
@@ -220,7 +220,7 @@
         "unknown": true
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.unknown"
     },
     {
       "name": "missing-schema-version",
@@ -231,7 +231,7 @@
         "state": "NEW"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.schema_version"
     },
     {
       "name": "missing-kind",
@@ -242,7 +242,7 @@
         "state": "NEW"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.kind"
     },
     {
       "name": "missing-profile",
@@ -253,7 +253,7 @@
         "state": "NEW"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.profile"
     },
     {
       "name": "missing-state",
@@ -264,7 +264,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.state"
     },
     {
       "name": "profile-with-trailing-space",

@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/diagnostic-cleanup-vector.schema.json",
   "title": "Diagnostic cleanup test vectors",
-  "description": "Format of test-vectors/diagnostic-cleanup/cases.json (0.7.0, sprut-contracts#15; docs/diagnostic-protocol.md section 3 rule 6, reference diagnostic_cleanup_targets). `record` is the diagnostic member of a BootstrapJournal as read back (any object: the journal is a hint and may be damaged). `expected` is what the cleanup may look up and remove: the recorded volume name (null: none) and the recorded containers, each by name and, if valid, by id (null: by name only). A volume name, container name or container id that does not match volume_name_pattern, container_name_pattern or container_id_pattern of registry/diagnostic-protocol.json, and a container name that is not the recorded volume's name, - and a mode, is never passed to any engine command (no inspect, no rm): it is dropped from the record, like a resource that is not found, and the smoke test goes on. A container name with a dropped volume name is dropped too. A duplicate container name counts once.",
+  "description": "Format of test-vectors/diagnostic-cleanup/cases.json (0.7.0, sprut-contracts#15; docs/diagnostic-protocol.md section 3 rule 6, reference diagnostic_cleanup_targets). `record` is the diagnostic member of a BootstrapJournal as read back (any object: the journal is a hint and may be damaged). `expected` is what the cleanup may look up and remove: the recorded volume name (null: none) and the recorded containers, each by name and, if valid, by id (null: by name only). A volume name, container name or container id that does not match volume_name_pattern, container_name_pattern or container_id_pattern of registry/diagnostic-protocol.json, and a container name that is not the recorded volume's name, - and a mode, is never passed to any engine command (no inspect, no rm): it is dropped from the record, like a resource that is not found, and the smoke test goes on. A container name with a dropped volume name is dropped too. A duplicate container name counts once. 0.9.0 (sprut-contracts#18): `lookup_cases` (reference diagnostic_cleanup_container) fix what the cleanup does with one recorded container after its lookup by its recorded id or name: `recorded` is a cleanup target (name, id or null) with the diagnostic image_id of the journal as read back (any value; a null or malformed one matches no image), `found` the container inspect (null: not found; `name` is the inspect Name with its leading / (absent, null or not a string: the inspect showed no usable Name, which is FOREIGN_RESOURCE), `owned` whether the ownership labels match, docs/images-and-ownership.md). expected: not_found (the record is dropped), foreign_resource (FOREIGN_RESOURCE, ACTION_REQUIRED, nothing touched) or remove (force-removed). Case names are unique across cases and lookup_cases.",
   "type": "object",
-  "required": ["description", "cases"],
+  "required": ["description", "cases", "lookup_cases"],
   "additionalProperties": false,
   "properties": {
     "description": {"type": "string", "minLength": 1},
@@ -40,6 +40,46 @@
               }
             }
           }
+        }
+      }
+    },
+    "lookup_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "recorded", "found", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "recorded": {
+            "type": "object",
+            "required": ["name", "id", "image_id"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"type": "string"},
+              "id": {"type": ["string", "null"]},
+              "image_id": true
+            }
+          },
+          "found": {
+            "anyOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "required": ["id", "image", "owned"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {"type": "string"},
+                  "name": true,
+                  "image": {"type": "string"},
+                  "owned": {"type": "boolean"}
+                }
+              }
+            ]
+          },
+          "expected": {"enum": ["not_found", "foreign_resource", "remove"]}
         }
       }
     }

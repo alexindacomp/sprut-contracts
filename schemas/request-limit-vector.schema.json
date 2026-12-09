@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/request-limit-vector.schema.json",
   "title": "Node registry request bounds test vectors",
-  "description": "Format of test-vectors/node-registry/request-limits.json (0.8.0, sprut-contracts#17 review round 1; docs/node-registry.md section 3; reference field_limit_verdict). A case names one field of proto/sprut/v1/registry.proto as Message.field and one value: items (the number of entries of a repeated field), string (a string value; checked for bytes, code points, bounds.text_pattern and the format of its field name), integer (an unsigned integer; ProfileTask integers also against max_safe_integer and their ranges), values (the entries of a repeated integer field) or enum (an enum value name). expected: valid, or invalid (the coordinator answers INVALID_ARGUMENT; the agent never hashes or runs an invalid ProfileTask).",
+  "description": "Format of test-vectors/node-registry/request-limits.json (0.8.0, sprut-contracts#17 review round 1; docs/node-registry.md section 3; reference field_limit_verdict). A case names one field of proto/sprut/v1/registry.proto as Message.field and one value: items (the number of entries of a repeated field), string (a string value; checked for bytes, code points, bounds.text_pattern and the format of its field name), integer (an unsigned integer; ProfileTask integers also against max_safe_integer and their ranges), values (the entries of a repeated integer field) or enum (an enum value name); context (0.9.0) list_nodes for a value inside a ListNodesResponse. expected: valid, or invalid (the coordinator answers INVALID_ARGUMENT; the agent never hashes or runs an invalid ProfileTask).",
   "type": "object",
   "required": ["description", "cases"],
   "additionalProperties": false,
@@ -30,6 +30,7 @@
                "properties": {"enum": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}}}
             ]
           },
+          "context": {"description": "0.9.0 (sprut-contracts#19): list_nodes - the value is inside a ListNodesResponse, where list_nodes_max_items of the field's bound applies instead of max_items (invalid: the coordinator never sends such a response). Absent: a request.", "enum": ["list_nodes"]},
           "expected": {"enum": ["valid", "invalid"]}
         }
       }

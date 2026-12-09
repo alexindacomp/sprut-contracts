@@ -131,7 +131,10 @@ category from section 5; it must not repair the input.
    control payload limit of spec 9) and nests arrays/objects at most **64** deep
    (the top-level container is depth 1). Check the size before decoding and the
    depth before or while parsing (`SIZE_LIMIT`, `DEPTH_LIMIT`), so that hostile
-   input cannot exhaust memory or the stack.
+   input cannot exhaust memory or the stack. The BootstrapJournal, read from a
+   local file, has this size limit too; how that file is opened and read (no
+   link followed, regular file, the read itself capped at 1 MiB) is the
+   journal open rule of `schemas/bootstrap-journal.schema.json` (0.9.0).
 7. The top-level value of `object_hash` must be an object (otherwise
    `INVALID_JSON`) with a valid `kind` (otherwise `INVALID_KIND`), section 2.
 

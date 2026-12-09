@@ -213,7 +213,7 @@
         "unknown": true
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.unknown"
     },
     {
       "name": "missing-schema-version",
@@ -228,7 +228,7 @@
         "kind": "version"
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.schema_version"
     },
     {
       "name": "missing-kind",
@@ -243,7 +243,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.kind"
     },
     {
       "name": "missing-client-version",
@@ -258,7 +258,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.client_version"
     },
     {
       "name": "missing-contracts-version",
@@ -273,7 +273,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.contracts_version"
     },
     {
       "name": "missing-image-allowlist",
@@ -285,7 +285,7 @@
         "schema_version": 1
       },
       "expected": "invalid",
-      "invalid_at": "$"
+      "invalid_at": "$.image_allowlist"
     },
     {
       "name": "client-version-with-trailing-space",

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/journal-read-vector.schema.json",
+  "title": "BootstrapJournal file open test vectors",
+  "description": "Format of test-vectors/journal-read/cases.json (0.9.0, sprut-contracts#18; schemas/bootstrap-journal.schema.json, reference journal_file_verdict). `file` is what the journal path holds (null: nothing): its type as lstat sees it (the path itself is never followed) and its size in bytes; a symlink carries the `target` it points to (null: dangling). expected: absent (no journal; the status is NEW), read (a regular file of at most 1048576 bytes, docs/canonical-json.md section 3 rule 6; then the content rules of the journal schema apply) or unreadable (LOCAL_STORAGE_FAILED; nothing is read or parsed).",
+  "type": "object",
+  "required": [
+    "description",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "file",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/file"
+              }
+            ]
+          },
+          "expected": {
+            "enum": [
+              "absent",
+              "read",
+              "unreadable"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "file": {
+      "type": "object",
+      "required": [
+        "type",
+        "size"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "regular",
+            "symlink",
+            "directory",
+            "fifo",
+            "socket",
+            "device"
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/file"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

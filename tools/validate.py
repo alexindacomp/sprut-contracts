@@ -114,6 +114,7 @@ P_CLEANUP_VECTORS = "test-vectors/diagnostic-cleanup/cases.json"
 P_ROUND_FLAG_VECTORS = "test-vectors/privilege-round-flags/cases.json"
 P_DPKG_VECTORS = "test-vectors/dpkg-status/cases.json"
 D_CLI_OUTPUTS = "test-vectors/cli-outputs/"
+P_JOURNAL_READ_VECTORS = "test-vectors/journal-read/cases.json"  # 0.9.0 (sprut-contracts#18)
 # 0.8.0 (sprut-contracts#17): the coordinator's node registry (docs/node-registry.md)
 P_NODE_REGISTRY = "registry/node-registry.json"
 P_REGISTRY_PROTO = "proto/sprut/v1/registry.proto"
@@ -215,6 +216,12 @@ RULE_SWITCHES.update({"identity_exactly_one_uri": True, "identity_pin_checked": 
                       "profile_task_safe_integer": True, "enum_unspecified_rejected": True,
                       # qa of #17
                       "preflight_missing_fails": True})
+# 0.9.0 (sprut-contracts#18, #19): rules that --self-test switches off.
+RULE_SWITCHES.update({"diagnostic_namespace_modes_allowlisted": True, "diagnostic_cleanup_name_checked": True,
+                      "diagnostic_cleanup_id_checked": True, "diagnostic_cleanup_image_checked": True,
+                      "diagnostic_cleanup_name_required": True,
+                      "list_context_items_checked": True, "journal_no_follow": True, "journal_size_capped": True,
+                      "cli_plan_ids_distinct": True})
 _RULE_SWITCHES_DEFAULT = dict(RULE_SWITCHES)
 
 # InstallationPlan step kinds (docs/installation-plan.md, registry/plan-step-kinds.json): the closed
@@ -341,6 +348,8 @@ SPEC_DIAGNOSTIC_OPTIONS = [["--pull=never"], ["--network", "none"], ["--cap-drop
                            ["--runtime", "runc"],
                            # 0.7.0 (sprut-contracts#15 CR-1): the shm size is explicit, never the daemon default
                            ["--shm-size", "64m"],
+                           # 0.9.0 (sprut-contracts#18): the cgroup namespace is explicit, never the daemon default
+                           ["--cgroupns", "private"],
                            ["--log-driver", "json-file"],
                            # 0.6.0 (SR-9, sprut-contracts#13): the log keeps the result line
                            ["--log-opt", "max-size=4m"], ["--log-opt", "max-file=1"],
@@ -2970,6 +2979,7 @@ def check_round_flag_vectors(ctx: dict, report: Report) -> None:
 
 # 0.7.0 (sprut-contracts#15 CR-10): one line of dpkg-query --showformat=${Package}\t${db:Status-Abbrev}\n.
 DPKG_LINE = re.compile(r"([a-z0-9][a-z0-9+.-]*)\t([uihrp])([ncHUFWti])([ R])")
+_DPKG_LINE_DEFAULT = DPKG_LINE  # --self-test swaps the line form (0.9.0, sprut-contracts#18 QR-3)
 
 
 def dpkg_conflicting_packages(exit_code: int, stdout: str):
@@ -3259,10 +3269,16 @@ def is_adoptable(case: dict, profile: str, reg: dict) -> bool:
             and inspect.get("privileged") is False and inspect.get("docker_socket_mounted") is False)
 
 
+# A key is inside the Sprut label namespace when it is the namespace or starts with it and a dot; a key that
+# only starts with the same characters (io.github.alexindacomp.sprutx.a) is not. --self-test drops the dot.
+NS_BOUNDARY = {"caller_labels": ".", "image_labels": "."}
+_NS_BOUNDARY_DEFAULT = dict(NS_BOUNDARY)
+
+
 def caller_labels_accepted(labels: dict, reg: dict) -> bool:
     ns = reg["label_namespace"]
     for key, value in labels.items():
-        if key == ns or key.startswith(ns + "."):
+        if key == ns or key.startswith(ns + NS_BOUNDARY["caller_labels"]):
             return False
         if not pattern_matches(reg["label_charset_pattern"], key) or not pattern_matches(reg["label_charset_pattern"], value):
             return False
@@ -4063,6 +4079,22 @@ def proto_messages(text: str) -> dict:
             for m in _PROTO_MESSAGE.finditer(text)}
 
 
+_PROTO_BODY_LINE = re.compile(r"\s*(oneof\s+\w+\s*\{|\}|reserved\s[^;]*;|option\s[^;]*;)\s*")
+
+
+def proto_unparsed_lines(text: str) -> list:
+    """0.9.0 (sprut-contracts#19 CR-7): the non-comment lines inside a message that proto_messages does not read
+    as a field (for example a map<...> field), as "Message: line". proto_messages would skip them silently, so
+    such a field would escape the bounds and the worst-case size."""
+    text = _PROTO_COMMENT.sub("", text)
+    out = []
+    for m in _PROTO_MESSAGE.finditer(text):
+        for line in (m.group(2) or "").split("\n"):
+            if line.strip() and not _PROTO_FIELD.fullmatch(line.rstrip()) and not _PROTO_BODY_LINE.fullmatch(line):
+                out.append(f"{m.group(1)}: {line.strip()}")
+    return out
+
+
 def proto_enums(text: str) -> dict:
     """Top-level enums: name -> [value names]."""
     text = _PROTO_COMMENT.sub("", text)
@@ -4119,9 +4151,11 @@ def worst_case_bytes(reg: dict, msgs: dict, enums: dict, name: str, list_context
     return total
 
 
-def field_limit_verdict(reg: dict, msgs: dict, enums: dict, field: str, value: dict) -> str:
+def field_limit_verdict(reg: dict, msgs: dict, enums: dict, field: str, value: dict, context=None) -> str:
     """Reference of the request bounds (docs/node-registry.md 3): "valid" or "invalid" (INVALID_ARGUMENT)
-    for one value of Message.field. ValueError when the value descriptor does not fit the field."""
+    for one value of Message.field. ValueError when the value descriptor does not fit the field. 0.9.0
+    (sprut-contracts#19): context "list_nodes" is a value inside a ListNodesResponse, where a bound's
+    list_nodes_max_items applies instead of max_items."""
     msg, _, name = field.partition(".")
     spec = {f: (t, rep) for f, t, rep in msgs.get(msg, [])}
     if name not in spec:
@@ -4132,7 +4166,10 @@ def field_limit_verdict(reg: dict, msgs: dict, enums: dict, field: str, value: d
     if "items" in value:
         if not repeated or "max_items" not in lim:
             raise ValueError("items for a field without max_items")
-        ok = value["items"] <= lim["max_items"] or not RULE_SWITCHES["bounds_items_checked"]
+        cap = lim["max_items"]
+        if context == "list_nodes" and "list_nodes_max_items" in lim and RULE_SWITCHES["list_context_items_checked"]:
+            cap = lim["list_nodes_max_items"]
+        ok = value["items"] <= cap or not RULE_SWITCHES["bounds_items_checked"]
     elif "string" in value:
         if ftype != "string" or repeated:
             raise ValueError("string for a non-string field")
@@ -4441,6 +4478,8 @@ class RegistryModel:
         return {"outcome": "ok", "state": r["state"], "reason_code": r["reason_code"]}
 
     def _enqueue(self, ev: dict) -> dict:
+        """Coordinator-internal, no RPC (docs/node-registry.md 6, 0.9.0): the error results are internal results
+        written with gRPC code names as labels (ALREADY_EXISTS + REQUEST_ID_CONFLICT, INVALID_ARGUMENT), not wire errors."""
         r = self.records.get(ev["node_id"])
         if r is None:
             return {"outcome": "refused"}
@@ -4745,6 +4784,9 @@ def _check_registry_proto(reg: dict, ctx: dict, report: Report) -> None:
     if sorted(rpcs) != sorted(r["name"] for r in reg["rpcs"]):
         report.error(P_REGISTRY_PROTO, f"the RPCs of NodeRegistryService {sorted(rpcs)} differ from "
                                        f"{P_NODE_REGISTRY} rpcs {sorted(r['name'] for r in reg['rpcs'])}")
+    for path, text in ((P_REGISTRY_PROTO, proto), ("proto/sprut/v1/common.proto", common)):
+        for line in proto_unparsed_lines(text):
+            report.error(path, f"a message line that is not a plain field (map fields are not supported): {line}")
     msgs = proto_messages(proto)
     detail = proto_messages(common).get("RpcErrorDetail", [])
     if ("reason_code", "string", False) not in detail:
@@ -4819,6 +4861,7 @@ def _check_scenarios(reg: dict, ctx: dict, report: Report) -> None:
         report.error(P_SCENARIO_VECTORS, "duplicate scenario name")
     for missing in sorted(SPEC_SCENARIOS - set(names)):
         report.error(P_SCENARIO_VECTORS, f"required scenario {missing} is missing")
+    operator_on_ready = set()
     for s in vec["scenarios"]:
         model = RegistryModel(reg, machine["pairs"], s.get("override"))
         last = 0
@@ -4827,6 +4870,10 @@ def _check_scenarios(reg: dict, ctx: dict, report: Report) -> None:
             if ev["at_ms"] < last:
                 report.error(where, "at_ms goes back (the fake clock is monotonic)")
             last = ev["at_ms"]
+            peer = ev.get("peer")
+            record = model.records.get(ev.get("node_id"), {})
+            if isinstance(peer, dict) and "operator" in peer and record.get("state") == "READY":
+                operator_on_ready.add(ev["event"])  # 0.9.0 (sprut-contracts#19 QR-1)
             got = model.apply(ev)
             if got != ev["expected"]:
                 report.error(where, f"expected {json.dumps(ev['expected'])}, the model gives {json.dumps(got)}")
@@ -4834,6 +4881,9 @@ def _check_scenarios(reg: dict, ctx: dict, report: Report) -> None:
             report.ok()
         for e in model.errors:
             report.error(f"{P_SCENARIO_VECTORS}: {s['name']}", e)
+    for event in ("preflight", "leave"):
+        if event not in operator_on_ready:
+            report.error(P_SCENARIO_VECTORS, f"no {event} with an operator certificate against a READY node")
 
 
 def _check_request_limit_vectors(reg: dict, ctx: dict, report: Report) -> None:
@@ -4852,14 +4902,14 @@ def _check_request_limit_vectors(reg: dict, ctx: dict, report: Report) -> None:
             report.error(where, "duplicate case name")
         names.add(case["name"])
         try:
-            got = field_limit_verdict(reg, msgs, enums, case["field"], case["value"])
+            got = field_limit_verdict(reg, msgs, enums, case["field"], case["value"], case.get("context"))
         except ValueError as exc:
             report.error(where, str(exc))
             continue
         if got != case["expected"]:
             report.error(where, f"expected {case['expected']}, the rule gives {got}")
             continue
-        kind = next(iter(case["value"]))
+        kind = next(iter(case["value"])) + ("@" + case["context"] if "context" in case else "")
         covered.add((case["field"], kind, got))
         covered.add((case["field"].partition(".")[2], kind, got))
         report.ok()
@@ -4867,7 +4917,11 @@ def _check_request_limit_vectors(reg: dict, ctx: dict, report: Report) -> None:
     needs += [(f, "string", "invalid") for f in reg["bounds"]["formats"]]
     needs += [("ProfileTask.ram_bytes", "integer", "invalid"), ("ProfileTask.measured_iterations", "integer", "invalid"),
               ("ProfileTask.deadline_ms", "integer", "invalid"), ("ProfileTask.device_type", "enum", "invalid"),
-              ("ProfileTask.microbatches", "values", "invalid"), ("ProfileTask.local_batches", "values", "invalid")]
+              ("ProfileTask.microbatches", "values", "invalid"), ("ProfileTask.local_batches", "values", "invalid"),
+              # 0.9.0 (sprut-contracts#19): the page token is a bounded string; raw samples never in ListNodes
+              ("ListNodesRequest.page_token", "string", "valid"), ("ListNodesRequest.page_token", "string", "invalid")]
+    needs += [(x["field"], "items@list_nodes", v) for x in reg["bounds"]["fields"] if "list_nodes_max_items" in x
+              for v in ("valid", "invalid")]
     for need in needs:
         if need not in covered:
             report.error(P_REQUEST_LIMIT_VECTORS, f"no {need[2]} case for {need[0]} ({need[1]})")
@@ -4971,6 +5025,7 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_diagnostic_protocol(ctx, report)
     check_diagnostic_cleanup(ctx, report)
     check_cli_outputs(ctx, report)
+    check_journal_read(ctx, report)
     check_node_registry(ctx, report)
 
 
@@ -4999,7 +5054,9 @@ SPEC_DIAGNOSTIC_INSPECT = {
     "identity": ["Image", "Name", "Mounts"],
     "isolation": ["HostConfig.Privileged", "HostConfig.Devices", "HostConfig.PidMode", "HostConfig.IpcMode",
                   "HostConfig.NetworkMode", "HostConfig.SecurityOpt", "HostConfig.CapAdd", "HostConfig.CapDrop",
-                  "HostConfig.ReadonlyRootfs", "Config.User"],
+                  "HostConfig.ReadonlyRootfs", "Config.User",
+                  # 0.9.0 (sprut-contracts#18)
+                  "HostConfig.MaskedPaths", "HostConfig.ReadonlyPaths"],
     "limits": ["HostConfig.Memory", "HostConfig.MemorySwap", "HostConfig.NanoCpus", "HostConfig.PidsLimit",
                "HostConfig.Ulimits", "Config.StopSignal", "HostConfig.LogConfig"],
     "defaults": ["Config.Tty", "Config.OpenStdin", "HostConfig.Binds", "HostConfig.Tmpfs", "HostConfig.PortBindings",
@@ -5007,7 +5064,9 @@ SPEC_DIAGNOSTIC_INSPECT = {
                  "HostConfig.Sysctls", "HostConfig.RestartPolicy",
                  "HostConfig.GroupAdd", "HostConfig.CgroupParent", "HostConfig.Cgroup", "HostConfig.CgroupnsMode",
                  "HostConfig.UTSMode", "HostConfig.DeviceCgroupRules", "HostConfig.ExtraHosts", "HostConfig.Dns",
-                 "HostConfig.Links", "HostConfig.Init", "HostConfig.ShmSize", "HostConfig.Isolation"],
+                 "HostConfig.Links", "HostConfig.Init", "HostConfig.ShmSize", "HostConfig.Isolation",
+                 # 0.9.0 (sprut-contracts#18)
+                 "HostConfig.OomKillDisable", "HostConfig.AutoRemove"],
     "image_config": ["Config.Entrypoint", "Config.WorkingDir", "Config.Env", "Config.Labels"],
     "command": ["Config.Cmd"],
 }
@@ -5029,11 +5088,17 @@ INSPECT_MEMBERS = {
     "HostConfig.Dns": ["dns"], "HostConfig.Links": ["links"], "HostConfig.Init": ["init"], "HostConfig.ShmSize": ["shm_size"],
     "HostConfig.Isolation": ["isolation"], "Config.Entrypoint": ["entrypoint"], "Config.WorkingDir": ["working_dir"],
     "Config.Env": ["env"], "Config.Labels": ["labels"], "Config.Cmd": ["cmd"],
+    "HostConfig.MaskedPaths": ["masked_paths"], "HostConfig.ReadonlyPaths": ["readonly_paths"],
+    "HostConfig.OomKillDisable": ["oom_kill_disable"], "HostConfig.AutoRemove": ["auto_remove"],
 }
-# The engine's own defaults for what the profile does not set (docs/diagnostic-protocol.md 2.1): CgroupnsMode
-# is the daemon default (private on cgroup v2, host on cgroup v1); Isolation is empty or "default" on Linux.
-# ShmSize is set by the profile (--shm-size, like --runtime), so a daemon default-shm-size never applies.
-DIAGNOSTIC_ACCEPTED = {"cgroupns_mode": ("private", "host"), "isolation": ("", "default")}
+# The engine values accepted for what the profile does not set (docs/diagnostic-protocol.md 2.1): Isolation is
+# empty or "default" on Linux; 0.9.0 (sprut-contracts#18): PidMode and IpcMode are an allowlist of the engine
+# defaults (no host or container namespace, nothing unknown). ShmSize and (0.9.0) CgroupnsMode are set by the
+# profile (--shm-size, --cgroupns, like --runtime), so no daemon default applies to them.
+DIAGNOSTIC_ACCEPTED = {"isolation": ("", "default"), "pid_mode": ("",), "ipc_mode": ("", "private", "shareable")}
+# 0.9.0 (sprut-contracts#18): MaskedPaths and ReadonlyPaths must be non-empty lists of paths; the exact
+# list is the engine's own default and differs between engine versions, so it is not compared.
+NON_EMPTY_PATHS = "non-empty list of paths"
 SPEC_CONTAINER_ID_PATTERN = "^[0-9a-f]{64}$"
 ENGINE_TIME_UNREADABLE = "engine_command_failed"  # failure class, not a detail of SMOKE_TEST_FAILED
 _INSPECT_IGNORED: set = set()  # --self-test only: members the reference stops comparing
@@ -5074,7 +5139,7 @@ def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict, im
     image = image or {}
     image_labels = dict(image.get("labels", {}))
     if RULE_SWITCHES["diagnostic_image_labels_outside_namespace"]:
-        image_labels = {k: v for k, v in image_labels.items() if not k.startswith(namespace + ".")}
+        image_labels = {k: v for k, v in image_labels.items() if not k.startswith(namespace + NS_BOUNDARY["image_labels"])}
     def value(flag):
         token = next((g[1] for g in profile["docker_run_options"] if g[0] == flag and len(g) == 2), None)
         if token is None:
@@ -5096,7 +5161,10 @@ def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict, im
                                  "rw": True, "destination": proto["state"]["mount_target"]}]},
         "isolation": {"privileged": False, "devices": [], "network_mode": value("--network"),
                       "security_opt": [value("--security-opt")], "cap_add": [], "cap_drop": [value("--cap-drop")],
-                      "readonly_rootfs": True, "user": value("--user")},
+                      "readonly_rootfs": True, "user": value("--user"),
+                      # 0.9.0 (sprut-contracts#18): allowlists, and the masked and read-only /proc and /sys paths
+                      "pid_mode": DIAGNOSTIC_ACCEPTED["pid_mode"], "ipc_mode": DIAGNOSTIC_ACCEPTED["ipc_mode"],
+                      "masked_paths": NON_EMPTY_PATHS, "readonly_paths": NON_EMPTY_PATHS},
         "limits": {"memory": _docker_bytes(value("--memory")), "memory_swap": _docker_bytes(value("--memory-swap")),
                    "nano_cpus": _docker_bytes(value("--cpus")) * 10 ** 9, "pids_limit": _docker_bytes(value("--pids-limit")),
                    "ulimits": ulimits, "stop_signal": value("--stop-signal"), "log_type": value("--log-driver"),
@@ -5107,9 +5175,11 @@ def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict, im
                      "runtime": value("--runtime"), "userns_mode": "", "device_requests": [], "volumes_from": [], "sysctls": {},
                      "restart_policy": {"name": "no", "maximum_retry_count": 0},
                      # 0.7.0 (sprut-contracts#15): the rest of HostConfig the profile leaves at the engine defaults
-                     "group_add": [], "cgroup_parent": "", "cgroup": "", "cgroupns_mode": DIAGNOSTIC_ACCEPTED["cgroupns_mode"],
+                     "group_add": [], "cgroup_parent": "", "cgroup": "", "cgroupns_mode": value("--cgroupns"),
                      "uts_mode": "", "device_cgroup_rules": [], "extra_hosts": [], "dns": [], "links": [], "init": False,
-                     "shm_size": _docker_bytes(value("--shm-size")), "isolation": DIAGNOSTIC_ACCEPTED["isolation"]},
+                     "shm_size": _docker_bytes(value("--shm-size")), "isolation": DIAGNOSTIC_ACCEPTED["isolation"],
+                     # 0.9.0 (sprut-contracts#18)
+                     "oom_kill_disable": False, "auto_remove": False},
         "image_config": {"entrypoint": image.get("entrypoint", []), "working_dir": image.get("working_dir", ""),
                          "env": image.get("env", []), "labels": {**image_labels, **(create_labels or {})}},
     }
@@ -5143,17 +5213,22 @@ def diagnostic_config_verdict(proto: dict, profile: dict, recorded: dict, observ
                 if key in _INSPECT_IGNORED:
                     continue
                 got = container.get(key)
-                if key in ("pid_mode", "ipc_mode"):
-                    if not isinstance(got, str) or _namespace_shared(got):  # the engine defaults are accepted
+                if key in ("pid_mode", "ipc_mode") and not RULE_SWITCHES["diagnostic_namespace_modes_allowlisted"]:
+                    # --self-test only: the denylist of 0.7.0 (neither host nor container:<id>)
+                    if not isinstance(got, str) or _namespace_shared(got):
                         return "container_config_mismatch"
                     continue
                 want = expected.get(family, {}).get(key, "=")  # a field without a rule matches nothing
+                if want == NON_EMPTY_PATHS:
+                    if not isinstance(got, list) or not got or not all(isinstance(x, str) and x for x in got):
+                        return "container_config_mismatch"
+                    continue
                 if key == "ulimits" and isinstance(got, list):
                     got, want = sorted(got, key=lambda u: u["name"]), sorted(want, key=lambda u: u["name"])
                 if key == "restart_policy" and isinstance(got, dict) and got.get("name") == "":
                     got = {**got, "name": "no"}  # the engine reports an unset policy as "" or "no"
-                if key == "init" and got is None:
-                    got = False  # an unset Init is null; a daemon-wide init is not shown in the inspect
+                if key in ("init", "oom_kill_disable") and got is None:
+                    got = False  # unset is null; a daemon-wide init is not shown in the inspect
                 if isinstance(want, tuple):
                     if got not in want:
                         return "container_config_mismatch"
@@ -5255,6 +5330,39 @@ def diagnostic_cleanup_targets(proto: dict, record) -> dict:
     return {"volume": volume, "containers": out}
 
 
+CLEANUP_LOOKUP_OUTCOMES = ("not_found", "foreign_resource", "remove")
+_JOURNAL_IMAGE_ID = "^sha256:[0-9a-f]{64}$"  # schemas/bootstrap-journal.schema.json $defs/image_id
+
+
+def diagnostic_cleanup_container(recorded: dict, found) -> str:
+    """0.9.0 (sprut-contracts#18), docs/diagnostic-protocol.md section 3 rule 6: what the cleanup does with one
+    recorded container (a target of diagnostic_cleanup_targets) after its lookup by recorded id or name. `found`
+    is the container inspect (None: not found). The inspect must show the recorded name (one leading / removed)
+    and, when an id is recorded, the recorded id; then the ownership labels and the recorded image id (a null or
+    malformed recorded image id matches no image: fail closed). An inspect whose Name is missing, null or not a
+    string is FOREIGN_RESOURCE. Anything else is FOREIGN_RESOURCE, untouched."""
+    if found is None:
+        return "not_found"
+    name = found.get("name")
+    if not isinstance(name, str):
+        if RULE_SWITCHES["diagnostic_cleanup_name_required"]:
+            return "foreign_resource"
+        name = recorded["name"]  # --self-test only: a missing Name is taken as the recorded one
+    name = name[1:] if name.startswith("/") else name
+    if RULE_SWITCHES["diagnostic_cleanup_name_checked"] and name != recorded["name"]:
+        return "foreign_resource"
+    if RULE_SWITCHES["diagnostic_cleanup_id_checked"] and recorded["id"] is not None and found["id"] != recorded["id"]:
+        return "foreign_resource"
+    if not found["owned"]:
+        return "foreign_resource"
+    image_id = recorded["image_id"]
+    if not isinstance(image_id, str) or not pattern_matches(_JOURNAL_IMAGE_ID, image_id):
+        image_id = None  # read as absent (the journal read rule)
+    if RULE_SWITCHES["diagnostic_cleanup_image_checked"] and (image_id is None or found["image"] != image_id):
+        return "foreign_resource"
+    return "remove"
+
+
 def check_diagnostic_cleanup(ctx: dict, report: Report) -> None:
     vec = ctx["files"].get(P_CLEANUP_VECTORS)
     proto = ctx["files"].get(P_DIAGNOSTIC_PROTOCOL)
@@ -5277,6 +5385,37 @@ def check_diagnostic_cleanup(ctx: dict, report: Report) -> None:
         report.ok()
     if not dropped:
         report.error(P_CLEANUP_VECTORS, "no case whose recorded volume name is dropped")
+    # 0.9.0 (sprut-contracts#18): a recorded container after its lookup
+    state, outcomes, kinds = proto["state"], set(), set()
+    for i, case in enumerate(vec["lookup_cases"]):
+        where = f"lookup_cases[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_CLEANUP_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        rec, found = case["recorded"], case["found"]
+        if not pattern_matches(state["container_name_pattern"], rec["name"]) or \
+                (rec["id"] is not None and not pattern_matches(state["container_id_pattern"], rec["id"])):
+            report.error(P_CLEANUP_VECTORS, f"{where}: the recorded name and id must be cleanup targets (rule 6)")
+            continue
+        got = diagnostic_cleanup_container(rec, found)
+        if got != case["expected"]:
+            report.error(P_CLEANUP_VECTORS, f"{where}: expected {case['expected']}, the rule gives {got}")
+            continue
+        outcomes.add(got)
+        if found is not None and got == "foreign_resource" and found["owned"]:
+            image_ok = isinstance(rec["image_id"], str) and pattern_matches(_JOURNAL_IMAGE_ID, rec["image_id"])
+            kinds.add("owned without a string Name" if not isinstance(found.get("name"), str) else
+                      "owned but another name" if found["name"].lstrip("/") != rec["name"] else
+                      "owned but another id" if rec["id"] is not None and found["id"] != rec["id"] else
+                      "owned with another image" if image_ok else "owned with a null or malformed recorded image id")
+        report.ok()
+    for outcome in CLEANUP_LOOKUP_OUTCOMES:
+        if outcome not in outcomes:
+            report.error(P_CLEANUP_VECTORS, f"no lookup case with the outcome {outcome}")
+    for kind in ("owned but another name", "owned but another id", "owned with a null or malformed recorded image id",
+                 "owned without a string Name"):
+        if kind not in kinds:
+            report.error(P_CLEANUP_VECTORS, f"no lookup case: {kind}")
 
 
 # --------------------------------------------------------------------------
@@ -5325,7 +5464,8 @@ def cli_semantic_errors(schema_name: str, out: dict, ctx: dict) -> list:
                 continue
             if choice["plan"].get("platform") != "linux":
                 errs.append(f"{where}.plan: not a linux plan")
-            if choice.get("plan_id") != derived["plan_id"] or choice.get("plan_id") in seen:
+            if choice.get("plan_id") != derived["plan_id"] or \
+                    (choice.get("plan_id") in seen and RULE_SWITCHES["cli_plan_ids_distinct"]):
                 errs.append(f"{where}.plan_id: not the plan's hash, or the plan_id of another choice")
             seen.add(choice.get("plan_id"))
             if choice.get("required_acknowledgements") != derived["required_acknowledgements"]:
@@ -5346,6 +5486,82 @@ def cli_semantic_errors(schema_name: str, out: dict, ctx: dict) -> list:
 
 def _under(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith(prefix + ".") or path.startswith(prefix + "[")
+
+
+_MISSING_MEMBER = re.compile(r"missing required property '([^']*)'")
+
+
+def _error_at(error: str) -> str:
+    """0.9.0 (sprut-contracts#18 QR-2): the path an error is about. A missing required member is located at
+    the member (`$.kind`), not at the object that lacks it, so a vector names the member it removed."""
+    path, _, message = error.partition(": ")
+    missing = _MISSING_MEMBER.fullmatch(message)
+    return f"{path}.{missing.group(1)}" if missing else path
+
+
+def _fails_at(error: str, invalid_at: str) -> bool:
+    """An error matches the invalid_at of a vector at that path or below it; `$` (a rule over the whole
+    object) only exactly, so it is never vacuous (0.9.0, sprut-contracts#18 QR-2)."""
+    at = _error_at(error)
+    return at == invalid_at or (invalid_at != "$" and _under(at, invalid_at))
+
+
+JOURNAL_MAX_BYTES = 1048576  # docs/canonical-json.md section 3 rule 6
+JOURNAL_FILE_TYPES = ("regular", "symlink", "directory", "fifo", "socket", "device")
+
+
+def journal_file_verdict(file) -> str:
+    """0.9.0 (sprut-contracts#18): how a client opens its BootstrapJournal before any byte is parsed.
+    `file` is what is at the journal path (None: nothing; a symlink carries its `target`). The client opens
+    it without following a symbolic link (Linux O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_NOCTTY|O_CLOEXEC, so a FIFO or
+    device cannot block the open) and checks the opened descriptor (fstat; the read is capped too): a regular file of at
+    most JOURNAL_MAX_BYTES is read ("read"; the content rules of the schema follow); nothing there is "absent"
+    (no journal: NEW); anything else is "unreadable" (LOCAL_STORAGE_FAILED), nothing is read."""
+    if file is None:
+        return "absent"
+    if file["type"] == "symlink" and not RULE_SWITCHES["journal_no_follow"]:
+        file = file.get("target")  # --self-test only: the link is followed
+        if file is None:
+            return "absent"
+    if file["type"] != "regular":
+        return "unreadable"
+    if file["size"] > JOURNAL_MAX_BYTES and RULE_SWITCHES["journal_size_capped"]:
+        return "unreadable"
+    return "read"
+
+
+def check_journal_read(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_JOURNAL_READ_VECTORS)
+    if vec is None:
+        report.error(P_JOURNAL_READ_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/journal-read-vector.schema.json", P_JOURNAL_READ_VECTORS, ctx, report):
+        return
+    names, kinds = set(), set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_JOURNAL_READ_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        got = journal_file_verdict(case["file"])
+        if got != case["expected"]:
+            report.error(P_JOURNAL_READ_VECTORS, f"{where}: expected {case['expected']}, the rule gives {got}")
+            continue
+        f = case["file"] or {}
+        kinds.add((f.get("type"), got, f.get("size") == JOURNAL_MAX_BYTES,
+                   f.get("size", 0) > JOURNAL_MAX_BYTES, (f.get("target") or {}).get("type")))
+        report.ok()
+    needs = {"no journal": lambda k: k[1] == "absent",
+             "a regular file of exactly the maximum size is read": lambda k: k[:3] == ("regular", "read", True),
+             "a regular file above the maximum size": lambda k: k[0] == "regular" and k[1] == "unreadable" and k[3],
+             "a symbolic link to a regular file": lambda k: k[0] == "symlink" and k[4] == "regular",
+             "a directory": lambda k: k[0] == "directory",
+             # qa 0.9.0 (sprut-contracts#18): a dangling link is not "no journal"; a FIFO is why the open is O_NONBLOCK
+             "a dangling symbolic link": lambda k: k[0] == "symlink" and k[4] is None,
+             "a FIFO": lambda k: k[0] == "fifo"}
+    for label, pred in needs.items():
+        if not any(pred(k) for k in kinds):
+            report.error(P_JOURNAL_READ_VECTORS, f"no case: {label}")
 
 
 def check_cli_outputs(ctx: dict, report: Report) -> None:
@@ -5377,7 +5593,7 @@ def check_cli_outputs(ctx: dict, report: Report) -> None:
             elif not errs:
                 report.error(path, f"{where}: expected invalid at {case['invalid_at']}, but it is accepted")
                 continue
-            elif not any(_under(e.split(": ", 1)[0], case["invalid_at"]) for e in errs):
+            elif not any(_fails_at(e, case["invalid_at"]) for e in errs):
                 report.error(path, f"{where}: expected a failure at {case['invalid_at']}, got {errs[0]}")
                 continue
             outcomes.add(case["expected"])
@@ -6579,6 +6795,53 @@ def _client_view_without_rejected(ctx):
     del _machine(ctx, "node_registry")["client_view"]["states"]["REJECTED"]
 
 
+# --- 0.9.0 (sprut-contracts#18, #19) ---
+
+def _dpkg_line(pattern):
+    """QR-3: another form of the dpkg-query line (the package name regex)."""
+    def apply(ctx):
+        global DPKG_LINE
+        DPKG_LINE = re.compile(pattern)
+    return apply
+
+
+def _ns_boundary(which, value):
+    """QR-3: the label namespace without its dot boundary."""
+    def apply(ctx):
+        NS_BOUNDARY[which] = value
+    return apply
+
+
+def _cli_invalid_at(file, case, at):
+    """QR-2: a CLI output vector names another place than the one that fails."""
+    def apply(ctx):
+        vec = ctx["files"][D_CLI_OUTPUTS + file]
+        next(c for c in vec["cases"] if c["name"] == case)["invalid_at"] = at
+    return apply
+
+
+def _cleanup_lookup_dropped(drop):
+    def apply(ctx):
+        vec = ctx["files"][P_CLEANUP_VECTORS]
+        vec["lookup_cases"] = [c for c in vec["lookup_cases"] if not drop(c)]
+    return apply
+
+
+def _scenario_events_dropped(name, drop):
+    def apply(ctx):
+        scenario = next(x for x in ctx["files"][P_SCENARIO_VECTORS]["scenarios"] if x["name"] == name)
+        scenario["events"] = [e for e in scenario["events"] if not drop(e)]
+    return apply
+
+
+def _common_proto_edit(old, new):
+    def apply(ctx):
+        path = "proto/sprut/v1/common.proto"
+        assert old in ctx["proto"][path]
+        ctx["proto"][path] = ctx["proto"][path].replace(old, new, 1)
+    return apply
+
+
 def _scenario_dropped(name):
     def apply(ctx):
         vec = ctx["files"][P_SCENARIO_VECTORS]
@@ -6627,6 +6890,100 @@ def _rpc_error_message_echoes(ctx):
     for e in ctx["files"][P_NODE_REGISTRY]["rpc_errors"]:
         if e["grpc_code"] == "INVALID_ARGUMENT":
             e["message"] = "invalid request: {field}"
+
+
+# qa of 0.9.0: mutations of the reference itself, as a client could get it wrong. Each one replaces a module-level
+# reference function or constant for one mutation; self_test puts _REFERENCE_DEFAULTS back afterwards.
+_REFERENCE_DEFAULTS = {name: globals()[name] for name in (
+    "diagnostic_expected_container", "diagnostic_config_verdict", "diagnostic_cleanup_container",
+    "diagnostic_cleanup_targets", "journal_file_verdict", "field_limit_verdict", "_JOURNAL_IMAGE_ID", "JOURNAL_MAX_BYTES")}
+
+
+def _reference_wrapped(name, wrap):
+    def apply(ctx):
+        globals()[name] = wrap(_REFERENCE_DEFAULTS[name])
+    return apply
+
+
+def _reference_set(name, value):
+    def apply(ctx):
+        globals()[name] = value
+    return apply
+
+
+def _cgroupns_empty_accepted(reference):
+    def mutated(*args, **kwargs):
+        expected = reference(*args, **kwargs)
+        expected["defaults"]["cgroupns_mode"] = ("", expected["defaults"]["cgroupns_mode"])
+        return expected
+    return mutated
+
+
+def _ipc_mode_denylist(reference):
+    def mutated(proto, profile, recorded, observed, *args, **kwargs):
+        ipc = observed["container"].get("ipc_mode")
+        if isinstance(ipc, str) and ipc not in ("host", "none") and not ipc.startswith("container:"):
+            observed = {**observed, "container": {**observed["container"], "ipc_mode": "private"}}
+        return reference(proto, profile, recorded, observed, *args, **kwargs)
+    return mutated
+
+
+def _oom_kill_disable_null_refused(reference):
+    def mutated(proto, profile, recorded, observed, *args, **kwargs):
+        if "oom_kill_disable" in observed["container"] and observed["container"]["oom_kill_disable"] is None:
+            return "container_config_mismatch"
+        return reference(proto, profile, recorded, observed, *args, **kwargs)
+    return mutated
+
+
+def _cleanup_name_all_slashes_stripped(reference):
+    def mutated(recorded, found):
+        if isinstance(found, dict) and isinstance(found.get("name"), str):
+            found = {**found, "name": "/" + found["name"].lstrip("/")}
+        return reference(recorded, found)
+    return mutated
+
+
+def _cleanup_invalid_entry_drops_record(reference):
+    def mutated(proto, record):
+        got = reference(proto, record)
+        entries = record.get("containers") if isinstance(record, dict) else None
+        kept = {c["name"] for c in got["containers"]}
+        if isinstance(entries, list) and any(isinstance(e, dict) and e.get("name") not in kept for e in entries):
+            return {"volume": None, "containers": []}
+        return got
+    return mutated
+
+
+def _journal_dangling_link_absent(reference):
+    def mutated(file):
+        if file is not None and file["type"] == "symlink" and file.get("target") is None:
+            return "absent"
+        return reference(file)
+    return mutated
+
+
+def _journal_empty_file_absent(reference):
+    def mutated(file):
+        if file is not None and file["type"] == "regular" and file["size"] == 0:
+            return "absent"
+        return reference(file)
+    return mutated
+
+
+def _list_context_missing_bound_zero(reference):
+    def mutated(reg, msgs, enums, field, value, context=None):
+        if context == "list_nodes" and value.get("items", 0) > 0 and "list_nodes_max_items" not in bound_of(reg, field):
+            return "invalid"
+        return reference(reg, msgs, enums, field, value, context)
+    return mutated
+
+
+def _doctor_contracts_version_optional(ctx):
+    schema = ctx["files"]["schemas/cli-host-probe.schema.json"]
+    rule = next(r for r in schema["allOf"] if r.get("if", {}).get("properties", {}).get("kind") == {"const": "doctor"})
+    rule["then"]["required"].remove("contracts_version")
+
 
 SELF_TEST_MUTATIONS = [
     # bootstrap: READY only after SMOKE_TEST (CF16)
@@ -6983,7 +7340,6 @@ SELF_TEST_MUTATIONS = [
     *[(f"#15: diagnostic: container {m} not compared", _inspect_member_ignored(m), "all")
       for m in ("group_add", "cgroup_parent", "cgroup", "cgroupns_mode", "uts_mode", "device_cgroup_rules", "extra_hosts",
                 "dns", "links", "init", "shm_size", "isolation", "entrypoint", "working_dir", "env", "labels")],
-    ("#15: diagnostic: cgroupns host (cgroup v1 default) refused", _diagnostic_accepted("cgroupns_mode", ("private",)), "all"),
     ("#15: diagnostic: container_inspect without HostConfig.ShmSize", _diagnostic_inspect_field_dropped("HostConfig.ShmSize"), "all"),
     ("#15: diagnostic: an unreadable engine time not checked", _switch_off("diagnostic_engine_time_checked"), "all"),
     ("#15: cleanup: recorded names not matched against the patterns", _switch_off("diagnostic_cleanup_names_checked"), "all"),
@@ -7098,6 +7454,81 @@ SELF_TEST_MUTATIONS = [
     ("#17 T13: a missing agent check counts as passed (not fail closed)", _switch_off("preflight_missing_fails"), "all"),
     ("#17: client sees REJECTED as CONNECTING (a client-only state)", _client_view_rejected_connecting, "machines"),
     ("#17: client_view does not map REJECTED", _client_view_without_rejected, "machines"),
+    # 0.9.0: sprut-contracts#18 (diagnostic container, cleanup, CLI vectors) and #19 (S1 registry follow-ups)
+    ("#18: run profile without --cgroupns private", _diagnostic_drop_option(["--cgroupns", "private"]), "all"),
+    ("#18: PidMode and IpcMode a denylist again (neither host nor container:<id>)",
+     _switch_off("diagnostic_namespace_modes_allowlisted"), "all"),
+    ("#18: IpcMode shareable (a daemon default-ipc-mode) refused", _diagnostic_accepted("ipc_mode", ("", "private")), "all"),
+    ("#18: IpcMode empty refused", _diagnostic_accepted("ipc_mode", ("private", "shareable")), "all"),
+    *[(f"#18: diagnostic: container {m} not compared", _inspect_member_ignored(m), "all")
+      for m in ("pid_mode", "ipc_mode", "masked_paths", "readonly_paths", "oom_kill_disable", "auto_remove")],
+    ("#18: diagnostic: container_inspect without HostConfig.MaskedPaths",
+     _diagnostic_inspect_field_dropped("HostConfig.MaskedPaths"), "all"),
+    ("#18: cleanup: the inspect Name not compared after a lookup by id", _switch_off("diagnostic_cleanup_name_checked"), "all"),
+    ("#18: cleanup: the inspect Id not compared after a lookup by name", _switch_off("diagnostic_cleanup_id_checked"), "all"),
+    ("#18: cleanup: the recorded image id not compared (a null one matches)", _switch_off("diagnostic_cleanup_image_checked"), "all"),
+    ("#18: cleanup: no lookup case where the id finds another Sprut container",
+     _cleanup_lookup_dropped(lambda c: c["found"] is not None and isinstance(c["found"].get("name"), str)
+                             and c["found"]["name"].lstrip("/") != c["recorded"]["name"]), "all"),
+    ("#18 SEC-4: cleanup: an inspect without a string Name taken as the recorded name",
+     _switch_off("diagnostic_cleanup_name_required"), "all"),
+    ("#18 SEC-4: cleanup: no lookup case whose inspect has no string Name",
+     _cleanup_lookup_dropped(lambda c: c["found"] is not None and not isinstance(c["found"].get("name"), str)), "all"),
+    ("#18: cleanup: no lookup case with a null or malformed recorded image id",
+     _cleanup_lookup_dropped(lambda c: not isinstance(c["recorded"]["image_id"], str)
+                             or not pattern_matches(_JOURNAL_IMAGE_ID, c["recorded"]["image_id"])), "all"),
+    ("#18 QR-2: a missing-member vector names another member",
+     _cli_invalid_at("version.json", "missing-kind", "$.schema_version"), "all"),
+    ("#18 QR-2: an unknown-member vector located at $ (vacuous)", _cli_invalid_at("error.json", "unknown-member", "$"), "all"),
+    ("#18 QR-2: a missing-member vector located at $ (vacuous)", _cli_invalid_at("setup-status.json", "missing-state", "$"), "all"),
+    ("#18 QR-1: the plan_id of another choice accepted", _switch_off("cli_plan_ids_distinct"), "all"),
+    ("#18 QR-3: dpkg package names with upper case accepted",
+     _dpkg_line(r"([A-Za-z0-9][A-Za-z0-9+.-]*)\t([uihrp])([ncHUFWti])([ R])"), "all"),
+    ("#18 QR-3: dpkg package names with an architecture accepted",
+     _dpkg_line(r"([a-z0-9][a-z0-9+.:-]*)\t([uihrp])([ncHUFWti])([ R])"), "all"),
+    ("#18 QR-3: caller labels: the namespace without its dot boundary", _ns_boundary("caller_labels", ""), "all"),
+    ("#18 QR-3: image labels: the namespace without its dot boundary", _ns_boundary("image_labels", ""), "all"),
+    ("#19 CR-7: a map field in a registry message", _proto_edit("  bool fresh = 2;\n", "  bool fresh = 2;\n  map<string, string> notes = 9;\n"), "all"),
+    ("#19 CR-7: a map field in common.proto",
+     _common_proto_edit("  string reason_code = 1;\n", "  string reason_code = 1;\n  map<string, string> details = 2;\n"), "all"),
+    ("#19: the ListNodes context ignored by the request bounds", _switch_off("list_context_items_checked"), "all"),
+    ("#19: no ListNodes vector for raw samples",
+     _vector_cases_dropped(P_REQUEST_LIMIT_VECTORS, lambda c: c.get("context") == "list_nodes" and c["expected"] == "invalid"), "all"),
+    ("#19: no page_token request-limit vector",
+     _vector_cases_dropped(P_REQUEST_LIMIT_VECTORS, lambda c: c["field"] == "ListNodesRequest.page_token" and c["expected"] == "invalid"), "all"),
+    ("#19 QR-1: no operator preflight against a READY node",
+     _scenario_events_dropped("operator-role", lambda e: e["event"] == "preflight" and e.get("peer") == {"operator": "ops-1"} and e["at_ms"] == 3000), "all"),
+    ("#18: the journal opened through a symbolic link", _switch_off("journal_no_follow"), "all"),
+    ("#18: a journal above 1 MiB read", _switch_off("journal_size_capped"), "all"),
+    ("#19 QR-1: no operator leave against a READY node",
+     _scenario_events_dropped("operator-role", lambda e: e["event"] == "leave" and e["at_ms"] == 3000), "all"),
+    # qa of 0.9.0: reference changes a client could make, each caught by a vector
+    ("#18 qa: CgroupnsMode empty accepted (unset taken as private)",
+     _reference_wrapped("diagnostic_expected_container", _cgroupns_empty_accepted), "all"),
+    ("#18 qa: IpcMode a denylist of host, none and container:<id> (an unknown value passes)",
+     _reference_wrapped("diagnostic_config_verdict", _ipc_mode_denylist), "all"),
+    ("#18 qa: OomKillDisable null refused (null is the engine's unset)",
+     _reference_wrapped("diagnostic_config_verdict", _oom_kill_disable_null_refused), "all"),
+    ("#18 qa: cleanup: every leading / removed from the inspect Name (//name taken as name)",
+     _reference_wrapped("diagnostic_cleanup_container", _cleanup_name_all_slashes_stripped), "all"),
+    ("#18 qa: cleanup: the recorded image id compared without its form check (an empty one matches an empty ImageID)",
+     _reference_set("_JOURNAL_IMAGE_ID", "^.*$"), "all"),
+    ("#18 qa: journal diagnostic: one invalid container entry drops the whole record",
+     _reference_wrapped("diagnostic_cleanup_targets", _cleanup_invalid_entry_drops_record), "all"),
+    ("#18 qa: journal: a dangling symbolic link read as no journal (the path followed by stat)",
+     _reference_wrapped("journal_file_verdict", _journal_dangling_link_absent), "all"),
+    ("#18 qa: journal: an empty file taken as no journal",
+     _reference_wrapped("journal_file_verdict", _journal_empty_file_absent), "all"),
+    ("#18 qa: journal: a file of exactly 1 MiB refused (limit off by one)", _reference_set("JOURNAL_MAX_BYTES", 1048575), "all"),
+    ("#18 qa: journal: a file of 1 MiB + 1 byte read (limit off by one)", _reference_set("JOURNAL_MAX_BYTES", 1048577), "all"),
+    ("#18 qa: no journal-read vector with a dangling symbolic link",
+     _vector_cases_dropped(P_JOURNAL_READ_VECTORS, lambda c: c["file"] is not None and c["file"]["type"] == "symlink"
+                           and c["file"].get("target") is None), "all"),
+    ("#18 qa: no journal-read vector with a FIFO",
+     _vector_cases_dropped(P_JOURNAL_READ_VECTORS, lambda c: c["file"] is not None and c["file"]["type"] == "fifo"), "all"),
+    ("#18 QR-2 qa: a doctor result without contracts_version accepted", _doctor_contracts_version_optional, "all"),
+    ("#19 qa: in a ListNodes response a bound without list_nodes_max_items read as 0",
+     _reference_wrapped("field_limit_verdict", _list_context_missing_bound_zero), "all"),
 ]
 
 
@@ -7110,7 +7541,7 @@ _DIAGNOSTIC_ACCEPTED_DEFAULT = dict(DIAGNOSTIC_ACCEPTED)
 
 
 def self_test(base: dict) -> int:
-    global SORT_KEY, _semver, is_docker_desktop
+    global SORT_KEY, _semver, is_docker_desktop, DPKG_LINE
     report = Report()
     run_checks(copy.deepcopy(base), report)
     if report.errors:
@@ -7151,6 +7582,9 @@ def self_test(base: dict) -> int:
             is_docker_desktop = _IS_DOCKER_DESKTOP_DEFAULT
             _INSPECT_IGNORED.clear()
             DIAGNOSTIC_ACCEPTED.update(_DIAGNOSTIC_ACCEPTED_DEFAULT)
+            NS_BOUNDARY.update(_NS_BOUNDARY_DEFAULT)
+            DPKG_LINE = _DPKG_LINE_DEFAULT
+            globals().update(_REFERENCE_DEFAULTS)
         if r.errors:
             print(f"ok    {label}  ->  {r.errors[0].splitlines()[0]}")
         else:
