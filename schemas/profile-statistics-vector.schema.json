@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/profile-statistics-vector.schema.json",
+  "title": "TaskProfile statistics test vectors",
+  "description": "Format of test-vectors/task-profiles/statistics.json (0.8.0, sprut-contracts#17; docs/node-registry.md section 7; reference series_statistics). Input: the raw samples (microseconds, warmup excluded) of each timing series of one profile. Per series: median_us and p95_us by nearest rank (index ceil(n * p / 100) - 1 of the sorted samples) and unstable = 100 * (p95 - median) > unstable_spread_percent * median; null when the series has fewer than min_measured_iterations samples. status: invalid if any series is null (the report is refused), unstable if any series is unstable, ok otherwise.",
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "series_samples_us", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "series_samples_us": {"type": "array", "minItems": 1, "items": {"type": "array", "items": {"type": "integer", "minimum": 0}}},
+          "expected": {
+            "type": "object",
+            "required": ["status", "series"],
+            "additionalProperties": false,
+            "properties": {
+              "status": {"enum": ["ok", "unstable", "invalid"]},
+              "series": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {"type": "null"},
+                    {
+                      "type": "object",
+                      "required": ["median_us", "p95_us", "unstable"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "median_us": {"type": "integer", "minimum": 0},
+                        "p95_us": {"type": "integer", "minimum": 0},
+                        "unstable": {"type": "boolean"}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

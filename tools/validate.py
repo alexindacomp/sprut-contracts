@@ -39,7 +39,14 @@ Checks:
   * (0.7.0) the sprut CLI result objects and the BootstrapJournal against
     their schemas and the rules outside them, the diagnostic cleanup of
     recorded names, the privilege round flag, dpkg-query status lines; the
-    schema subset resolves sibling $refs and minContains/maxContains.
+    schema subset resolves sibling $refs and minContains/maxContains;
+  * (0.8.0) the node registry (docs/node-registry.md): its parameters against
+    03-CONTRACTS 4 and 08-STAGE-1-DISCOVERY, the RPCs and field types of
+    proto/sprut/v1/registry.proto (read as text), the client view of the
+    node_registry machine onto node_status, the mTLS identity rule over
+    test-only certificates (a minimal DER reader), the registry scenarios on a
+    fake monotonic clock (RegistryModel), agent command deduplication,
+    profile statistics, freshness and device selection.
 
 Exits 0 when everything passes, 1 otherwise. Every failure is printed as
 "FAIL <file>: <message>".
@@ -107,6 +114,17 @@ P_CLEANUP_VECTORS = "test-vectors/diagnostic-cleanup/cases.json"
 P_ROUND_FLAG_VECTORS = "test-vectors/privilege-round-flags/cases.json"
 P_DPKG_VECTORS = "test-vectors/dpkg-status/cases.json"
 D_CLI_OUTPUTS = "test-vectors/cli-outputs/"
+# 0.8.0 (sprut-contracts#17): the coordinator's node registry (docs/node-registry.md)
+P_NODE_REGISTRY = "registry/node-registry.json"
+P_REGISTRY_PROTO = "proto/sprut/v1/registry.proto"
+P_IDENTITY_VECTORS = "test-vectors/node-identity/cases.json"
+P_SCENARIO_VECTORS = "test-vectors/node-registry/scenarios.json"
+P_AGENT_COMMAND_VECTORS = "test-vectors/node-registry/agent-commands.json"
+P_PROFILE_STAT_VECTORS = "test-vectors/task-profiles/statistics.json"
+P_FRESHNESS_VECTORS = "test-vectors/task-profiles/freshness.json"
+P_DEVICE_VECTORS = "test-vectors/task-profiles/device-selection.json"
+P_PROFILE_TASK_HASH_VECTOR = "test-vectors/canonical-json/object-hash-profile-task.json"
+P_REQUEST_LIMIT_VECTORS = "test-vectors/node-registry/request-limits.json"
 # Files parsed under the hashing restrictions of docs/canonical-json.md section 3 (hashed or
 # hash-parsed documents and the vectors that carry them).
 HASHABLE_PREFIXES = (D_CANONICAL, D_PLANS, P_ALLOWLIST, P_ALLOWLIST_VECTORS)
@@ -145,6 +163,7 @@ CONTRACT_REASON_CODES_0_3 = ["STEP_FAILED", "WSL_COMMAND_FAILED", "ENGINE_COMMAN
 CONTRACT_REASON_CODES_0_4 = ["ELEVATION_DECLINED", "ELEVATION_GRANT_INVALID", "ELEVATION_GRANT_EXPIRED"]
 # sprut-contracts 0.6.0 (issue #12 item 2): conflicting OS packages on a Linux host, not FOREIGN_RESOURCE.
 CONTRACT_REASON_CODES_0_6 = ["CONFLICTING_PACKAGES"]
+CONTRACT_REASON_CODES_0_8 = ["LEASE_EXPIRED", "BENCHMARK_FAILED", "REQUEST_ID_CONFLICT"]
 RAW_INVISIBLE = re.compile("[\u0000-\u001f\u007f-\u009f​-‏ -‮⁦-⁩﻿]")
 # Plan and ownership rules that --self-test switches off to prove the vectors notice.
 RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_replaced": True,
@@ -184,6 +203,18 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  "dpkg_config_files_not_installed": True, "dpkg_reinst_flag_accepted": True,
                  "dpkg_line_strict": True, "cli_plan_bound": True, "journal_containers_bound": True,
                  "cli_error_texts_checked": True}
+# 0.8.0 (sprut-contracts#17): node registry rules that --self-test switches off.
+RULE_SWITCHES.update({"identity_exactly_one_uri": True, "identity_pin_checked": True, "lease_ends_at_boundary": True,
+                      "repeat_register_keeps_state": True, "heartbeat_stale_ignored": True,
+                      "late_report_ignored": True, "agent_digest_compared": True, "spread_strictly_above": True,
+                      "freshness_threads_compared": True, "cuda_policy_no_fallback": True,
+                      # review round 1 of #17
+                      "identity_role_checked": True, "versions_from_coordinator": True,
+                      "profile_retention_by_key": True, "request_ids_capped": True, "agent_digest_recomputed": True,
+                      "bounds_items_checked": True, "string_code_points_checked": True,
+                      "profile_task_safe_integer": True, "enum_unspecified_rejected": True,
+                      # qa of #17
+                      "preflight_missing_fails": True})
 _RULE_SWITCHES_DEFAULT = dict(RULE_SWITCHES)
 
 # InstallationPlan step kinds (docs/installation-plan.md, registry/plan-step-kinds.json): the closed
@@ -456,6 +487,26 @@ SPEC_MACHINES = {
         "preds_subset": {"READY": {"REGISTERED", "BUSY"}},     # CF05/CF42: explicit join
         "succ_subset": {"DRAINING": {"OFFLINE"}},              # CF43: no jobs while draining
         "must_pass": [("OFFLINE", "BUSY", "REGISTERED")],
+    },
+    # 0.8.0 (sprut-contracts#17, 08-STAGE-1-DISCOVERY work item 1): the coordinator's record of a node.
+    "node_registry": {
+        "states": {"REGISTERED", "PROFILING", "READY", "BUSY", "DRAINING", "OFFLINE", "REJECTED"},
+        "required_edges": [
+            ("OFFLINE", "REGISTERED"), ("REGISTERED", "READY"), ("REGISTERED", "REJECTED"),
+            ("REJECTED", "REGISTERED"), ("READY", "PROFILING"), ("PROFILING", "READY"),
+            ("READY", "BUSY"), ("BUSY", "READY"), ("READY", "DRAINING"), ("BUSY", "DRAINING"),
+            ("DRAINING", "OFFLINE"),
+            # 03-CONTRACTS 4: the lease ends every live state (T10).
+            ("REGISTERED", "OFFLINE"), ("PROFILING", "OFFLINE"), ("READY", "OFFLINE"), ("BUSY", "OFFLINE"),
+        ],
+        "preds_equal": {"BUSY": {"READY"}, "PROFILING": {"READY"}, "REJECTED": {"REGISTERED"}},
+        "preds_subset": {"READY": {"REGISTERED", "PROFILING", "BUSY"},       # preflight gates READY
+                         "REGISTERED": {"OFFLINE", "REJECTED"}},
+        "succ_subset": {"DRAINING": {"OFFLINE"}, "OFFLINE": {"REGISTERED"}, "REJECTED": {"REGISTERED"}},
+        "must_pass": [("REGISTERED", "BUSY", "READY"), ("REGISTERED", "PROFILING", "READY"),
+                      ("OFFLINE", "READY", "REGISTERED"), ("REJECTED", "READY", "REGISTERED")],
+        "required_terminal": {"OFFLINE", "REJECTED"},
+        "client_view": "node_status",
     },
     "wsl_availability": {
         "states": {"WSL2_READY", "WSL_OUTDATED", "WSL_MISSING", "VIRTUALIZATION_DISABLED",
@@ -1112,6 +1163,8 @@ def load_repo(report: Report) -> dict:
     ctx["codeowners"] = any((ROOT / p).is_file() for p in ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"))
     version = ROOT / "VERSION"
     ctx["version"] = version.read_text(encoding="utf-8").strip() if version.exists() else None
+    # 0.8.0: Protobuf sources, read as text for the cross-checks with the registry (no protoc needed).
+    ctx["proto"] = {rel(path): path.read_text(encoding="utf-8") for path in sorted((ROOT / "proto").rglob("*.proto"))}
     return ctx
 
 
@@ -1283,7 +1336,8 @@ def check_reason_codes(ctx: dict, report: Report) -> dict:
                           ("sprut-contracts 0.3.0", CONTRACT_REASON_CODES_0_3),
                           ("sprut-contracts 0.4.0", CONTRACT_REASON_CODES_0_4),
                           ("sprut-contracts 0.5.0", SPEC_WARNING_CODES),
-                          ("sprut-contracts 0.6.0", CONTRACT_REASON_CODES_0_6)):
+                          ("sprut-contracts 0.6.0", CONTRACT_REASON_CODES_0_6),
+                          ("sprut-contracts 0.8.0", CONTRACT_REASON_CODES_0_8)):
         for rc in codes:
             if rc not in by_code:
                 report.error(name, f"{rc} from {source} is missing")
@@ -1445,6 +1499,41 @@ def check_guard_definitions(mid: str, m: dict, pairs: set, reason_codes: dict, w
                                     f"but {f}->{entry['to']} is not a transition")
 
 
+def check_client_view(mid: str, mdata: dict, machines: dict, where: str, report: Report) -> None:
+    """0.8.0: a machine with client_view (node_registry) maps onto the client's machine (node_status, CF42) so
+    that the client never sees a transition its own machine forbids."""
+    view = mdata["def"].get("client_view")
+    wanted = SPEC_MACHINES.get(mid, {}).get("client_view")
+    if view is None:
+        if wanted:
+            report.error(where, f"client_view onto {wanted} is missing")
+        return
+    if wanted and view["machine"] != wanted:
+        report.error(where, f"client_view must map onto {wanted}, found {view['machine']}")
+    client = machines.get(view["machine"])
+    if client is None:
+        report.error(where, f"client_view machine {view['machine']} is not declared")
+        return
+    only = set(view["client_only_states"])
+    for s in sorted(only - client["states"]):
+        report.error(where, f"client-only state {s} is not a state of {view['machine']}")
+    mapping = view["states"]
+    if set(mapping) != mdata["states"]:
+        report.error(where, f"client_view must map exactly the states {sorted(mdata['states'])}, maps {sorted(mapping)}")
+    for s, c in sorted(mapping.items()):
+        if c not in client["states"] or c in only:
+            report.error(where, f"client_view maps {s} to {c}, which is not a shared state of {view['machine']}")
+    cpairs = client["pairs"]
+    via = {(a, b) for a, x in cpairs for y, b in cpairs if x == y and x in only}
+    for f, t in sorted(mdata["pairs"]):
+        a, b = mapping.get(f), mapping.get(t)
+        if a is None or b is None:
+            continue
+        if a != b and (a, b) not in cpairs and (a, b) not in via:
+            report.error(where, f"transition {f}->{t} appears to the client as {a}->{b}, which {view['machine']} forbids")
+    report.ok()
+
+
 def check_state_machines(ctx: dict, report: Report) -> dict:
     name = P_STATE_MACHINES
     data = ctx["files"].get(name)
@@ -1523,6 +1612,8 @@ def check_state_machines(ctx: dict, report: Report) -> dict:
     for mid in SPEC_MACHINES:
         if mid not in machines:
             report.error(name, f"machine {mid} is missing")
+    for mid, mdata in machines.items():
+        check_client_view(mid, mdata, machines, f"{name}: {mid}", report)
     kinds = {}
     for k in data["operation_kinds"]:
         if k["kind"] in kinds:
@@ -3916,6 +4007,938 @@ def check_run_profiles(ctx: dict, report: Report) -> None:
                 report.error(P_RUN_PROFILE_VECTORS, f"no conforming case of {pid} with the arguments {form}")
 
 
+# --------------------------------------------------------------------------
+# Node registry (0.8.0, sprut-contracts#17; docs/node-registry.md; 03-CONTRACTS 2-4, 08-STAGE-1-DISCOVERY,
+# 21-DEVICE-AND-LOAD-POLICY)
+# --------------------------------------------------------------------------
+
+# 03-CONTRACTS 4 (heartbeat, lease, read deadline, long-poll, payload, retries) and 08-STAGE-1-DISCOVERY.
+SPEC_REGISTRY_LIMITS = {"heartbeat_interval_ms": 5000, "lease_ms": 20000, "rpc_deadline_ms": 5000,
+                        "command_poll_hold_ms": 15000, "profile_deadline_max_ms": 120000,
+                        "max_message_bytes": 1024 * 1024, "max_retries": 3}
+SPEC_PROFILING = {"microbatches": [8, 16, 32, 64], "warmup_iterations": 10, "min_measured_iterations": 30,
+                  "freshness_ms": 15 * 60 * 1000, "unstable_spread_percent": 20,  # S1 items 5, 6; acceptance
+                  "local_batch_min": 8, "global_batch": 256}                        # 03-CONTRACTS 5
+SPEC_PREFLIGHT_CHECKS = ["versions", "cpu_gloo", "memory", "device", "peer_route"]  # S1 work item 4 (+ item 8)
+# Review #17 CR-2: the coordinator evaluates `versions` from the stored capabilities; the agent the rest.
+SPEC_PREFLIGHT_EVALUATED_BY = {"versions": "coordinator", "cpu_gloo": "agent", "memory": "agent", "device": "agent",
+                               "peer_route": "agent"}
+SPEC_RPC_RETRY = {"RegisterNode": "idempotent", "ReportPreflight": "idempotent", "Heartbeat": "never",
+                  "PollCommands": "safe", "ReportProfile": "idempotent", "DrainNode": "idempotent",
+                  "LeaveNode": "idempotent", "ListNodes": "safe"}
+# Review #17 SEC-M2: ListNodes is an operator RPC; every other RPC is called by node agents only.
+SPEC_RPC_CALLER = {rpc: ("operator" if rpc == "ListNodes" else "node") for rpc in SPEC_RPC_RETRY}
+SPEC_RPC_ERRORS = {("AUTH_REJECTED", "UNAUTHENTICATED"), ("AUTH_REJECTED", "PERMISSION_DENIED"),
+                   ("VERSION_MISMATCH", "FAILED_PRECONDITION"), ("LEASE_EXPIRED", "FAILED_PRECONDITION"),
+                   ("REQUEST_ID_CONFLICT", "ALREADY_EXISTS"), (None, "INVALID_ARGUMENT"),
+                   (None, "RESOURCE_EXHAUSTED")}
+SPEC_RETRY_CODES = ["UNAVAILABLE", "DEADLINE_EXCEEDED"]
+# Scenario vectors that must exist (08-STAGE-1-DISCOVERY T10-T14, 03-CONTRACTS 3, review #17).
+SPEC_SCENARIOS = {"t10-two-nodes-and-lease-expiry", "t11-repeated-register", "t12-foreign-certificate",
+                  "t13-preflight-rejected", "t14-benchmark-timeout", "t14-benchmark-out-of-memory",
+                  "heartbeat-sequence", "profile-request-dedup", "version-mismatch-at-register",
+                  "drain-and-leave", "preflight-versions-from-coordinator", "operator-role",
+                  "foreign-node-id-carriers", "profile-retention"}
+NR_LIVE = ("REGISTERED", "PROFILING", "READY", "BUSY", "DRAINING")
+# Scenario event -> RPC (the caller role comes from registry rpcs[].caller).
+NR_EVENT_RPC = {"register": "RegisterNode", "preflight": "ReportPreflight", "heartbeat": "Heartbeat",
+                "poll": "PollCommands", "report_profile": "ReportProfile", "drain": "DrainNode",
+                "leave": "LeaveNode", "list": "ListNodes"}
+
+_PROTO_COMMENT = re.compile(r"//[^\n]*")
+_PROTO_MESSAGE = re.compile(r"^message\s+(\w+)\s*\{(?:\}|(.*?)^\})", re.M | re.S)
+_PROTO_FIELD = re.compile(r"^\s*(repeated\s+|optional\s+)?([\w.]+)\s+(\w+)\s*=\s*(\d+)\s*;", re.M)
+_PROTO_ENUM = re.compile(r"^enum\s+(\w+)\s*\{(.*?)^\}", re.M | re.S)
+_PROTO_ENUM_VALUE = re.compile(r"^\s*(\w+)\s*=\s*\d+\s*;", re.M)
+_PROTO_SERVICE = re.compile(r"^service\s+(\w+)\s*\{(.*?)^\}", re.M | re.S)
+_PROTO_RPC = re.compile(r"^\s*rpc\s+(\w+)\s*\(\s*(\w+)\s*\)\s*returns\s*\(\s*(\w+)\s*\)", re.M)
+
+
+def proto_messages(text: str) -> dict:
+    """Top-level messages of a proto file: name -> [(field, type, repeated)]. Enough for the flat files of
+    sprut.v1 (no nested messages); oneof members are fields of the message."""
+    text = _PROTO_COMMENT.sub("", text)
+    return {m.group(1): [(f.group(3), f.group(2), bool(f.group(1)) and f.group(1).strip() == "repeated")
+                         for f in _PROTO_FIELD.finditer(m.group(2) or "")]
+            for m in _PROTO_MESSAGE.finditer(text)}
+
+
+def proto_enums(text: str) -> dict:
+    """Top-level enums: name -> [value names]."""
+    text = _PROTO_COMMENT.sub("", text)
+    return {m.group(1): _PROTO_ENUM_VALUE.findall(m.group(2)) for m in _PROTO_ENUM.finditer(text)}
+
+
+def proto_rpcs(text: str) -> dict:
+    """service name -> [(rpc, request, response)]."""
+    text = _PROTO_COMMENT.sub("", text)
+    return {s.group(1): [r.groups() for r in _PROTO_RPC.finditer(s.group(2))] for s in _PROTO_SERVICE.finditer(text)}
+
+
+# --- Bounds (docs/node-registry.md 3; review #17 CR-1, SEC-M1, SEC-m3, CR-5) ---
+
+# Worst-case protobuf encoding: a 2-byte tag (field numbers < 2048), a 5-byte length prefix, varints at
+# their maximum width, and repeated scalars counted unpacked (the larger of the two encodings).
+_WIRE_SCALAR = {"bool": 1, "uint32": 5, "uint64": 10, "int32": 10, "int64": 10}
+_WIRE_TIMESTAMP = 5 + (2 + 10) + (2 + 5)
+
+
+def bound_of(reg: dict, field: str) -> dict:
+    return next((x for x in reg["bounds"]["fields"] if x["field"] == field), {})
+
+
+def worst_case_bytes(reg: dict, msgs: dict, enums: dict, name: str, list_context: bool = False, _stack=()) -> int:
+    """Upper bound of the encoded size of message `name` under registry bounds; ValueError for a repeated
+    field without max_items, an unknown type or recursion. list_context: inside ListNodesResponse
+    (list_nodes_max_items applies)."""
+    if name in _stack:
+        raise ValueError(f"recursive message {name}")
+    b = reg["bounds"]
+    total = 0
+    for fname, ftype, repeated in msgs[name]:
+        lim = bound_of(reg, f"{name}.{fname}")
+        if repeated:
+            if "max_items" not in lim:
+                raise ValueError(f"{name}.{fname} is repeated without bounds max_items")
+            n = lim["list_nodes_max_items"] if list_context and "list_nodes_max_items" in lim else lim["max_items"]
+        else:
+            n = 1
+        if ftype == "string":
+            body = 5 + lim.get("max_bytes", b["max_string_bytes"])
+        elif ftype in _WIRE_SCALAR:
+            body = _WIRE_SCALAR[ftype]
+        elif ftype in enums:
+            body = 10
+        elif ftype == "google.protobuf.Timestamp":
+            body = _WIRE_TIMESTAMP
+        elif ftype in msgs:
+            body = 5 + worst_case_bytes(reg, msgs, enums, ftype, list_context, _stack + (name,))
+        else:
+            raise ValueError(f"{name}.{fname} has unknown type {ftype}")
+        total += n * (2 + body)
+    return total
+
+
+def field_limit_verdict(reg: dict, msgs: dict, enums: dict, field: str, value: dict) -> str:
+    """Reference of the request bounds (docs/node-registry.md 3): "valid" or "invalid" (INVALID_ARGUMENT)
+    for one value of Message.field. ValueError when the value descriptor does not fit the field."""
+    msg, _, name = field.partition(".")
+    spec = {f: (t, rep) for f, t, rep in msgs.get(msg, [])}
+    if name not in spec:
+        raise ValueError(f"{field} is not a field of {P_REGISTRY_PROTO}")
+    ftype, repeated = spec[name]
+    b, prof, lim = reg["bounds"], reg["profiling"], bound_of(reg, field)
+    ints = ("uint32", "uint64")
+    if "items" in value:
+        if not repeated or "max_items" not in lim:
+            raise ValueError("items for a field without max_items")
+        ok = value["items"] <= lim["max_items"] or not RULE_SWITCHES["bounds_items_checked"]
+    elif "string" in value:
+        if ftype != "string" or repeated:
+            raise ValueError("string for a non-string field")
+        s = value["string"]
+        ok = len(s.encode("utf-8")) <= lim.get("max_bytes", b["max_string_bytes"])
+        if "max_code_points" in lim and RULE_SWITCHES["string_code_points_checked"]:
+            ok = ok and len(s) <= lim["max_code_points"]
+        ok = ok and pattern_matches(b["text_pattern"], s)
+        if name in b["formats"]:
+            ok = ok and pattern_matches(b["formats"][name], s)
+    elif "integer" in value:
+        if ftype not in ints or repeated:
+            raise ValueError("integer for a non-integer field")
+        n = value["integer"]
+        ok = 0 <= n < 2 ** (32 if ftype == "uint32" else 64)
+        if msg == "ProfileTask":
+            if RULE_SWITCHES["profile_task_safe_integer"]:
+                ok = ok and n <= b["max_safe_integer"]
+            if name == "measured_iterations":
+                ok = ok and prof["min_measured_iterations"] <= n <= prof["max_measured_iterations"]
+            if name == "deadline_ms":
+                ok = ok and 1 <= n <= reg["limits"]["profile_deadline_max_ms"]
+    elif "values" in value:
+        if ftype not in ints or not repeated:
+            raise ValueError("values for a field that is not a repeated integer")
+        xs = value["values"]
+        ok = 0 < len(xs) <= lim.get("max_items", 0) and len(set(xs)) == len(xs)
+        if field == "ProfileTask.microbatches":
+            ok = ok and all(x in prof["microbatches"] for x in xs)
+        if field == "ProfileTask.local_batches":
+            ok = ok and all(x % prof["local_batch_quantum"] == 0 and prof["local_batch_min"] <= x <= prof["global_batch"]
+                            for x in xs)
+    elif "enum" in value:
+        if ftype not in enums or value["enum"] not in enums[ftype]:
+            raise ValueError("enum value is not a member of the field's enum")
+        ok = not value["enum"].endswith("_UNSPECIFIED") or not RULE_SWITCHES["enum_unspecified_rejected"]
+    else:
+        raise ValueError("unknown value descriptor")
+    return "valid" if ok else "invalid"
+
+
+# --- mTLS identity (docs/node-registry.md 2) ---
+
+_SAN_OID = bytes.fromhex("551d11")  # 2.5.29.17 subjectAltName
+
+
+def _der_tlv(buf: bytes, i: int, end: int):
+    """One DER element at i: (tag, value start, value end); ValueError on malformed input."""
+    if i + 2 > end:
+        raise ValueError("truncated DER")
+    tag, length = buf[i], buf[i + 1]
+    i += 2
+    if length & 0x80:
+        n = length & 0x7F
+        if n == 0 or n > 4 or i + n > end:
+            raise ValueError("bad DER length")
+        length = int.from_bytes(buf[i:i + n], "big")
+        i += n
+    if i + length > end:
+        raise ValueError("truncated DER")
+    return tag, i, i + length
+
+
+def _der_children(buf: bytes, start: int, end: int) -> list:
+    out, i = [], start
+    while i < end:
+        tag, s, e = _der_tlv(buf, i, end)
+        out.append((tag, s, e))
+        i = e
+    return out
+
+
+def certificate_uri_sans(der: bytes) -> list:
+    """The uniformResourceIdentifier entries of the subjectAltName extension of an X.509 certificate.
+    ValueError for malformed DER or more than one subjectAltName extension (RFC 5280 4.2)."""
+    tag, s, e = _der_tlv(der, 0, len(der))
+    if tag != 0x30 or e != len(der):
+        raise ValueError("not a DER certificate")
+    tbs = _der_children(der, s, e)[0]
+    uris, sans = [], 0
+    for tag, cs, ce in _der_children(der, tbs[1], tbs[2]):
+        if tag != 0xA3:  # [3] extensions
+            continue
+        seq = _der_children(der, cs, ce)
+        if len(seq) != 1:
+            raise ValueError("bad extensions")
+        for _, es, ee in _der_children(der, seq[0][1], seq[0][2]):
+            parts = _der_children(der, es, ee)
+            if parts[0][0] != 0x06 or der[parts[0][1]:parts[0][2]] != _SAN_OID:
+                continue
+            sans += 1
+            names = _der_children(der, parts[-1][1], parts[-1][2])
+            if len(names) != 1 or names[0][0] != 0x30:
+                raise ValueError("bad GeneralNames")
+            for nt, ns, ne in _der_children(der, names[0][1], names[0][2]):
+                if nt == 0x86:  # [6] uniformResourceIdentifier, IA5String
+                    uris.append(der[ns:ne].decode("ascii"))
+    if sans > 1:
+        raise ValueError("more than one subjectAltName extension")
+    return uris
+
+
+def pem_certificate_der(pem: str) -> bytes:
+    lines = pem.strip().split("\n")
+    if lines[0] != "-----BEGIN CERTIFICATE-----" or lines[-1] != "-----END CERTIFICATE-----":
+        raise ValueError("not a single PEM certificate")
+    return base64.b64decode("".join(lines[1:-1]), validate=True)
+
+
+def identity_subject(reg: dict, uris: list):
+    """(role, id) of the single URI SAN: ("node", node_id) or ("operator", name); (None, None) otherwise."""
+    ident = reg["identity"]
+    roles = (("node", ident["uri_san_prefix"], ident["node_id_pattern"]),
+             ("operator", ident["operator_uri_san_prefix"], ident["operator_name_pattern"]))
+    if not RULE_SWITCHES["identity_exactly_one_uri"]:
+        uris = [u for u in uris if any(u.startswith(p) for _, p, _ in roles)][:1]
+    if len(uris) != 1:
+        return None, None
+    for role, prefix, pattern in roles:
+        if uris[0].startswith(prefix) and pattern_matches(pattern, uris[0][len(prefix):]):
+            return role, uris[0][len(prefix):]
+    return None, None
+
+
+def identity_verdict(reg: dict, der: bytes, caller: str, request_node_id, pinned) -> dict:
+    """Reference of the identity rule: role and id from exactly one URI SAN, fingerprint = SHA-256 of the
+    leaf DER; the role must be the RPC's caller role; a node request must name the certificate's node_id
+    and a pinned fingerprint must match (T12). Operators are not pinned."""
+    fp = hashlib.sha256(der).hexdigest()
+    try:
+        uris = certificate_uri_sans(der)
+    except (ValueError, IndexError, UnicodeDecodeError):
+        uris = []
+    role, sid = identity_subject(reg, uris)
+    base = {"role": role, "id": sid, "certificate_fingerprint": fp}
+    if role is None:
+        return {"result": "rejected", **base, "grpc_code": "UNAUTHENTICATED", "reason_code": "AUTH_REJECTED"}
+    denied = role != caller and RULE_SWITCHES["identity_role_checked"]
+    if not denied and role == "node" and caller == "node":
+        denied = request_node_id != sid or (pinned is not None and pinned != fp and RULE_SWITCHES["identity_pin_checked"])
+    if denied:
+        return {"result": "rejected", **base, "grpc_code": "PERMISSION_DENIED", "reason_code": "AUTH_REJECTED"}
+    return {"result": "accepted", **base}
+
+
+# --- Registry model (docs/node-registry.md 4-6) ---
+
+def _rpc_error(grpc_code: str, reason_code=None) -> dict:
+    return {"outcome": "error", "grpc_code": grpc_code, "reason_code": reason_code}
+
+
+class RegistryModel:
+    """Reference model of the coordinator's registry on a fake monotonic clock. Every state change goes
+    through the node_registry machine; a forbidden transition is reported in `errors`. `override` replaces
+    bounds.max_profiles_per_node / max_remembered_request_ids for a scenario."""
+
+    def __init__(self, reg: dict, pairs: set, override=None):
+        self.reg, self.pairs = reg, pairs
+        self.lease_ms = reg["limits"]["lease_ms"]
+        caps = {k: reg["bounds"][k] for k in ("max_profiles_per_node", "max_remembered_request_ids")}
+        caps.update(override or {})
+        self.max_profiles, self.max_request_ids = caps["max_profiles_per_node"], caps["max_remembered_request_ids"]
+        self.callers = {r["name"]: r["caller"] for r in reg["rpcs"]}
+        self.pinned: dict = {}
+        self.records: dict = {}
+        self.errors: list = []
+        self.updates = 0  # order of profile updates (retention)
+
+    def _move(self, r: dict, to: str) -> None:
+        if (r["state"], to) not in self.pairs:
+            self.errors.append(f"the model made the forbidden transition {r['state']}->{to}")
+        r["state"] = to
+
+    def _finish(self, r: dict, rid: str, phase: str, status=None, reason=None, by_report=False) -> None:
+        """End a command: done (with a profile result) or cancelled. Keeps the latest profile per
+        profile_key (at most max_profiles, least recently updated dropped) and remembers at most
+        max_request_ids finished request_ids (oldest forgotten)."""
+        c = r["commands"][rid]
+        c.update(phase=phase, by_report=by_report, status=status, reason_code=reason)
+        if rid not in r["finished"]:
+            r["finished"].append(rid)
+        if phase == "done":
+            key = c["profile_key"] if RULE_SWITCHES["profile_retention_by_key"] else rid
+            self.updates += 1
+            r["profiles"][key] = {"profile_key": c["profile_key"], "request_id": rid, "status": status,
+                                  "reason_code": reason, "_order": self.updates}
+            while len(r["profiles"]) > self.max_profiles:
+                del r["profiles"][min(r["profiles"], key=lambda k: r["profiles"][k]["_order"])]
+        while RULE_SWITCHES["request_ids_capped"] and len(r["finished"]) > self.max_request_ids:
+            del r["commands"][r["finished"].pop(0)]
+
+    def _end_commands(self, r: dict) -> None:
+        for rid, c in list(r["commands"].items()):
+            if c["phase"] == "running":
+                self._finish(r, rid, "done", "failed", "BENCHMARK_FAILED")
+            elif c["phase"] == "queued":
+                self._finish(r, rid, "cancelled")
+
+    def _offline(self, r: dict, reason) -> None:
+        self._end_commands(r)
+        self._move(r, "OFFLINE")
+        r["reason_code"] = reason
+
+    def settle(self, t: int) -> None:
+        """Apply what the coordinator's timers decide up to t: benchmark deadlines, then lease expiry."""
+        for r in self.records.values():
+            if r["state"] not in NR_LIVE:
+                continue
+            for rid, c in list(r["commands"].items()):
+                if c["phase"] == "running" and c["deadline_at"] <= t and c["deadline_at"] < r["lease_until"]:
+                    self._finish(r, rid, "done", "failed", "BENCHMARK_FAILED")
+                    if r["state"] == "PROFILING":
+                        self._move(r, "READY")
+            expired = t >= r["lease_until"] if RULE_SWITCHES["lease_ends_at_boundary"] else t > r["lease_until"]
+            if expired:
+                self._offline(r, "LEASE_EXPIRED")
+
+    def _identity(self, ev: dict, caller):
+        """The peer of the event: absent - the certificate the node was admitted with (node RPCs) or an
+        admitted operator (ListNodes); null - no usable identity; {node_id, fingerprint} or {operator}."""
+        if "peer" not in ev:
+            return None
+        peer = ev["peer"]
+        if peer is None:
+            return _rpc_error("UNAUTHENTICATED", "AUTH_REJECTED")
+        role = "operator" if "operator" in peer else "node"
+        if role != caller:
+            return _rpc_error("PERMISSION_DENIED", "AUTH_REJECTED") if RULE_SWITCHES["identity_role_checked"] else None
+        if role == "node":
+            pinned = self.pinned.get(ev.get("node_id"))
+            if peer["node_id"] != ev.get("node_id") or (pinned is not None and pinned != peer["fingerprint"]
+                                                        and RULE_SWITCHES["identity_pin_checked"]):
+                return _rpc_error("PERMISSION_DENIED", "AUTH_REJECTED")
+        return None
+
+    def _live(self, ev: dict, allowed=NR_LIVE):
+        r = self.records.get(ev["node_id"])
+        if r is None or r["boot_id"] != ev["boot_id"] or r["state"] not in allowed:
+            return None
+        return r
+
+    def apply(self, ev: dict) -> dict:
+        self.settle(ev["at_ms"])
+        kind = ev["event"]
+        if kind == "enqueue_profile":
+            return self._enqueue(ev)
+        err = self._identity(ev, self.callers.get(NR_EVENT_RPC[kind]))
+        if err:
+            return err
+        if kind == "list":
+            return self._list()
+        return getattr(self, "_" + kind)(ev)
+
+    def _register(self, ev: dict) -> dict:
+        if ev.get("schema_version", 1) != 1:
+            return _rpc_error("FAILED_PRECONDITION", "VERSION_MISMATCH")
+        nid, t = ev["node_id"], ev["at_ms"]
+        self.pinned.setdefault(nid, ev["peer"]["fingerprint"])
+        r = self.records.get(nid)
+        if r is None:
+            self.records[nid] = {"state": "REGISTERED", "boot_id": ev["boot_id"], "capabilities": ev["capabilities"],
+                                 "last_sequence": 0, "lease_until": t + self.lease_ms, "reason_code": None,
+                                 "commands": {}, "finished": [], "profiles": {}}
+            return {"outcome": "ok", "state": "REGISTERED", "reason_code": None}
+        same = r["boot_id"] == ev["boot_id"] and r["capabilities"] == ev["capabilities"]
+        if same and r["state"] in NR_LIVE and RULE_SWITCHES["repeat_register_keeps_state"]:
+            r["lease_until"] = t + self.lease_ms
+            return {"outcome": "ok", "state": r["state"], "reason_code": r["reason_code"]}
+        if same and r["state"] == "REJECTED":
+            return {"outcome": "ok", "state": "REJECTED", "reason_code": r["reason_code"]}
+        if r["state"] in NR_LIVE:
+            self._offline(r, None)
+        if r["boot_id"] != ev["boot_id"]:
+            r["last_sequence"] = 0
+        r.update(boot_id=ev["boot_id"], capabilities=ev["capabilities"], lease_until=t + self.lease_ms, reason_code=None)
+        self._move(r, "REGISTERED")
+        return {"outcome": "ok", "state": "REGISTERED", "reason_code": None}
+
+    def _heartbeat(self, ev: dict) -> dict:
+        r = self._live(ev)
+        if r is None:
+            return _rpc_error("FAILED_PRECONDITION", "LEASE_EXPIRED")
+        fresh = ev["sequence"] > r["last_sequence"] or not RULE_SWITCHES["heartbeat_stale_ignored"]
+        if fresh:
+            r["last_sequence"] = max(r["last_sequence"], ev["sequence"])
+            r["lease_until"] = ev["at_ms"] + self.lease_ms
+        return {"outcome": "ok", "state": r["state"], "stale": not fresh}
+
+    def _preflight(self, ev: dict) -> dict:
+        r = self._live(ev, NR_LIVE + ("REJECTED",))
+        if r is None:
+            return _rpc_error("FAILED_PRECONDITION", "LEASE_EXPIRED")
+        if r["state"] == "REGISTERED":
+            for check in self.reg["preflight_checks"]:
+                by_coordinator = check["evaluated_by"] == "coordinator" and RULE_SWITCHES["versions_from_coordinator"]
+                source = ev["coordinator_checks"] if by_coordinator else ev["checks"]
+                passed = source.get(check["check"])
+                if passed is None and not RULE_SWITCHES["preflight_missing_fails"]:
+                    passed = True  # self-test only: a missing check counted as passed
+                if passed is not True:
+                    self._move(r, "REJECTED")
+                    r["reason_code"] = check["fails_with"]
+                    break
+            else:
+                self._move(r, "READY")
+        return {"outcome": "ok", "state": r["state"], "reason_code": r["reason_code"]}
+
+    def _enqueue(self, ev: dict) -> dict:
+        r = self.records.get(ev["node_id"])
+        if r is None:
+            return {"outcome": "refused"}
+        known = r["commands"].get(ev["request_id"])
+        if known is not None:
+            if known["digest"] == ev["digest"]:
+                return {"outcome": "duplicate"}
+            return _rpc_error("ALREADY_EXISTS", "REQUEST_ID_CONFLICT")
+        if ev["deadline_ms"] > self.reg["limits"]["profile_deadline_max_ms"]:
+            return _rpc_error("INVALID_ARGUMENT")
+        if r["state"] != "READY" or any(c["phase"] in ("queued", "running") for c in r["commands"].values()):
+            return {"outcome": "refused"}
+        r["commands"][ev["request_id"]] = {"digest": ev["digest"], "deadline_ms": ev["deadline_ms"],
+                                           "profile_key": ev["profile_key"], "phase": "queued"}
+        return {"outcome": "queued"}
+
+    def _poll(self, ev: dict) -> dict:
+        r = self._live(ev)
+        if r is None:
+            return _rpc_error("FAILED_PRECONDITION", "LEASE_EXPIRED")
+        delivered = []
+        for rid, c in r["commands"].items():
+            if c["phase"] == "running":
+                delivered.append(rid)
+            elif c["phase"] == "queued" and r["state"] == "READY":
+                self._move(r, "PROFILING")
+                c.update(phase="running", deadline_at=ev["at_ms"] + c["deadline_ms"])
+                delivered.append(rid)
+        return {"outcome": "ok", "delivered": delivered}
+
+    def _report_profile(self, ev: dict) -> dict:
+        r = self._live(ev)
+        if r is None:
+            return _rpc_error("FAILED_PRECONDITION", "LEASE_EXPIRED")
+        c = r["commands"].get(ev["request_id"])
+        if c is None or c["phase"] in ("queued", "cancelled"):
+            return _rpc_error("INVALID_ARGUMENT")
+        if c["digest"] != ev["digest"]:
+            return _rpc_error("ALREADY_EXISTS", "REQUEST_ID_CONFLICT")
+        if c["phase"] == "done":
+            if c["by_report"]:
+                return {"outcome": "ok", "report": "duplicate"}
+            if RULE_SWITCHES["late_report_ignored"]:
+                return {"outcome": "ok", "report": "late"}
+        self._finish(r, ev["request_id"], "done", ev["status"], ev.get("reason_code"), by_report=True)
+        if r["state"] == "PROFILING":
+            self._move(r, "READY")
+        return {"outcome": "ok", "report": "recorded"}
+
+    def _drain(self, ev: dict) -> dict:
+        r = self._live(ev, NR_LIVE + ("REJECTED",))
+        if r is None:
+            return _rpc_error("FAILED_PRECONDITION", "LEASE_EXPIRED")
+        if r["state"] in ("READY", "PROFILING", "BUSY"):
+            for rid, c in list(r["commands"].items()):
+                if c["phase"] == "queued":
+                    self._finish(r, rid, "cancelled")
+            self._move(r, "DRAINING")
+        return {"outcome": "ok", "state": r["state"]}
+
+    def _leave(self, ev: dict) -> dict:
+        r = self._live(ev, NR_LIVE + ("REJECTED", "OFFLINE"))
+        if r is None:
+            return _rpc_error("FAILED_PRECONDITION", "LEASE_EXPIRED")
+        if r["state"] in ("READY", "PROFILING", "BUSY"):
+            self._drain(ev)
+        if r["state"] in ("REGISTERED", "DRAINING"):
+            self._offline(r, None)
+        return {"outcome": "ok", "state": r["state"]}
+
+    def _list(self) -> dict:
+        nodes = []
+        for nid in sorted(self.records):
+            r = self.records[nid]
+            profiles = sorted(({k: v for k, v in p.items() if k != "_order"} for p in r["profiles"].values()),
+                              key=lambda p: (p["profile_key"], p["request_id"]))
+            nodes.append({"node_id": nid, "state": r["state"], "reason_code": r["reason_code"], "boot_id": r["boot_id"],
+                          "capabilities": r["capabilities"], "fingerprint": self.pinned.get(nid), "profiles": profiles})
+        return {"outcome": "ok", "nodes": nodes}
+
+
+def agent_command_actions(deliveries: list) -> list:
+    """Agent side of a delivered command: a known request_id with the same digest is ignored, with another
+    digest it is a conflict and never started; a new one is started only when the digest the agent
+    recomputes from the payload equals Command.digest, otherwise it is rejected (reported REJECTED with
+    INTEGRITY_MISMATCH, never run)."""
+    seen: dict = {}
+    actions = []
+    for d in deliveries:
+        if d["request_id"] in seen:
+            same = seen[d["request_id"]] == d["digest"] or not RULE_SWITCHES["agent_digest_compared"]
+            actions.append("ignore" if same else "conflict")
+            continue
+        seen[d["request_id"]] = d["digest"]
+        if d["payload_digest"] != d["digest"] and RULE_SWITCHES["agent_digest_recomputed"]:
+            actions.append("reject")
+        else:
+            actions.append("start")
+    return actions
+
+
+# --- Profiles (docs/node-registry.md 7-9) ---
+
+def nearest_rank(sorted_samples: list, percent: int) -> int:
+    return sorted_samples[(len(sorted_samples) * percent + 99) // 100 - 1]
+
+
+def series_statistics(samples: list, profiling: dict):
+    """median/p95 by nearest rank and the unstable flag; None when there are fewer samples than required."""
+    if len(samples) < profiling["min_measured_iterations"]:
+        return None
+    xs = sorted(samples)
+    median, p95 = nearest_rank(xs, 50), nearest_rank(xs, 95)
+    spread = 100 * (p95 - median)
+    limit = profiling["unstable_spread_percent"] * median
+    unstable = spread > limit if RULE_SWITCHES["spread_strictly_above"] else spread >= limit
+    return {"median_us": median, "p95_us": p95, "unstable": unstable}
+
+
+FRESHNESS_FIELDS = {"device": ("device_type", "device_id"), "threads": ("cpu_threads",),
+                    "limits": ("ram_bytes", "vram_bytes"), "image": ("image_digest",),
+                    "task": ("task_hash", "model_hash", "data_hash", "dtype")}
+
+
+def profile_freshness(profiling: dict, profile: dict, current: dict) -> dict:
+    reasons = set()
+    if current["now_ms"] - profile["received_at_ms"] > profiling["freshness_ms"]:
+        reasons.add("age")
+    for reason, fields in FRESHNESS_FIELDS.items():
+        if reason == "threads" and not RULE_SWITCHES["freshness_threads_compared"]:
+            continue
+        if any(profile[f] != current[f] for f in fields):
+            reasons.add(reason)
+    return {"fresh": not reasons, "invalidated_by": sorted(reasons), "reason_code": "PROFILE_EXPIRED" if reasons else None}
+
+
+def device_selection(inp: dict) -> dict:
+    """21-DEVICE-AND-LOAD-POLICY 2 and S1 work item 8: which device profiles to measure (in order, one at a time)."""
+    policy, cuda = inp["policy"], inp["cuda"]
+    measure, excluded = [], []
+    cpu_ok = inp["cpu_fits_memory"]
+    cuda_ok = cuda == "usable" and inp["cuda_fits_memory"]
+    if policy in ("auto", "cpu"):
+        if cpu_ok:
+            measure.append("cpu")
+        else:
+            excluded.append({"device_type": "cpu", "reason_code": "MEMORY_BUDGET"})
+    if policy in ("auto", "cuda"):
+        if cuda_ok:
+            measure.append("cuda")
+        elif cuda == "unusable":
+            excluded.append({"device_type": "cuda", "reason_code": inp["cuda_reason_code"]})
+        elif cuda == "usable":
+            excluded.append({"device_type": "cuda", "reason_code": "MEMORY_BUDGET"})
+    if policy == "cuda" and not cuda_ok and not RULE_SWITCHES["cuda_policy_no_fallback"] and cpu_ok:
+        measure.append("cpu")  # self-test only: the forbidden silent fallback
+    reason = None
+    if not measure:
+        reason = "DEVICE_UNAVAILABLE" if policy == "cuda" and cuda != "usable" else "MEMORY_BUDGET"
+    return {"measure": measure, "excluded": excluded, "reason_code": reason}
+
+
+# --- Checks ---
+
+def _check_registry_params(reg: dict, ctx: dict, report: Report) -> None:
+    name = P_NODE_REGISTRY
+    rcs = ctx.get("reason_codes", {})
+    lim, prof, ident = reg["limits"], reg["profiling"], reg["identity"]
+    for key, want in SPEC_REGISTRY_LIMITS.items():
+        if lim[key] != want:
+            report.error(name, f"limits.{key} must be {want} (03-CONTRACTS 4 / 08-STAGE-1-DISCOVERY), found {lim[key]}")
+    if lim["command_poll_deadline_ms"] != lim["command_poll_hold_ms"] + lim["rpc_deadline_ms"]:
+        report.error(name, "limits.command_poll_deadline_ms must be command_poll_hold_ms + rpc_deadline_ms")
+    if not lim["heartbeat_interval_ms"] + lim["rpc_deadline_ms"] < lim["lease_ms"]:
+        report.error(name, "a heartbeat (interval + deadline) must fit into the lease")
+    waits = sum(min(lim["retry_backoff_initial_ms"] * 2 ** k, lim["retry_backoff_max_ms"]) for k in range(lim["max_retries"]))
+    if waits >= lim["lease_ms"] or lim["retry_backoff_initial_ms"] > lim["retry_backoff_max_ms"]:
+        report.error(name, "the retry backoff must stay below the lease and initial <= max")
+    if (ident["uri_san_prefix"], ident["operator_uri_san_prefix"]) != ("urn:sprut:node:", "urn:sprut:operator:"):
+        report.error(name, "identity prefixes must be urn:sprut:node: and urn:sprut:operator: (review #17 SEC-M2)")
+    if (ident["client_extended_key_usage"], ident["server_extended_key_usage"]) != ("clientAuth", "serverAuth"):
+        report.error(name, "peer certificates need EKU clientAuth, the coordinator certificate serverAuth (review #17 SEC-m1)")
+    for key, want in SPEC_PROFILING.items():
+        if prof[key] != want:
+            report.error(name, f"profiling.{key} must be {want} (08-STAGE-1-DISCOVERY), found {prof[key]}")
+    if prof["max_measured_iterations"] < prof["min_measured_iterations"]:
+        report.error(name, "profiling.max_measured_iterations must be >= min_measured_iterations")
+    if prof["global_batch"] % prof["local_batch_quantum"] or prof["local_batch_min"] % prof["local_batch_quantum"]:
+        report.error(name, "profiling.local_batch_quantum must divide global_batch and local_batch_min")
+    if prof["invalidated_by"] != sorted(set(FRESHNESS_FIELDS) | {"age"}):
+        report.error(name, f"profiling.invalidated_by must be {sorted(set(FRESHNESS_FIELDS) | {'age'})}")
+    if reg["device_types"] != ["cpu", "cuda"] or reg["device_policies"] != ["auto", "cpu", "cuda"]:
+        report.error(name, "device_types must be [cpu, cuda] and device_policies [auto, cpu, cuda] (21 2)")
+    checks = [c["check"] for c in reg["preflight_checks"]]
+    if checks != SPEC_PREFLIGHT_CHECKS:
+        report.error(name, f"preflight_checks must be {SPEC_PREFLIGHT_CHECKS} in this order, found {checks}")
+    for c in reg["preflight_checks"]:
+        if c["fails_with"] not in rcs:
+            report.error(name, f"preflight check {c['check']} fails with unknown reason code {c['fails_with']}")
+        if SPEC_PREFLIGHT_EVALUATED_BY.get(c["check"], c["evaluated_by"]) != c["evaluated_by"]:
+            report.error(name, f"preflight check {c['check']} must be evaluated_by "
+                               f"{SPEC_PREFLIGHT_EVALUATED_BY[c['check']]} (review #17 CR-2)")
+    errors = {(e["reason_code"], e["grpc_code"]) for e in reg["rpc_errors"]}
+    if errors != SPEC_RPC_ERRORS or len(errors) != len(reg["rpc_errors"]):
+        report.error(name, f"rpc_errors must be exactly {sorted(SPEC_RPC_ERRORS, key=str)}")
+    for rc, _ in errors:
+        if rc is not None and rc not in rcs:
+            report.error(name, f"rpc_errors uses unknown reason code {rc}")
+    if reg["retry_on_grpc_codes"] != SPEC_RETRY_CODES or {g for _, g in errors} & set(SPEC_RETRY_CODES):
+        report.error(name, f"retry_on_grpc_codes must be {SPEC_RETRY_CODES} and no rejection may use them")
+    rpcs = {r["name"]: r for r in reg["rpcs"]}
+    if len(rpcs) != len(reg["rpcs"]):
+        report.error(name, "duplicate rpc")
+    for rpc, retry in SPEC_RPC_RETRY.items():
+        if rpcs.get(rpc, {}).get("retry") != retry:
+            report.error(name, f"rpc {rpc} must have retry {retry}")
+        if rpcs.get(rpc, {}).get("caller") != SPEC_RPC_CALLER[rpc]:
+            report.error(name, f"rpc {rpc} must have caller {SPEC_RPC_CALLER[rpc]} (review #17 SEC-M2)")
+    for rpc, r in rpcs.items():
+        want = "command_poll_deadline_ms" if rpc == "PollCommands" else "rpc_deadline_ms"
+        if r["deadline"] != want:
+            report.error(name, f"rpc {rpc} must use deadline {want}")
+    report.ok()
+
+
+def _check_registry_bounds(reg: dict, ctx: dict, report: Report) -> None:
+    """Review #17 CR-1/SEC-M1: every repeated field of registry.proto is bounded, the bounds agree with the
+    profiling parameters, and the worst case of every request and response fits max_message_bytes."""
+    name = P_NODE_REGISTRY
+    proto = ctx.get("proto", {}).get(P_REGISTRY_PROTO, "")
+    msgs, enums = proto_messages(proto), proto_enums(proto)
+    b, prof = reg["bounds"], reg["profiling"]
+    seen = set()
+    for x in b["fields"]:
+        if x["field"] in seen:
+            report.error(name, f"bounds.fields: duplicate {x['field']}")
+        seen.add(x["field"])
+        msg, _, fname = x["field"].partition(".")
+        f = {n: (t, rep) for n, t, rep in msgs.get(msg, [])}.get(fname)
+        if f is None:
+            report.error(name, f"bounds.fields: {x['field']} is not a field of {P_REGISTRY_PROTO}")
+            continue
+        if ("max_items" in x) != f[1]:
+            report.error(name, f"bounds.fields: {x['field']}: max_items is required for repeated fields and only for them")
+        if ("max_bytes" in x or "max_code_points" in x) and f[0] != "string":
+            report.error(name, f"bounds.fields: {x['field']}: max_bytes/max_code_points only for strings")
+        if "max_code_points" in x and x["max_code_points"] * 4 > x.get("max_bytes", 0):
+            report.error(name, f"bounds.fields: {x['field']}: max_bytes must hold max_code_points of 4-byte UTF-8")
+    for msg, fields in msgs.items():
+        for fname, _, repeated in fields:
+            if repeated and "max_items" not in bound_of(reg, f"{msg}.{fname}"):
+                report.error(name, f"bounds.fields: repeated {msg}.{fname} has no max_items")
+
+    def items(field, key="max_items"):
+        return bound_of(reg, field).get(key)
+
+    mb, lb = items("ProfileTask.microbatches"), items("ProfileTask.local_batches")
+    want = {("TimingSeries.samples_us", "max_items"): prof["max_measured_iterations"],
+            ("TimingSeries.samples_us", "list_nodes_max_items"): 0,
+            ("ProfileTask.microbatches", "max_items"): len(prof["microbatches"]),
+            ("ProfileTask.local_batches", "max_items"): prof["global_batch"] // prof["local_batch_quantum"],
+            ("TaskProfile.series", "max_items"): (mb or 0) * (1 + 2 * (lb or 0)),
+            ("PollCommandsResponse.commands", "max_items"): 1,
+            ("NodeRecord.profiles", "max_items"): b["max_profiles_per_node"],
+            ("NodeRecord.excluded_devices", "max_items"): items("NodeCapabilities.devices"),
+            ("ProfileRecord.invalidated_by", "max_items"): len(prof["invalidated_by"])}
+    for (field, key), value in want.items():
+        if items(field, key) != value:
+            report.error(name, f"bounds.fields: {field} {key} must be {value}, found {items(field, key)}")
+    if (items("ReportPreflightRequest.checks") or 0) < len(reg["preflight_checks"]):
+        report.error(name, "bounds.fields: ReportPreflightRequest.checks must hold every preflight check")
+    event_text = ctx["schemas"].get(P_EVENT_SCHEMA, {}).get("properties", {}).get("message", {}).get("pattern")
+    if b["text_pattern"] != event_text:
+        report.error(name, "bounds.text_pattern must be the OperationEvent message pattern (review #17 SEC-m3)")
+    if b["formats"].get("node_id") != reg["identity"]["node_id_pattern"]:
+        report.error(name, "bounds.formats.node_id must be identity.node_id_pattern")
+    if b["max_safe_integer"] != 2 ** 53 - 1:
+        report.error(name, "bounds.max_safe_integer must be 2^53-1 (docs/canonical-json.md)")
+    max_bytes = reg["limits"]["max_message_bytes"]
+    for rpc, req, resp in proto_rpcs(proto).get("NodeRegistryService", []):
+        for m in (req, resp):
+            try:
+                size = worst_case_bytes(reg, msgs, enums, m, list_context=m == "ListNodesResponse")
+            except (ValueError, KeyError) as exc:
+                report.error(P_REGISTRY_PROTO, f"{rpc}: {m}: no worst-case size: {exc}")
+                continue
+            if size > max_bytes:
+                report.error(name, f"{rpc}: the worst case of {m} ({size} bytes) exceeds limits.max_message_bytes "
+                                   f"({max_bytes}) under bounds")
+            else:
+                report.ok()
+
+
+def _check_registry_proto(reg: dict, ctx: dict, report: Report) -> None:
+    proto = ctx.get("proto", {}).get(P_REGISTRY_PROTO)
+    common = ctx.get("proto", {}).get("proto/sprut/v1/common.proto", "")
+    if proto is None:
+        report.error(P_REGISTRY_PROTO, "missing")
+        return
+    services = proto_rpcs(proto)
+    rpcs = [r[0] for r in services.get("NodeRegistryService", [])]
+    if sorted(rpcs) != sorted(r["name"] for r in reg["rpcs"]):
+        report.error(P_REGISTRY_PROTO, f"the RPCs of NodeRegistryService {sorted(rpcs)} differ from "
+                                       f"{P_NODE_REGISTRY} rpcs {sorted(r['name'] for r in reg['rpcs'])}")
+    msgs = proto_messages(proto)
+    detail = proto_messages(common).get("RpcErrorDetail", [])
+    if ("reason_code", "string", False) not in detail:
+        report.error("proto/sprut/v1/common.proto", "RpcErrorDetail must carry `string reason_code`")
+    # common.proto convention: reason codes and states are strings.
+    for msg, fields in msgs.items():
+        for fname, ftype, _ in fields:
+            if (fname.endswith("reason_code") or fname == "state") and ftype != "string":
+                report.error(P_REGISTRY_PROTO, f"{msg}.{fname} must be a string (registry value)")
+    paging = {(f, t) for f, t, _ in msgs.get("ListNodesRequest", [])} | {(f, t) for f, t, _ in msgs.get("ListNodesResponse", [])}
+    if not {("page_size", "uint32"), ("page_token", "string"), ("next_page_token", "string")} <= paging:
+        report.error(P_REGISTRY_PROTO, "ListNodes must page: page_size, page_token and next_page_token (review #17 CR-1)")
+    vec = ctx["files"].get(P_PROFILE_TASK_HASH_VECTOR)
+    task = [f for f, _, _ in msgs.get("ProfileTask", [])]
+    if vec is None or vec.get("expected_kind") != "profile_task":
+        report.error(P_PROFILE_TASK_HASH_VECTOR, "the ProfileTask digest vector (expected_kind profile_task) is missing")
+    elif sorted(k for k in vec["input"] if k != "kind") != sorted(task):
+        report.error(P_PROFILE_TASK_HASH_VECTOR, f"the JSON form must have kind and exactly the ProfileTask fields {sorted(task)}")
+    elif vec["input"]["device_type"] not in reg["device_types"]:
+        report.error(P_PROFILE_TASK_HASH_VECTOR, "device_type of the JSON form must be a value of device_types")
+    report.ok()
+
+
+def _check_identity_vectors(reg: dict, ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_IDENTITY_VECTORS)
+    if vec is None or not validate_against(vec, "schemas/node-identity-vector.schema.json", P_IDENTITY_VECTORS, ctx, report):
+        if vec is None:
+            report.error(P_IDENTITY_VECTORS, "missing")
+        return
+    names, kinds = set(), set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"{P_IDENTITY_VECTORS}: cases[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(where, "duplicate case name")
+        names.add(case["name"])
+        pem = vec["certificates"].get(case["certificate"])
+        if pem is None:
+            report.error(where, f"unknown certificate {case['certificate']}")
+            continue
+        try:
+            der = pem_certificate_der(pem)
+        except ValueError as exc:
+            report.error(where, f"certificate does not decode: {exc}")
+            continue
+        got = identity_verdict(reg, der, case["caller"], case["request_node_id"], case["pinned_fingerprint"])
+        if got != case["expected"]:
+            report.error(where, f"expected {case['expected']}, the rule gives {got}")
+            continue
+        kinds.add((got["result"], got.get("grpc_code"), case["pinned_fingerprint"] is not None, got["role"], case["caller"]))
+        report.ok()
+    needs = {"no usable identity (UNAUTHENTICATED)": lambda k: k[1] == "UNAUTHENTICATED",
+             "pinned node with another certificate (T12)": lambda k: k[1] == "PERMISSION_DENIED" and k[2] and k[3] == "node",
+             "accepted pinned node": lambda k: k[0] == "accepted" and k[2] and k[3] == "node",
+             "accepted operator on an operator RPC": lambda k: k[0] == "accepted" and k[3] == "operator",
+             "node certificate on an operator RPC": lambda k: k[1] == "PERMISSION_DENIED" and k[3:] == ("node", "operator"),
+             "operator certificate on a node RPC": lambda k: k[1] == "PERMISSION_DENIED" and k[3:] == ("operator", "node")}
+    for label, pred in needs.items():
+        if not any(pred(k) for k in kinds):
+            report.error(P_IDENTITY_VECTORS, f"no case: {label}")
+
+
+def _check_scenarios(reg: dict, ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_SCENARIO_VECTORS)
+    machine = ctx.get("machines", {}).get("node_registry")
+    if vec is None or machine is None:
+        report.error(P_SCENARIO_VECTORS, "vectors or the node_registry machine missing")
+        return
+    if not validate_against(vec, "schemas/node-registry-scenario-vector.schema.json", P_SCENARIO_VECTORS, ctx, report):
+        return
+    names = [s["name"] for s in vec["scenarios"]]
+    if len(names) != len(set(names)):
+        report.error(P_SCENARIO_VECTORS, "duplicate scenario name")
+    for missing in sorted(SPEC_SCENARIOS - set(names)):
+        report.error(P_SCENARIO_VECTORS, f"required scenario {missing} is missing")
+    for s in vec["scenarios"]:
+        model = RegistryModel(reg, machine["pairs"], s.get("override"))
+        last = 0
+        for i, ev in enumerate(s["events"]):
+            where = f"{P_SCENARIO_VECTORS}: {s['name']} events[{i}] {ev['event']}"
+            if ev["at_ms"] < last:
+                report.error(where, "at_ms goes back (the fake clock is monotonic)")
+            last = ev["at_ms"]
+            got = model.apply(ev)
+            if got != ev["expected"]:
+                report.error(where, f"expected {json.dumps(ev['expected'])}, the model gives {json.dumps(got)}")
+                break
+            report.ok()
+        for e in model.errors:
+            report.error(f"{P_SCENARIO_VECTORS}: {s['name']}", e)
+
+
+def _check_request_limit_vectors(reg: dict, ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_REQUEST_LIMIT_VECTORS)
+    if vec is None:
+        report.error(P_REQUEST_LIMIT_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/request-limit-vector.schema.json", P_REQUEST_LIMIT_VECTORS, ctx, report):
+        return
+    proto = ctx.get("proto", {}).get(P_REGISTRY_PROTO, "")
+    msgs, enums = proto_messages(proto), proto_enums(proto)
+    names, covered = set(), set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"{P_REQUEST_LIMIT_VECTORS}: cases[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(where, "duplicate case name")
+        names.add(case["name"])
+        try:
+            got = field_limit_verdict(reg, msgs, enums, case["field"], case["value"])
+        except ValueError as exc:
+            report.error(where, str(exc))
+            continue
+        if got != case["expected"]:
+            report.error(where, f"expected {case['expected']}, the rule gives {got}")
+            continue
+        kind = next(iter(case["value"]))
+        covered.add((case["field"], kind, got))
+        covered.add((case["field"].partition(".")[2], kind, got))
+        report.ok()
+    needs = [(x["field"], "items" if "max_items" in x else "string", v) for x in reg["bounds"]["fields"] for v in ("valid", "invalid")]
+    needs += [(f, "string", "invalid") for f in reg["bounds"]["formats"]]
+    needs += [("ProfileTask.ram_bytes", "integer", "invalid"), ("ProfileTask.measured_iterations", "integer", "invalid"),
+              ("ProfileTask.deadline_ms", "integer", "invalid"), ("ProfileTask.device_type", "enum", "invalid"),
+              ("ProfileTask.microbatches", "values", "invalid"), ("ProfileTask.local_batches", "values", "invalid")]
+    for need in needs:
+        if need not in covered:
+            report.error(P_REQUEST_LIMIT_VECTORS, f"no {need[2]} case for {need[0]} ({need[1]})")
+
+
+def _check_agent_command_vectors(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_AGENT_COMMAND_VECTORS)
+    if vec is None:
+        report.error(P_AGENT_COMMAND_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/agent-command-vector.schema.json", P_AGENT_COMMAND_VECTORS, ctx, report):
+        return
+    for i, case in enumerate(vec["cases"]):
+        got = agent_command_actions(case["deliveries"])
+        if got != case["expected_actions"]:
+            report.error(P_AGENT_COMMAND_VECTORS, f"cases[{i}] {case['name']}: expected {case['expected_actions']}, rule gives {got}")
+        else:
+            report.ok()
+
+
+def _check_profile_vectors(reg: dict, ctx: dict, report: Report) -> None:
+    prof = reg["profiling"]
+    for path, schema in ((P_PROFILE_STAT_VECTORS, "profile-statistics-vector"), (P_FRESHNESS_VECTORS, "profile-freshness-vector"),
+                         (P_DEVICE_VECTORS, "device-selection-vector")):
+        vec = ctx["files"].get(path)
+        if vec is None:
+            report.error(path, "missing")
+            continue
+        if not validate_against(vec, f"schemas/{schema}.schema.json", path, ctx, report):
+            continue
+        seen = set()
+        for i, case in enumerate(vec["cases"]):
+            where = f"{path}: cases[{i}] {case['name']}"
+            if case["name"] in seen:
+                report.error(where, "duplicate case name")
+            seen.add(case["name"])
+            if path == P_PROFILE_STAT_VECTORS:
+                stats = [series_statistics(s, prof) for s in case["series_samples_us"]]
+                status = ("invalid" if any(x is None for x in stats)
+                          else "unstable" if any(x["unstable"] for x in stats) else "ok")
+                got = {"status": status, "series": stats}
+            elif path == P_FRESHNESS_VECTORS:
+                got = profile_freshness(prof, case["profile"], case["current"])
+            else:
+                got = device_selection(case["input"])
+                for d in got["excluded"]:
+                    if d["reason_code"] not in ctx.get("reason_codes", {}):
+                        report.error(where, f"unknown reason code {d['reason_code']}")
+            if got != case["expected"]:
+                report.error(where, f"expected {json.dumps(case['expected'])}, the rule gives {json.dumps(got)}")
+            else:
+                report.ok()
+
+
+def check_node_registry(ctx: dict, report: Report) -> None:
+    reg = ctx["files"].get(P_NODE_REGISTRY)
+    if reg is None:
+        report.error(P_NODE_REGISTRY, "missing")
+        return
+    if not validate_against(reg, "schemas/node-registry.schema.json", P_NODE_REGISTRY, ctx, report):
+        return
+    _check_registry_params(reg, ctx, report)
+    _check_registry_proto(reg, ctx, report)
+    _check_registry_bounds(reg, ctx, report)
+    _check_identity_vectors(reg, ctx, report)
+    _check_scenarios(reg, ctx, report)
+    _check_request_limit_vectors(reg, ctx, report)
+    _check_agent_command_vectors(ctx, report)
+    _check_profile_vectors(reg, ctx, report)
+
+
 def run_checks(ctx: dict, report: Report) -> None:
     check_version(ctx, report)
     check_schemas(ctx, report)
@@ -3948,6 +4971,7 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_diagnostic_protocol(ctx, report)
     check_diagnostic_cleanup(ctx, report)
     check_cli_outputs(ctx, report)
+    check_node_registry(ctx, report)
 
 
 # --------------------------------------------------------------------------
@@ -5501,6 +6525,109 @@ def _diagnostic_name_optional(ctx):
     profile["run_parameters"].remove("container_name")
 
 
+# 0.8.0 (sprut-contracts#17): node registry mutations.
+def _node_registry_set(section, key, value):
+    def apply(ctx):
+        ctx["files"][P_NODE_REGISTRY][section][key] = value
+    return apply
+
+
+def _preflight_reordered(ctx):
+    checks = ctx["files"][P_NODE_REGISTRY]["preflight_checks"]
+    checks[0], checks[2] = checks[2], checks[0]
+
+
+def _rpc_dropped(name):
+    def apply(ctx):
+        reg = ctx["files"][P_NODE_REGISTRY]
+        reg["rpcs"] = [r for r in reg["rpcs"] if r["name"] != name]
+    return apply
+
+
+def _heartbeat_retried(ctx):
+    for r in ctx["files"][P_NODE_REGISTRY]["rpcs"]:
+        if r["name"] == "Heartbeat":
+            r["retry"] = "idempotent"
+
+
+def _auth_rejected_as_precondition(ctx):
+    for e in ctx["files"][P_NODE_REGISTRY]["rpc_errors"]:
+        if e["grpc_code"] == "PERMISSION_DENIED":
+            e["grpc_code"] = "FAILED_PRECONDITION"
+
+
+def _proto_edit(old, new):
+    def apply(ctx):
+        assert old in ctx["proto"][P_REGISTRY_PROTO]
+        ctx["proto"][P_REGISTRY_PROTO] = ctx["proto"][P_REGISTRY_PROTO].replace(old, new, 1)
+    return apply
+
+
+def _client_view_profiling_registered(ctx):
+    _machine(ctx, "node_registry")["client_view"]["states"]["PROFILING"] = "REGISTERED"
+
+
+def _client_view_dropped(ctx):
+    del _machine(ctx, "node_registry")["client_view"]
+
+
+def _client_view_rejected_connecting(ctx):
+    _machine(ctx, "node_registry")["client_view"]["states"]["REJECTED"] = "CONNECTING"
+
+
+def _client_view_without_rejected(ctx):
+    del _machine(ctx, "node_registry")["client_view"]["states"]["REJECTED"]
+
+
+def _scenario_dropped(name):
+    def apply(ctx):
+        vec = ctx["files"][P_SCENARIO_VECTORS]
+        vec["scenarios"] = [s for s in vec["scenarios"] if s["name"] != name]
+    return apply
+
+
+def _certificate_tampered(ctx):
+    certs = ctx["files"][P_IDENTITY_VECTORS]["certificates"]
+    pem = certs["valid"]
+    i = pem.index("\n", 40) - 2
+    certs["valid"] = pem[:i] + ("A" if pem[i] != "A" else "B") + pem[i + 1:]
+
+
+
+def _bound_set(field, key, value):
+    def apply(ctx):
+        for x in ctx["files"][P_NODE_REGISTRY]["bounds"]["fields"]:
+            if x["field"] == field:
+                x[key] = value
+    return apply
+
+
+def _bound_dropped(field):
+    def apply(ctx):
+        b = ctx["files"][P_NODE_REGISTRY]["bounds"]
+        b["fields"] = [x for x in b["fields"] if x["field"] != field]
+    return apply
+
+
+def _bound_added(entry):
+    def apply(ctx):
+        ctx["files"][P_NODE_REGISTRY]["bounds"]["fields"].append(dict(entry))
+    return apply
+
+
+def _rpc_caller(rpc, caller):
+    def apply(ctx):
+        for r in ctx["files"][P_NODE_REGISTRY]["rpcs"]:
+            if r["name"] == rpc:
+                r["caller"] = caller
+    return apply
+
+
+def _rpc_error_message_echoes(ctx):
+    for e in ctx["files"][P_NODE_REGISTRY]["rpc_errors"]:
+        if e["grpc_code"] == "INVALID_ARGUMENT":
+            e["message"] = "invalid request: {field}"
+
 SELF_TEST_MUTATIONS = [
     # bootstrap: READY only after SMOKE_TEST (CF16)
     _add_edge("bootstrap", "PLAN_READY", "READY"),
@@ -5906,6 +7033,71 @@ SELF_TEST_MUTATIONS = [
     ("#9: a uk step title without the placeholder of en and ru", _uk_title_without_placeholder, "all"),
     ("#9: a reason code without its uk next action", _uk_reason_text_dropped, "machines"),
     ("#12: PROBING->REBOOT_REQUIRED removed", _without_edge("bootstrap", "PROBING", "REBOOT_REQUIRED"), "machines"),
+    # 0.8.0: sprut-contracts#17, the node registry
+    ("#17: lease of 30 s", _node_registry_set("limits", "lease_ms", 30000), "all"),
+    ("#17: heartbeat every 10 s", _node_registry_set("limits", "heartbeat_interval_ms", 10000), "all"),
+    ("#17: payload limit raised to 4 MiB", _node_registry_set("limits", "max_message_bytes", 4194304), "all"),
+    ("#17: profile freshness of 30 minutes", _node_registry_set("profiling", "freshness_ms", 1800000), "all"),
+    ("#17: microbatch set without 64", _node_registry_set("profiling", "microbatches", [8, 16, 32]), "all"),
+    ("#17: 20 measurements accepted", _node_registry_set("profiling", "min_measured_iterations", 20), "all"),
+    ("#17: preflight checks reordered", _preflight_reordered, "all"),
+    ("#17: ListNodes missing from the RPC table", _rpc_dropped("ListNodes"), "all"),
+    ("#17: Heartbeat retried automatically", _heartbeat_retried, "all"),
+    ("#17: AUTH_REJECTED sent as FAILED_PRECONDITION", _auth_rejected_as_precondition, "all"),
+    ("#17: ProfileTask field not in the digest form",
+     _proto_edit("  uint32 deadline_ms = 15;\n}", "  uint32 deadline_ms = 15;\n  uint32 priority = 16;\n}"), "all"),
+    ("#17: a reason code typed as an enum", _proto_edit("string reason_code = 17;", "ProfileStatus reason_code = 17;"), "all"),
+    ("#17: an RPC of the service missing from the registry", _proto_edit("  rpc ListNodes(", "  rpc GetNode(GetNodeRequest) returns (GetNodeResponse);\n  rpc ListNodes("), "all"),
+    ("#17: LEASE_EXPIRED removed", _drop_reason_code("LEASE_EXPIRED"), "all"),
+    ("#17: REJECTED->OFFLINE added (REJECTED loses its reason)", _add_edge("node_registry", "REJECTED", "OFFLINE")[1], "machines"),
+    ("#17: REGISTERED->PROFILING added (profile before preflight)", _add_edge("node_registry", "REGISTERED", "PROFILING")[1], "machines"),
+    ("#17: PROFILING->OFFLINE removed (lease does not end a profile)", _without_edge("node_registry", "PROFILING", "OFFLINE"), "machines"),
+    ("#17: client sees PROFILING as REGISTERED", _client_view_profiling_registered, "machines"),
+    ("#17: node_registry without client_view", _client_view_dropped, "machines"),
+    ("#17: identity: first of several URI SANs used", _switch_off("identity_exactly_one_uri"), "all"),
+    ("#17 T12: pinned fingerprint not compared", _switch_off("identity_pin_checked"), "all"),
+    ("#17 T10: the lease survives its last millisecond", _switch_off("lease_ends_at_boundary"), "all"),
+    ("#17 T11: an identical repeat register resets the node", _switch_off("repeat_register_keeps_state"), "all"),
+    ("#17: a stale heartbeat renews the lease", _switch_off("heartbeat_stale_ignored"), "all"),
+    ("#17 T14: a late report replaces the failed profile", _switch_off("late_report_ignored"), "all"),
+    ("#17: the agent ignores another digest under a known request_id", _switch_off("agent_digest_compared"), "all"),
+    ("#17: a spread of exactly 20% is unstable", _switch_off("spread_strictly_above"), "all"),
+    ("#17 T17: CPU threads not compared for freshness", _switch_off("freshness_threads_compared"), "all"),
+    ("#17 T18: cuda policy falls back to the CPU", _switch_off("cuda_policy_no_fallback"), "all"),
+    ("#17: no T12 scenario", _scenario_dropped("t12-foreign-certificate"), "all"),
+    ("#17: identity vectors without a pinned-certificate mismatch",
+     _vector_cases_dropped(P_IDENTITY_VECTORS, lambda c: c["pinned_fingerprint"] is not None and c["expected"]["result"] == "rejected"), "all"),
+    ("#17: a test-only certificate tampered", _certificate_tampered, "all"),
+    # review round 1 of #17
+    ("#17 SEC-M2: the caller role is not checked", _switch_off("identity_role_checked"), "all"),
+    ("#17 SEC-M2: ListNodes callable by node certificates", _rpc_caller("ListNodes", "node"), "all"),
+    ("#17 SEC-M2: no operator-role scenario", _scenario_dropped("operator-role"), "all"),
+    ("#17 SEC-m2: no foreign node_id carrier scenario", _scenario_dropped("foreign-node-id-carriers"), "all"),
+    ("#17 CR-2: the agent's versions entry is trusted", _switch_off("versions_from_coordinator"), "all"),
+    ("#17 CR-2: versions evaluated by the agent", lambda ctx: ctx["files"][P_NODE_REGISTRY]["preflight_checks"][0].update(evaluated_by="agent"), "all"),
+    ("#17 CR-1: every profile kept, not the latest per key", _switch_off("profile_retention_by_key"), "all"),
+    ("#17 CR-1: finished request_ids remembered without limit", _switch_off("request_ids_capped"), "all"),
+    ("#17 CR-1: no retention scenario", _scenario_dropped("profile-retention"), "all"),
+    ("#17 CR-1: raw samples in ListNodes", _bound_set("TimingSeries.samples_us", "list_nodes_max_items", 200), "all"),
+    ("#17 CR-1: 16 nodes per ListNodes page", _bound_set("ListNodesResponse.nodes", "max_items", 16), "all"),
+    ("#17 CR-1: samples bound above max_measured_iterations", _bound_set("TimingSeries.samples_us", "max_items", 100000), "all"),
+    ("#17 CR-1: backend_versions unbounded", _bound_dropped("WorkerEnvironment.backend_versions"), "all"),
+    ("#17 CR-1: 4096-byte strings", _node_registry_set("bounds", "max_string_bytes", 4096), "all"),
+    ("#17 CR-1: 500 measured iterations allowed", _node_registry_set("profiling", "max_measured_iterations", 500), "all"),
+    ("#17 CR-1: a 512 KiB TaskProfile string, ReportProfileRequest above max_message_bytes",
+     _bound_added({"field": "TaskProfile.dtype", "max_bytes": 524288}), "all"),
+    ("#17 CR-1: ListNodes without paging", _proto_edit("  string next_page_token = 2;\n", ""), "all"),
+    ("#17 CR-1: repeated counts not checked", _switch_off("bounds_items_checked"), "all"),
+    ("#17 SEC-m3: code points not checked", _switch_off("string_code_points_checked"), "all"),
+    ("#17 SEC-m3: free text may carry bidi controls", _node_registry_set("bounds", "text_pattern", "^.*$"), "all"),
+    ("#17 CR-5: ProfileTask integers above 2^53-1 accepted", _switch_off("profile_task_safe_integer"), "all"),
+    ("#17 CR-5: an UNSPECIFIED enum accepted", _switch_off("enum_unspecified_rejected"), "all"),
+    ("#17 SEC-m6: a status message echoes the request", _rpc_error_message_echoes, "all"),
+    ("#17 SEC-m7: the agent runs a payload that does not match its digest", _switch_off("agent_digest_recomputed"), "all"),
+    # qa of #17
+    ("#17 T13: a missing agent check counts as passed (not fail closed)", _switch_off("preflight_missing_fails"), "all"),
+    ("#17: client sees REJECTED as CONNECTING (a client-only state)", _client_view_rejected_connecting, "machines"),
+    ("#17: client_view does not map REJECTED", _client_view_without_rejected, "machines"),
 ]
 
 

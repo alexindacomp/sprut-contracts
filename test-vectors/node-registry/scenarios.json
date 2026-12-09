@@ -1,0 +1,3036 @@
+{
+ "description": "Coordinator registry scenarios on a fake monotonic clock (docs/node-registry.md sections 4-6; 08-STAGE-1-DISCOVERY T10-T14; schemas/node-registry-scenario-vector.schema.json). Node ids, boot ids, capabilities and fingerprints are opaque labels here; the identity rule itself is tested by test-vectors/node-identity/. lease_ms is 20000 (registry/node-registry.json).",
+ "scenarios": [
+  {
+   "name": "t10-two-nodes-and-lease-expiry",
+   "description": "T10: two mock agents on a fake monotonic clock are READY well within 30 s; node-b stops sending heartbeats after 5 s and is OFFLINE exactly lease_ms (20 s) after its last renewal, node-a stays READY.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-b",
+     "boot_id": "b1",
+     "capabilities": "caps-b",
+     "peer": {
+      "node_id": "node-b",
+      "fingerprint": "fp-b"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "preflight",
+     "node_id": "node-b",
+     "boot_id": "b1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "heartbeat",
+     "node_id": "node-b",
+     "boot_id": "b1",
+     "sequence": 1,
+     "note": "node-b's last heartbeat: lease until 25000",
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 10000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 2,
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 15000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 3,
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 20000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 4,
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 24999,
+     "event": "list",
+     "note": "1 ms before the lease ends",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       },
+       {
+        "node_id": "node-b",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "b1",
+        "capabilities": "caps-b",
+        "fingerprint": "fp-b",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 25000,
+     "event": "list",
+     "note": "the lease ends at last renewal + lease_ms",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       },
+       {
+        "node_id": "node-b",
+        "state": "OFFLINE",
+        "reason_code": "LEASE_EXPIRED",
+        "boot_id": "b1",
+        "capabilities": "caps-b",
+        "fingerprint": "fp-b",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 25000,
+     "event": "heartbeat",
+     "node_id": "node-b",
+     "boot_id": "b1",
+     "sequence": 2,
+     "note": "too late: the agent must register again",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "FAILED_PRECONDITION",
+      "reason_code": "LEASE_EXPIRED"
+     }
+    },
+    {
+     "at_ms": 25000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 5,
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "t11-repeated-register",
+   "description": "T11: RegisterNode repeated with the same boot_id and capabilities keeps the one record and its state; with the same boot_id and changed capabilities it is a new registration of the same record (back to REGISTERED, preflight again); the heartbeat sequence of the boot continues.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "note": "identical repeat (e.g. the response was lost): nothing changes",
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "note": "the repeat does not reset the sequence",
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": true
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 2,
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a2",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "note": "changed capabilities: READY -> OFFLINE -> REGISTERED in one call",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 3,
+     "note": "same boot: the sequence continues",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "REGISTERED",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a2",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "t12-foreign-certificate",
+   "description": "T12: the same node_id with another certificate is AUTH_REJECTED (PERMISSION_DENIED) and the pinned identity and the record are not overwritten; no usable identity is UNAUTHENTICATED; a request naming another node than the certificate is PERMISSION_DENIED.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a2",
+     "capabilities": "caps-x",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-x"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "list",
+     "note": "identity, boot and capabilities unchanged",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-x"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "peer": null,
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "UNAUTHENTICATED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-b",
+      "fingerprint": "fp-b"
+     },
+     "note": "the certificate is node-b's, the request names node-a",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "note": "the admitted certificate still works",
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "list",
+     "note": "node-b was never admitted",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "t13-preflight-rejected",
+   "description": "T13 (node level): a failed or missing preflight check gives a structured REJECTED with the reason code of the first failing check in registry order; REJECTED holds no lease and stays visible; only another boot_id or changed capabilities are evaluated again.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": false,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REJECTED",
+      "reason_code": "MEMORY_BUDGET"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "note": "REJECTED holds no lease",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "FAILED_PRECONDITION",
+      "reason_code": "LEASE_EXPIRED"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "note": "a repeat changes nothing",
+     "expected": {
+      "outcome": "ok",
+      "state": "REJECTED",
+      "reason_code": "MEMORY_BUDGET"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "note": "same boot and capabilities: still REJECTED",
+     "expected": {
+      "outcome": "ok",
+      "state": "REJECTED",
+      "reason_code": "MEMORY_BUDGET"
+     }
+    },
+    {
+     "at_ms": 30000,
+     "event": "list",
+     "note": "no lease expiry for REJECTED",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "REJECTED",
+        "reason_code": "MEMORY_BUDGET",
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 30000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a2",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "note": "changed capabilities are evaluated again",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 31000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": false,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": false
+     },
+     "note": "the first failing check in registry order wins",
+     "expected": {
+      "outcome": "ok",
+      "state": "REJECTED",
+      "reason_code": "VERSION_MISMATCH"
+     }
+    },
+    {
+     "at_ms": 32000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a2",
+     "capabilities": "caps-a2",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 33000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a2",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "note": "a missing check fails (fail closed)",
+     "expected": {
+      "outcome": "ok",
+      "state": "REJECTED",
+      "reason_code": "PEER_UNREACHABLE"
+     }
+    },
+    {
+     "at_ms": 34000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a3",
+     "capabilities": "caps-a2",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 34000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a3",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": false,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "note": "e.g. explicit cuda without a usable CUDA device",
+     "expected": {
+      "outcome": "ok",
+      "state": "REJECTED",
+      "reason_code": "DEVICE_UNAVAILABLE"
+     }
+    }
+   ]
+  },
+  {
+   "name": "heartbeat-sequence",
+   "description": "Heartbeat: the sequence is strictly increasing per (node_id, boot_id); an equal or older one is stale, ignored and does not renew the lease; a new boot_id (via RegisterNode) starts again; a heartbeat of the old boot is refused.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "stale": true
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 0,
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "stale": true
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 5,
+     "note": "gaps are allowed; lease until 24000",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 3,
+     "note": "stale: the lease stays at 24000",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "stale": true
+     }
+    },
+    {
+     "at_ms": 23999,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "REGISTERED",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 24000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 6,
+     "note": "the stale heartbeat did not renew the lease",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "FAILED_PRECONDITION",
+      "reason_code": "LEASE_EXPIRED"
+     }
+    },
+    {
+     "at_ms": 25000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a2",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "note": "returning node with a new boot",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 26000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a2",
+     "sequence": 1,
+     "note": "a new boot_id starts the sequence again",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 26000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 9,
+     "note": "the old boot is not registered",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "FAILED_PRECONDITION",
+      "reason_code": "LEASE_EXPIRED"
+     }
+    }
+   ]
+  },
+  {
+   "name": "version-mismatch-at-register",
+   "description": "RegisterNode with an unsupported NodeCapabilities schema_version is refused with VERSION_MISMATCH before anything is stored: no record, no pinned identity.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "schema_version": 2,
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "FAILED_PRECONDITION",
+      "reason_code": "VERSION_MISMATCH"
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": []
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-other"
+     },
+     "note": "the refused call pinned nothing",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "REGISTERED",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-other",
+        "profiles": []
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "profile-request-dedup",
+   "description": "03-CONTRACTS 3/4: a ProfileTask has a request_id and a digest; repeating it never creates a second benchmark, another digest under the same request_id is REQUEST_ID_CONFLICT; one command at a time; it is delivered again on every poll until reported; a report is recorded once.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "duplicate"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "ALREADY_EXISTS",
+      "reason_code": "REQUEST_ID_CONFLICT"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p2",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "note": "another command is outstanding",
+     "expected": {
+      "outcome": "refused"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "note": "READY -> PROFILING",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "note": "delivered again until reported; the agent deduplicates",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "PROFILING",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "status": "ok",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "ALREADY_EXISTS",
+      "reason_code": "REQUEST_ID_CONFLICT"
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p9",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "note": "never issued to this node",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "INVALID_ARGUMENT",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 6000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "expected": {
+      "outcome": "ok",
+      "report": "recorded"
+     }
+    },
+    {
+     "at_ms": 6000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 2,
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 7000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "expected": {
+      "outcome": "ok",
+      "report": "duplicate"
+     }
+    },
+    {
+     "at_ms": 7000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": []
+     }
+    },
+    {
+     "at_ms": 7000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "note": "never a second benchmark for p1",
+     "expected": {
+      "outcome": "duplicate"
+     }
+    },
+    {
+     "at_ms": 8000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p2",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 8000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "task-1",
+          "request_id": "p1",
+          "status": "ok",
+          "reason_code": null
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "t14-benchmark-timeout",
+   "description": "T14: a benchmark that does not report before its deadline is an unsuccessful profile (failed, BENCHMARK_FAILED); heartbeats keep the node live and it returns to READY; a late report is not used. A deadline above profile_deadline_max_ms is refused.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p0",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "deadline_ms": 120001,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "INVALID_ARGUMENT",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 30000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "note": "deadline at 31000",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 15000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "PROFILING",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 30000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 2,
+     "expected": {
+      "outcome": "ok",
+      "state": "PROFILING",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 30999,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "PROFILING",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 31000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "task-1",
+          "request_id": "p1",
+          "status": "failed",
+          "reason_code": "BENCHMARK_FAILED"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 32000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "expected": {
+      "outcome": "ok",
+      "report": "late"
+     }
+    },
+    {
+     "at_ms": 32000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 3,
+     "note": "the supervisor and the node stay alive",
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 32000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "task-1",
+          "request_id": "p1",
+          "status": "failed",
+          "reason_code": "BENCHMARK_FAILED"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "t14-benchmark-out-of-memory",
+   "description": "T14 and T13 (task level): a benchmark that ran out of memory is reported failed with MEMORY_BUDGET, a task that does not fit the node (another task hash or torch build) is reported rejected; both are recorded, never used for planning, and the node stays READY.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "failed",
+     "reason_code": "MEMORY_BUDGET",
+     "expected": {
+      "outcome": "ok",
+      "report": "recorded"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p2",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "deadline_ms": 120000,
+     "profile_key": "task-2",
+     "note": "another task: its own profile_key",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p2"
+      ]
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p2",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "status": "rejected",
+     "reason_code": "VERSION_MISMATCH",
+     "expected": {
+      "outcome": "ok",
+      "report": "recorded"
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "task-1",
+          "request_id": "p1",
+          "status": "failed",
+          "reason_code": "MEMORY_BUDGET"
+         },
+         {
+          "profile_key": "task-2",
+          "request_id": "p2",
+          "status": "rejected",
+          "reason_code": "VERSION_MISMATCH"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "drain-and-leave",
+   "description": "DrainNode stops new work (queued commands are cancelled); LeaveNode after release moves the record OFFLINE without a reason; both are idempotent; a later call of the same boot needs a new RegisterNode.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "drain",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "state": "DRAINING"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "drain",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "state": "DRAINING"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "note": "the queued command was cancelled",
+     "expected": {
+      "outcome": "ok",
+      "delivered": []
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p2",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "refused"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "DRAINING",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "leave",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "state": "OFFLINE"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "leave",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "note": "idempotent",
+     "expected": {
+      "outcome": "ok",
+      "state": "OFFLINE"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 2,
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "FAILED_PRECONDITION",
+      "reason_code": "LEASE_EXPIRED"
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "OFFLINE",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "note": "joining again is explicit",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "drain",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "note": "nothing to drain before READY",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED"
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "leave",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "state": "OFFLINE"
+     }
+    },
+    {
+     "at_ms": 6000,
+     "event": "drain",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "FAILED_PRECONDITION",
+      "reason_code": "LEASE_EXPIRED"
+     }
+    }
+   ]
+  },
+  {
+   "name": "leave-while-profiling",
+   "description": "LeaveNode during a benchmark: PROFILING -> DRAINING -> OFFLINE in one call; the benchmark counts as failed (BENCHMARK_FAILED); a report after leaving is refused.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "leave",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "state": "OFFLINE"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "FAILED_PRECONDITION",
+      "reason_code": "LEASE_EXPIRED"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "OFFLINE",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "task-1",
+          "request_id": "p1",
+          "status": "failed",
+          "reason_code": "BENCHMARK_FAILED"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "drain-while-profiling",
+   "description": "DrainNode during a benchmark: PROFILING -> DRAINING; the running benchmark stays tracked and delivered until reported; its report is recorded and the node stays DRAINING.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "drain",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "state": "DRAINING"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "unstable",
+     "expected": {
+      "outcome": "ok",
+      "report": "recorded"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "DRAINING",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "leave",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "state": "OFFLINE"
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "OFFLINE",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "task-1",
+          "request_id": "p1",
+          "status": "unstable",
+          "reason_code": null
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "new-boot-while-live",
+   "description": "RegisterNode with a new boot_id while the record is live (the agent's computer restarted before the lease ended): the previous registration ends (the running benchmark fails), the new one starts with a new sequence; calls of the old boot are refused; request_ids stay known.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 7,
+     "expected": {
+      "outcome": "ok",
+      "state": "PROFILING",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a2",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "note": "PROFILING -> OFFLINE -> REGISTERED",
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a2",
+     "sequence": 1,
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "stale": false
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "FAILED_PRECONDITION",
+      "reason_code": "LEASE_EXPIRED"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "REGISTERED",
+        "reason_code": null,
+        "boot_id": "a2",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "task-1",
+          "request_id": "p1",
+          "status": "failed",
+          "reason_code": "BENCHMARK_FAILED"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a2",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "duplicate"
+     }
+    }
+   ]
+  },
+  {
+   "name": "preflight-versions-from-coordinator",
+   "description": "Review #17 CR-2: the coordinator evaluates `versions` itself from the stored NodeCapabilities against its accepted set; a `versions` entry sent by the agent is ignored. 'Missing counts as failed' applies to the agent checks only.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true,
+      "versions": true
+     },
+     "coordinator_checks": {
+      "versions": false
+     },
+     "note": "the agent claims versions passed; the coordinator's verdict is false",
+     "expected": {
+      "outcome": "ok",
+      "state": "REJECTED",
+      "reason_code": "VERSION_MISMATCH"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "register",
+     "node_id": "node-b",
+     "boot_id": "b1",
+     "capabilities": "caps-b",
+     "peer": {
+      "node_id": "node-b",
+      "fingerprint": "fp-b"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "preflight",
+     "node_id": "node-b",
+     "boot_id": "b1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true,
+      "versions": false
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "note": "an agent-sent versions=false is ignored as well; the coordinator accepts caps-b",
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-role",
+   "description": "Review #17 SEC-M2: ListNodes needs an operator certificate (single URI SAN urn:sprut:operator:<name>); a node certificate gets PERMISSION_DENIED, no usable identity UNAUTHENTICATED; an operator certificate on a node RPC gets PERMISSION_DENIED and changes nothing.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "list",
+     "peer": {
+      "operator": "ops-1"
+     },
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "REGISTERED",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "list",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "note": "even the admitted node's own certificate",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "list",
+     "peer": null,
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "UNAUTHENTICATED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "register",
+     "node_id": "node-b",
+     "boot_id": "b1",
+     "capabilities": "caps-b",
+     "peer": {
+      "operator": "ops-1"
+     },
+     "note": "an operator certificate never registers a node",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "heartbeat",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "sequence": 1,
+     "peer": {
+      "operator": "ops-1"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "drain",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "peer": {
+      "operator": "ops-1"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "peer": {
+      "operator": "ops-1"
+     },
+     "note": "would move node-a to READY if accepted",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "peer": {
+      "operator": "ops-1"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "peer": {
+      "operator": "ops-1"
+     },
+     "note": "the identity is checked before the request",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "leave",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "peer": {
+      "operator": "ops-1"
+     },
+     "note": "would end node-a's registration if accepted",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "list",
+     "peer": {
+      "operator": "ops-1"
+     },
+     "note": "nothing changed; node-b not admitted",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "REGISTERED",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": []
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "foreign-node-id-carriers",
+   "description": "Review #17 SEC-m2: the node_id carrier of every node RPC (RegisterNode capabilities.node_id, ReportProfile profile.node_id, the node_id field of the others) must equal the certificate's node_id; records and request_ids are looked up by the certificate's node_id. node-b's certificate cannot report, poll or drain for node-a.",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-b",
+     "boot_id": "b1",
+     "capabilities": "caps-b",
+     "peer": {
+      "node_id": "node-b",
+      "fingerprint": "fp-b"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "task-1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "peer": {
+      "node_id": "node-b",
+      "fingerprint": "fp-b"
+     },
+     "note": "profile.node_id is node-a, the certificate is node-b's",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "peer": {
+      "node_id": "node-b",
+      "fingerprint": "fp-b"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "drain",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "peer": {
+      "node_id": "node-b",
+      "fingerprint": "fp-b"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "report_profile",
+     "node_id": "node-b",
+     "boot_id": "b1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "note": "node-b's own record has no command p1: request_ids are per certificate node_id",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "INVALID_ARGUMENT",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "expected": {
+      "outcome": "ok",
+      "report": "recorded"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "list",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "task-1",
+          "request_id": "p1",
+          "status": "ok",
+          "reason_code": null
+         }
+        ]
+       },
+       {
+        "node_id": "node-b",
+        "state": "REGISTERED",
+        "reason_code": null,
+        "boot_id": "b1",
+        "capabilities": "caps-b",
+        "fingerprint": "fp-b",
+        "profiles": []
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "profile-retention",
+   "override": {
+    "max_profiles_per_node": 2,
+    "max_remembered_request_ids": 3
+   },
+   "description": "Review #17 CR-1 (bounds lowered for the scenario: 2 profiles, 3 remembered request_ids): the registry keeps only the latest profile per profile_key and at most max_profiles_per_node keys (the least recently updated is dropped); it remembers at most max_remembered_request_ids finished request_ids (the oldest is forgotten, after which the same request_id is a new command).",
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "register",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "capabilities": "caps-a",
+     "peer": {
+      "node_id": "node-a",
+      "fingerprint": "fp-a"
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "REGISTERED",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 0,
+     "event": "preflight",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "checks": {
+      "cpu_gloo": true,
+      "memory": true,
+      "device": true,
+      "peer_route": true
+     },
+     "coordinator_checks": {
+      "versions": true
+     },
+     "expected": {
+      "outcome": "ok",
+      "state": "READY",
+      "reason_code": null
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "k1",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p1"
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "expected": {
+      "outcome": "ok",
+      "report": "recorded"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p2",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "k1",
+     "note": "the same task and device again",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p2"
+      ]
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p2",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "unstable",
+     "expected": {
+      "outcome": "ok",
+      "report": "recorded"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "list",
+     "note": "p2 replaced p1",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "k1",
+          "request_id": "p2",
+          "status": "unstable",
+          "reason_code": null
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p3",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "k2",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p3"
+      ]
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p3",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "expected": {
+      "outcome": "ok",
+      "report": "recorded"
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p4",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "deadline_ms": 120000,
+     "profile_key": "k3",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "poll",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "expected": {
+      "outcome": "ok",
+      "delivered": [
+       "p4"
+      ]
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p4",
+     "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+     "status": "ok",
+     "expected": {
+      "outcome": "ok",
+      "report": "recorded"
+     }
+    },
+    {
+     "at_ms": 4000,
+     "event": "list",
+     "note": "three keys, two kept: k1 (least recently updated) dropped",
+     "expected": {
+      "outcome": "ok",
+      "nodes": [
+       {
+        "node_id": "node-a",
+        "state": "READY",
+        "reason_code": null,
+        "boot_id": "a1",
+        "capabilities": "caps-a",
+        "fingerprint": "fp-a",
+        "profiles": [
+         {
+          "profile_key": "k2",
+          "request_id": "p3",
+          "status": "ok",
+          "reason_code": null
+         },
+         {
+          "profile_key": "k3",
+          "request_id": "p4",
+          "status": "ok",
+          "reason_code": null
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p2",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "deadline_ms": 120000,
+     "profile_key": "k1",
+     "note": "p2, p3, p4 are remembered",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "ALREADY_EXISTS",
+      "reason_code": "REQUEST_ID_CONFLICT"
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "enqueue_profile",
+     "node_id": "node-a",
+     "request_id": "p1",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "deadline_ms": 120000,
+     "profile_key": "k1",
+     "note": "p1 was forgotten: a new command",
+     "expected": {
+      "outcome": "queued"
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "report_profile",
+     "node_id": "node-a",
+     "boot_id": "a1",
+     "request_id": "p1",
+     "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+     "status": "ok",
+     "note": "queued, not yet delivered",
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "INVALID_ARGUMENT",
+      "reason_code": null
+     }
+    }
+   ]
+  }
+ ]
+}

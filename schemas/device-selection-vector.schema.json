@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/device-selection-vector.schema.json",
+  "title": "Device selection for profiling test vectors",
+  "description": "Format of test-vectors/task-profiles/device-selection.json (0.8.0, sprut-contracts#17; docs/node-registry.md section 9; 21-DEVICE-AND-LOAD-POLICY 2; 08-STAGE-1-DISCOVERY work item 8, T16, T18; reference device_selection). Input: the device policy, the CUDA state inside the worker (absent: no CUDA device; unusable: present but the real compute check failed, with its reason code; usable: verified) and whether the task fits the CPU and the CUDA memory budgets. expected: the device profiles to measure, in order and one at a time; the devices excluded with their reason (an absent device and a device the policy does not consider are not listed); and the reason code when nothing can be measured (cuda policy without a usable CUDA: DEVICE_UNAVAILABLE, never a CPU fallback; otherwise MEMORY_BUDGET).",
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "input", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "input": {
+            "type": "object",
+            "required": ["policy", "cuda", "cpu_fits_memory", "cuda_fits_memory"],
+            "additionalProperties": false,
+            "properties": {
+              "policy": {"enum": ["auto", "cpu", "cuda"]},
+              "cuda": {"enum": ["absent", "unusable", "usable"]},
+              "cuda_reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+              "cpu_fits_memory": {"type": "boolean"},
+              "cuda_fits_memory": {"type": "boolean"}
+            },
+            "if": {"properties": {"cuda": {"const": "unusable"}}, "required": ["cuda"]},
+            "then": {"required": ["cuda_reason_code"]},
+            "else": {"not": {"required": ["cuda_reason_code"]}}
+          },
+          "expected": {
+            "type": "object",
+            "required": ["measure", "excluded", "reason_code"],
+            "additionalProperties": false,
+            "properties": {
+              "measure": {"type": "array", "uniqueItems": true, "items": {"enum": ["cpu", "cuda"]}},
+              "excluded": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["device_type", "reason_code"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "device_type": {"enum": ["cpu", "cuda"]},
+                    "reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"}
+                  }
+                }
+              },
+              "reason_code": {"anyOf": [{"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"}, {"type": "null"}]}
+            }
+          }
+        }
+      }
+    }
+  }
+}

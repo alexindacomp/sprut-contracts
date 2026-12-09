@@ -20,3 +20,31 @@ jobs:
         run: python3 tools/validate.py
       - name: Self-test the validator against known-bad changes
         run: python3 tools/validate.py --self-test
+
+  protobuf:
+    # 0.8.0: buf lint and the breaking check start with the first gRPC service (S1).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      # Same buf version as sprut-coordinator tools/buf; checksum from the release's sha256.txt.
+      BUF_VERSION: "1.76.0"
+      BUF_SHA256: "a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # history and tags for the breaking check
+      - name: Install buf (pinned by checksum)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/buf" "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64"
+          echo "${BUF_SHA256}  $RUNNER_TEMP/buf" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/buf"
+      - name: buf lint
+        run: '"$RUNNER_TEMP/buf" lint'
+      - name: buf build
+        run: '"$RUNNER_TEMP/buf" build -o /dev/null'
+      - name: buf breaking against the previous release tag
+        run: |
+          base="$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^)"
+          echo "breaking check against $base"
+          "$RUNNER_TEMP/buf" breaking --against ".git#tag=${base}"

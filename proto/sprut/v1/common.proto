@@ -19,7 +19,10 @@
 // * This repository is not a Go module and sets no go_package: each consumer
 //   generates code inside its own module (buf managed mode, go_package_prefix
 //   or an M option). See README.md, "Consuming the contracts".
-// * gRPC services are introduced at stage S1; this file has none.
+// * gRPC services start at stage S1 (registry.proto, 0.8.0). A rejected RPC
+//   is a gRPC status whose google.rpc.Status details (grpc-status-details-bin)
+//   carry an RpcErrorDetail; registry/node-registry.json rpc_errors maps each
+//   reason code to its gRPC status code.
 syntax = "proto3";
 
 package sprut.v1;
@@ -81,4 +84,14 @@ message OperationProgress {
   string unit = 3;
   // Identifier of the plan step or sub-step being executed.
   string step = 4;
+}
+
+// Detail of a rejected gRPC call, packed as google.protobuf.Any
+// (type URL type.googleapis.com/sprut.v1.RpcErrorDetail) into the details of
+// google.rpc.Status (grpc-status-details-bin). The status code says how to
+// handle the call (retry or not); reason_code says why.
+message RpcErrorDetail {
+  // Code from registry/reason-codes.json; empty when the status has no
+  // registered reason (e.g. INVALID_ARGUMENT for a malformed request).
+  string reason_code = 1;
 }

@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/node-registry.schema.json",
+  "title": "Sprut node registry parameters",
+  "description": "Format of registry/node-registry.json (0.8.0, sprut-contracts#17; docs/node-registry.md): the limits and timing of the coordinator's registry API (03-CONTRACTS 4), the mTLS identity rule, the profiling parameters (08-STAGE-1-DISCOVERY), device types and policies (21-DEVICE-AND-LOAD-POLICY), the ordered preflight checks, the deadline and retry class of every RPC of NodeRegistryService and the gRPC status code of every rejection. Durations are milliseconds on the coordinator's monotonic clock unless stated otherwise.",
+  "type": "object",
+  "required": ["schema_version", "spec_refs", "limits", "identity", "profiling", "bounds", "device_types", "device_policies", "preflight_checks", "rpcs", "retry_on_grpc_codes", "rpc_errors"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "spec_refs": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "limits": {
+      "type": "object",
+      "required": ["heartbeat_interval_ms", "lease_ms", "rpc_deadline_ms", "command_poll_hold_ms", "command_poll_deadline_ms", "profile_deadline_max_ms", "max_message_bytes", "max_retries", "retry_backoff_initial_ms", "retry_backoff_max_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "heartbeat_interval_ms": {"description": "The agent sends a heartbeat this often.", "type": "integer", "minimum": 1},
+        "lease_ms": {"description": "A record is live while now < last renewal + lease_ms on the coordinator's monotonic clock.", "type": "integer", "minimum": 1},
+        "rpc_deadline_ms": {"description": "Client deadline of every unary RPC.", "type": "integer", "minimum": 1},
+        "command_poll_hold_ms": {"description": "The coordinator answers PollCommands at the latest after this time (empty when nothing arrived).", "type": "integer", "minimum": 1},
+        "command_poll_deadline_ms": {"description": "Client deadline of PollCommands: hold time plus rpc_deadline_ms.", "type": "integer", "minimum": 1},
+        "profile_deadline_max_ms": {"description": "Upper bound of ProfileTask.deadline_ms.", "type": "integer", "minimum": 1},
+        "max_message_bytes": {"description": "Largest request or response message (both directions).", "type": "integer", "minimum": 1},
+        "max_retries": {"description": "Automatic retries after the first call, only for RPCs whose retry class allows it.", "type": "integer", "minimum": 0},
+        "retry_backoff_initial_ms": {"description": "Backoff before the first retry; doubled per retry up to retry_backoff_max_ms; the wait is uniformly random in [0, backoff] (full jitter).", "type": "integer", "minimum": 1},
+        "retry_backoff_max_ms": {"type": "integer", "minimum": 1}
+      }
+    },
+    "identity": {
+      "type": "object",
+      "required": ["uri_san_prefix", "node_id_pattern", "operator_uri_san_prefix", "operator_name_pattern", "fingerprint_algorithm", "fingerprint_pattern", "client_extended_key_usage", "server_extended_key_usage"],
+      "additionalProperties": false,
+      "properties": {
+        "uri_san_prefix": {"const": "urn:sprut:node:"},
+        "node_id_pattern": {"description": "Canonical lowercase UUID (RFC 9562 text form).", "type": "string", "minLength": 1},
+        "fingerprint_algorithm": {"description": "sha256_leaf_der: lowercase hex SHA-256 of the DER bytes of the client leaf certificate.", "const": "sha256_leaf_der"},
+        "operator_uri_san_prefix": {"const": "urn:sprut:operator:"},
+        "operator_name_pattern": {"description": "Operator name in urn:sprut:operator:<name>, chosen by the operator when the cluster CA issues the operator certificate.", "type": "string", "minLength": 1},
+        "fingerprint_pattern": {"type": "string", "minLength": 1},
+        "client_extended_key_usage": {"description": "Every client leaf (node and operator) has this extended key usage and basicConstraints CA:FALSE.", "const": "clientAuth"},
+        "server_extended_key_usage": {"description": "The coordinator's leaf has this extended key usage.", "const": "serverAuth"}
+      }
+    },
+    "profiling": {
+      "type": "object",
+      "required": ["microbatches", "warmup_iterations", "min_measured_iterations", "max_measured_iterations", "local_batch_min", "local_batch_quantum", "global_batch", "freshness_ms", "unstable_spread_percent", "invalidated_by"],
+      "additionalProperties": false,
+      "properties": {
+        "microbatches": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
+        "warmup_iterations": {"type": "integer", "minimum": 0},
+        "min_measured_iterations": {"type": "integer", "minimum": 1},
+        "max_measured_iterations": {"description": "Upper bound of ProfileTask.measured_iterations; equals the max_items of TimingSeries.samples_us.", "type": "integer", "minimum": 1},
+        "local_batch_min": {"type": "integer", "minimum": 1},
+        "local_batch_quantum": {"type": "integer", "minimum": 1},
+        "global_batch": {"type": "integer", "minimum": 1},
+        "freshness_ms": {"description": "A profile is fresh while now - received_at <= freshness_ms (coordinator monotonic clock at receipt of the report).", "type": "integer", "minimum": 1},
+        "unstable_spread_percent": {"description": "A series is unstable when 100 * (p95 - median) > unstable_spread_percent * median.", "type": "integer", "minimum": 0},
+        "invalidated_by": {"description": "Closed vocabulary of the reasons a stored profile is not fresh (docs/node-registry.md 8), sorted.", "type": "array", "uniqueItems": true, "items": {"enum": ["age", "device", "image", "limits", "task", "threads"]}}
+      }
+    },
+    "bounds": {
+      "description": "0.8.0 rework: bounds of every message field. Every string is at most max_string_bytes UTF-8 bytes unless `fields` says otherwise and matches text_pattern (no control, zero-width, line-separator or bidi characters); a field whose name is in `formats` matches that pattern; every repeated field has max_items in `fields`; integers of a digest form are at most max_safe_integer. A violation is INVALID_ARGUMENT. Retention: the coordinator keeps the latest profile per (task_hash, model_hash, data_hash, dtype, device_type, device_id), at most max_profiles_per_node per node (the least recently updated is dropped), and remembers at most max_remembered_request_ids finished request_ids per node (the oldest finished is forgotten first).",
+      "type": "object",
+      "required": ["max_string_bytes", "max_safe_integer", "text_pattern", "max_profiles_per_node", "max_remembered_request_ids", "formats", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "max_string_bytes": {"type": "integer", "minimum": 1},
+        "max_safe_integer": {"type": "integer", "const": 9007199254740991},
+        "text_pattern": {"type": "string", "minLength": 1},
+        "max_profiles_per_node": {"type": "integer", "minimum": 1},
+        "max_remembered_request_ids": {"type": "integer", "minimum": 1},
+        "formats": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "properties": {
+              "field": {"type": "string", "pattern": "^[A-Z][A-Za-z0-9]*[.][a-z][a-z0-9_]*$"},
+              "max_items": {"type": "integer", "minimum": 0},
+              "list_nodes_max_items": {"description": "max_items inside a ListNodes response (raw samples are not part of the snapshot).", "type": "integer", "minimum": 0},
+              "max_bytes": {"type": "integer", "minimum": 1},
+              "max_code_points": {"type": "integer", "minimum": 1}
+            }
+          }
+        }
+      }
+    },
+    "device_types": {"type": "array", "uniqueItems": true, "items": {"enum": ["cpu", "cuda"]}},
+    "device_policies": {"type": "array", "uniqueItems": true, "items": {"enum": ["auto", "cpu", "cuda"]}},
+    "preflight_checks": {
+      "description": "Checks in evaluation order; REJECTED carries fails_with of the first failing (or missing) check.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["check", "evaluated_by", "fails_with", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "check": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+          "evaluated_by": {"enum": ["agent", "coordinator"]},
+          "fails_with": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+          "description": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "rpcs": {
+      "description": "Every RPC of NodeRegistryService (proto/sprut/v1/registry.proto). retry: never - not retried (the next periodic call replaces it); idempotent - a repeat has the same effect as one call; safe - read-only or without effect.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "caller", "deadline", "retry"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$"},
+          "caller": {"description": "Role whose certificate may call the RPC (docs/node-registry.md 2).", "enum": ["node", "operator"]},
+          "deadline": {"enum": ["rpc_deadline_ms", "command_poll_deadline_ms"]},
+          "retry": {"enum": ["never", "idempotent", "safe"]}
+        }
+      }
+    },
+    "retry_on_grpc_codes": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/grpc_code"}},
+    "rpc_errors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["reason_code", "grpc_code", "message", "when"],
+        "additionalProperties": false,
+        "properties": {
+          "reason_code": {"anyOf": [{"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"}, {"type": "null"}]},
+          "grpc_code": {"$ref": "#/$defs/grpc_code"},
+          "message": {"description": "The fixed gRPC status message; never echoes request fields, certificate contents, paths or internal errors (lowercase ASCII words only, no placeholders).", "type": "string", "pattern": "^[a-z]+( [a-z]+)*$"},
+          "when": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "grpc_code": {"enum": ["CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND", "ALREADY_EXISTS", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS", "UNAUTHENTICATED"]}
+  }
+}

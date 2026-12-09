@@ -1,0 +1,229 @@
+{
+ "description": "Which device profiles a node measures for a task under its device policy (docs/node-registry.md section 9; 21-DEVICE-AND-LOAD-POLICY 2; 08-STAGE-1-DISCOVERY work item 8, T16-T18; schemas/device-selection-vector.schema.json). Profiles are measured one after another, CPU first.",
+ "cases": [
+  {
+   "name": "t16-auto-without-gpu",
+   "note": "no NVIDIA is not a reason to reject a fit CPU; no CUDA capacity reaches the scheduler",
+   "input": {
+    "policy": "auto",
+    "cuda": "absent",
+    "cpu_fits_memory": true,
+    "cuda_fits_memory": false
+   },
+   "expected": {
+    "measure": [
+     "cpu"
+    ],
+    "excluded": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "t16-auto-cuda-check-fails",
+   "note": "the CPU profile is accepted with the explicit reason why CUDA is not used",
+   "input": {
+    "policy": "auto",
+    "cuda": "unusable",
+    "cuda_reason_code": "CUDA_UNAVAILABLE",
+    "cpu_fits_memory": true,
+    "cuda_fits_memory": false
+   },
+   "expected": {
+    "measure": [
+     "cpu"
+    ],
+    "excluded": [
+     {
+      "device_type": "cuda",
+      "reason_code": "CUDA_UNAVAILABLE"
+     }
+    ],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "t17-auto-measures-cpu-and-cuda-separately",
+   "input": {
+    "policy": "auto",
+    "cuda": "usable",
+    "cpu_fits_memory": true,
+    "cuda_fits_memory": true
+   },
+   "expected": {
+    "measure": [
+     "cpu",
+     "cuda"
+    ],
+    "excluded": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "auto-task-too-large-for-cpu",
+   "input": {
+    "policy": "auto",
+    "cuda": "usable",
+    "cpu_fits_memory": false,
+    "cuda_fits_memory": true
+   },
+   "expected": {
+    "measure": [
+     "cuda"
+    ],
+    "excluded": [
+     {
+      "device_type": "cpu",
+      "reason_code": "MEMORY_BUDGET"
+     }
+    ],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "auto-task-too-large-for-vram",
+   "input": {
+    "policy": "auto",
+    "cuda": "usable",
+    "cpu_fits_memory": true,
+    "cuda_fits_memory": false
+   },
+   "expected": {
+    "measure": [
+     "cpu"
+    ],
+    "excluded": [
+     {
+      "device_type": "cuda",
+      "reason_code": "MEMORY_BUDGET"
+     }
+    ],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "auto-nothing-fits",
+   "input": {
+    "policy": "auto",
+    "cuda": "absent",
+    "cpu_fits_memory": false,
+    "cuda_fits_memory": false
+   },
+   "expected": {
+    "measure": [],
+    "excluded": [
+     {
+      "device_type": "cpu",
+      "reason_code": "MEMORY_BUDGET"
+     }
+    ],
+    "reason_code": "MEMORY_BUDGET"
+   }
+  },
+  {
+   "name": "t18-cuda-without-usable-cuda",
+   "note": "no silent CPU fallback, although the CPU fits",
+   "input": {
+    "policy": "cuda",
+    "cuda": "unusable",
+    "cuda_reason_code": "CUDA_UNAVAILABLE",
+    "cpu_fits_memory": true,
+    "cuda_fits_memory": false
+   },
+   "expected": {
+    "measure": [],
+    "excluded": [
+     {
+      "device_type": "cuda",
+      "reason_code": "CUDA_UNAVAILABLE"
+     }
+    ],
+    "reason_code": "DEVICE_UNAVAILABLE"
+   }
+  },
+  {
+   "name": "t18-cuda-without-gpu",
+   "input": {
+    "policy": "cuda",
+    "cuda": "absent",
+    "cpu_fits_memory": true,
+    "cuda_fits_memory": false
+   },
+   "expected": {
+    "measure": [],
+    "excluded": [],
+    "reason_code": "DEVICE_UNAVAILABLE"
+   }
+  },
+  {
+   "name": "cuda-with-usable-cuda",
+   "input": {
+    "policy": "cuda",
+    "cuda": "usable",
+    "cpu_fits_memory": true,
+    "cuda_fits_memory": true
+   },
+   "expected": {
+    "measure": [
+     "cuda"
+    ],
+    "excluded": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "cuda-task-too-large-for-vram",
+   "input": {
+    "policy": "cuda",
+    "cuda": "usable",
+    "cpu_fits_memory": true,
+    "cuda_fits_memory": false
+   },
+   "expected": {
+    "measure": [],
+    "excluded": [
+     {
+      "device_type": "cuda",
+      "reason_code": "MEMORY_BUDGET"
+     }
+    ],
+    "reason_code": "MEMORY_BUDGET"
+   }
+  },
+  {
+   "name": "t18-cpu-with-usable-gpu",
+   "note": "the GPU is not considered",
+   "input": {
+    "policy": "cpu",
+    "cuda": "usable",
+    "cpu_fits_memory": true,
+    "cuda_fits_memory": true
+   },
+   "expected": {
+    "measure": [
+     "cpu"
+    ],
+    "excluded": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "cpu-task-too-large",
+   "input": {
+    "policy": "cpu",
+    "cuda": "absent",
+    "cpu_fits_memory": false,
+    "cuda_fits_memory": false
+   },
+   "expected": {
+    "measure": [],
+    "excluded": [
+     {
+      "device_type": "cpu",
+      "reason_code": "MEMORY_BUDGET"
+     }
+    ],
+    "reason_code": "MEMORY_BUDGET"
+   }
+  }
+ ]
+}

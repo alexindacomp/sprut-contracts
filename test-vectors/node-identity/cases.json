@@ -1,0 +1,296 @@
+{
+  "description": "mTLS identity rule (docs/node-registry.md 2; 08-STAGE-1-DISCOVERY T12; schemas/node-identity-vector.schema.json). TEST-ONLY self-signed certificates generated with openssl for these vectors (leaf profile: basicConstraints CA:FALSE, keyUsage digitalSignature, EKU clientAuth); their private keys were discarded and they are trusted by nothing; they are not a model of the cluster CA chain. Input: the client leaf certificate, the caller role of the RPC, the node_id named in the request (null for an operator RPC) and the fingerprint pinned for that node_id (null: unknown node). Output: the role and id of the single URI SAN (urn:sprut:node:<canonical lowercase UUID> or urn:sprut:operator:<name>; null when there is no usable one), the lowercase hex SHA-256 of the leaf DER, and accepted or rejected with the gRPC status and AUTH_REJECTED. Chain, EKU and validity-period checks belong to the TLS stack and are not part of these vectors.",
+  "test_only": true,
+  "certificates": {
+    "valid": "-----BEGIN CERTIFICATE-----\nMIICGTCCAcCgAwIBAgIUUN0KH5hkMqrVkzg+HJGzE5HL/3YwCgYIKoZIzj0EAwIw\nQDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxEzAR\nBgNVBAMMCnNwcnV0LW5vZGUwIBcNMjYxMjA4MjMyMjUzWhgPMjEyNjExMTQyMzIy\nNTNaMEAxKTAnBgNVBAoMIFNwcnV0IHRlc3QgZml4dHVyZSAobm90IHRydXN0ZWQp\nMRMwEQYDVQQDDApzcHJ1dC1ub2RlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nrKx4sOVv7Gy6ePuJ1s5BZlYwzOB4U3TLfPY6qpcitd47dWmzGgg5oA5zrCA/gUHX\nV4MeHj+DiitINpxB/odEXKOBlTCBkjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQE\nAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAjA+BgNVHREENzA1hjN1cm46c3BydXQ6\nbm9kZTozZjJiOGMxZS01ZDRhLTRlNmYtOWE3Yi0xYzJkM2U0ZjVhNmIwHQYDVR0O\nBBYEFMnrCzz7Jb49l6y7h1D8f96C1t4pMAoGCCqGSM49BAMCA0cAMEQCIGOiX6BL\nu3TlnvFfm4OqwwZm1OsQvZDC1DSYT0VvMVSwAiAk8cnBiJsh8/SNQuM/eG4unbme\nsH3jlfYlr60c7t1VCA==\n-----END CERTIFICATE-----\n",
+    "cn-ignored": "-----BEGIN CERTIFICATE-----\nMIICazCCAhKgAwIBAgIUZLrgbxIC9R77yAbVr0LJdrh+6PkwCgYIKoZIzj0EAwIw\naTEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxPDA6\nBgNVBAMMM3VybjpzcHJ1dDpub2RlOjllOGQ3YzZiLTVhNDktNDM4Mi1hNzE2LWY1\nZTRkM2MyYjFhMDAgFw0yNjEyMDgyMzIyNTRaGA8yMTI2MTExNDIzMjI1NFowaTEp\nMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxPDA6BgNV\nBAMMM3VybjpzcHJ1dDpub2RlOjllOGQ3YzZiLTVhNDktNDM4Mi1hNzE2LWY1ZTRk\nM2MyYjFhMDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEutLv4m62M19yU1Hg+r\nPDBYWLuXhfkAXYO4WJR5o8fECk9FGBPXqxFWe6jvzzxlBhiKbcGVKbPExVAEbOgN\n9OOjgZUwgZIwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAww\nCgYIKwYBBQUHAwIwPgYDVR0RBDcwNYYzdXJuOnNwcnV0Om5vZGU6M2YyYjhjMWUt\nNWQ0YS00ZTZmLTlhN2ItMWMyZDNlNGY1YTZiMB0GA1UdDgQWBBSFTvGM3nsH/y6h\nTTce1l2iZR0r+TAKBggqhkjOPQQDAgNHADBEAiAPhtWcrkrV2OMX+ZdwroztxBp/\n6SiqFgf/pzkEB52sRwIgdoYIcxh4+c2nj18GW0YRxsrleoikBpXuyFV60ndxctc=\n-----END CERTIFICATE-----\n",
+    "dns-and-uri": "-----BEGIN CERTIFICATE-----\nMIICLzCCAdWgAwIBAgIUBJNCOC79PXxb7wRBQIB1Vj6jzDUwCgYIKoZIzj0EAwIw\nQDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxEzAR\nBgNVBAMMCnNwcnV0LW5vZGUwIBcNMjYxMjA4MjMyMjU0WhgPMjEyNjExMTQyMzIy\nNTRaMEAxKTAnBgNVBAoMIFNwcnV0IHRlc3QgZml4dHVyZSAobm90IHRydXN0ZWQp\nMRMwEQYDVQQDDApzcHJ1dC1ub2RlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n9SDbadIC3cpq4E7CbJanVSLRA4ZUqRHVy6X0s7cHYWphf8m8y6gGd+8qYHbnjX0a\nqwL0JZY8vmhnKlibXt3T+KOBqjCBpzAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQE\nAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAjBTBgNVHREETDBKghNub2RlLWEuZXhh\nbXBsZS50ZXN0hjN1cm46c3BydXQ6bm9kZTozZjJiOGMxZS01ZDRhLTRlNmYtOWE3\nYi0xYzJkM2U0ZjVhNmIwHQYDVR0OBBYEFHRHhEpx6NRRhAlzqOVFD+a8mv6FMAoG\nCCqGSM49BAMCA0gAMEUCIFWKQXgh1cDUzRLZvHzeody+Ytk2QNFu+UOT6vU3VtIg\nAiEAqH2pZbxxmOL8HXKo/fSqTH+fVd0siU/EVq4q0vsUduM=\n-----END CERTIFICATE-----\n",
+    "no-san": "-----BEGIN CERTIFICATE-----\nMIICKzCCAdCgAwIBAgIUaJ/T7sSHG5YjV9LVAp/8iTseK2MwCgYIKoZIzj0EAwIw\naTEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxPDA6\nBgNVBAMMM3VybjpzcHJ1dDpub2RlOjNmMmI4YzFlLTVkNGEtNGU2Zi05YTdiLTFj\nMmQzZTRmNWE2YjAgFw0yNjEyMDgyMzIyNTRaGA8yMTI2MTExNDIzMjI1NFowaTEp\nMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxPDA6BgNV\nBAMMM3VybjpzcHJ1dDpub2RlOjNmMmI4YzFlLTVkNGEtNGU2Zi05YTdiLTFjMmQz\nZTRmNWE2YjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABF9WJMZt7OP+F6A/DaaL\niQLqi+NVpmlo1ByJ8sV5TZ6gUWH1mP8MVZisVFkmMfcPf5r91CHxFO/cSnNUcmKD\nyf2jVDBSMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoG\nCCsGAQUFBwMCMB0GA1UdDgQWBBTlmSIGP99RDwta2edJf+iapBZfXDAKBggqhkjO\nPQQDAgNJADBGAiEAjNlEpg2lIr13w1TDivPmK00g/ydeKmUmVBBH2FjPSDgCIQCI\nZ1ZQri6FmuYOWE/MUppd/n36NH8rPyMuIQZ7g8pgPw==\n-----END CERTIFICATE-----\n",
+    "dns-only": "-----BEGIN CERTIFICATE-----\nMIIB+DCCAZ6gAwIBAgIUVPrvXwP7KUQT9SvpAWqE/DpGhJEwCgYIKoZIzj0EAwIw\nQDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxEzAR\nBgNVBAMMCnNwcnV0LW5vZGUwIBcNMjYxMjA4MjMyMjU0WhgPMjEyNjExMTQyMzIy\nNTRaMEAxKTAnBgNVBAoMIFNwcnV0IHRlc3QgZml4dHVyZSAobm90IHRydXN0ZWQp\nMRMwEQYDVQQDDApzcHJ1dC1ub2RlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nP5DI5XRZqEfR7FKv4rvmgyPwOl/dUH9g+aROC7+aocV1PexrO+/aq3KTnC1wToqd\nNz7P6fcxZ2hW7l92W3I+/KN0MHIwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMC\nB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwIwHgYDVR0RBBcwFYITbm9kZS1hLmV4YW1w\nbGUudGVzdDAdBgNVHQ4EFgQU7ObgrBoOzE4tWCMzEc0YbOTZrcwwCgYIKoZIzj0E\nAwIDSAAwRQIhANIenPb0EmMhvVJoWZgrI+23oW9F7vuI5LXH6yfUy8BlAiA9QkXv\nZ64UqIPiMwlVsEIeoCCofgA2e4VwAdvNph5Zeg==\n-----END CERTIFICATE-----\n",
+    "two-node-uris": "-----BEGIN CERTIFICATE-----\nMIICTjCCAfWgAwIBAgIUbfwnnsnVS4ETFHDW2WVJ8bNUIukwCgYIKoZIzj0EAwIw\nQDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxEzAR\nBgNVBAMMCnNwcnV0LW5vZGUwIBcNMjYxMjA4MjMyMjU0WhgPMjEyNjExMTQyMzIy\nNTRaMEAxKTAnBgNVBAoMIFNwcnV0IHRlc3QgZml4dHVyZSAobm90IHRydXN0ZWQp\nMRMwEQYDVQQDDApzcHJ1dC1ub2RlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nLPz6rVK/C3HFW0zJBCvNwyr5NlWB+UEEHBxmYDE96qt1TRs+Vwpo3vRMlOWU9rOC\nb8wlJPVGxIsKlXs2qwuQD6OByjCBxzAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQE\nAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAjBzBgNVHREEbDBqhjN1cm46c3BydXQ6\nbm9kZTozZjJiOGMxZS01ZDRhLTRlNmYtOWE3Yi0xYzJkM2U0ZjVhNmKGM3Vybjpz\ncHJ1dDpub2RlOjllOGQ3YzZiLTVhNDktNDM4Mi1hNzE2LWY1ZTRkM2MyYjFhMDAd\nBgNVHQ4EFgQUapLyC//o7PAdHBspq/BQS7x1zWAwCgYIKoZIzj0EAwIDRwAwRAIg\ne7fuEctVujOD28842skdbHWUVT4VtGqJ/dcMHXANF+cCIA+C5cJXjMwykAxewhxD\neUGnPZX/ZBUQqTA68OnsxV8J\n-----END CERTIFICATE-----\n",
+    "node-and-other-uri": "-----BEGIN CERTIFICATE-----\nMIICMzCCAdqgAwIBAgIUPeRoHXGkH4ab2WmqFwitSNvHsZcwCgYIKoZIzj0EAwIw\nQDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxEzAR\nBgNVBAMMCnNwcnV0LW5vZGUwIBcNMjYxMjA4MjMyMjU0WhgPMjEyNjExMTQyMzIy\nNTRaMEAxKTAnBgNVBAoMIFNwcnV0IHRlc3QgZml4dHVyZSAobm90IHRydXN0ZWQp\nMRMwEQYDVQQDDApzcHJ1dC1ub2RlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nm6FpdASZWQnueICvux1zVV22kDzlQYVCUVFMiTdFVgE2TsD49CGRYDFIpDoFF1e3\nv0hPFrHnhqG66FiPRM7s86OBrzCBrDAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQE\nAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAjBYBgNVHREEUTBPhjN1cm46c3BydXQ6\nbm9kZTozZjJiOGMxZS01ZDRhLTRlNmYtOWE3Yi0xYzJkM2U0ZjVhNmKGGHNwaWZm\nZTovL3NwcnV0LnRlc3Qvbm9kZTAdBgNVHQ4EFgQUogTtZTWnYbYFbUD8KSeXFYad\nRHowCgYIKoZIzj0EAwIDRwAwRAIgV37HBGKTf9HvyyRMznK5JMBWzdlnZuiY78VO\nJfFxTeMCIBExAmOn4O8czRr94/VyhQL+UVkAQvoSGbbOl8gTZuLP\n-----END CERTIFICATE-----\n",
+    "uppercase-uuid": "-----BEGIN CERTIFICATE-----\nMIICGjCCAcCgAwIBAgIUby/rdAbkl1XKi/NPsixUsDbh/GgwCgYIKoZIzj0EAwIw\nQDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxEzAR\nBgNVBAMMCnNwcnV0LW5vZGUwIBcNMjYxMjA4MjMyMjU0WhgPMjEyNjExMTQyMzIy\nNTRaMEAxKTAnBgNVBAoMIFNwcnV0IHRlc3QgZml4dHVyZSAobm90IHRydXN0ZWQp\nMRMwEQYDVQQDDApzcHJ1dC1ub2RlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nHO4LQMxKeLXmwZwLv6dL//oUTN1nKw++sDLn2WxuKHviBDxdv3XK1rJSyhR/JUfR\nzMZ/n6hShV/d2uWOcwQSP6OBlTCBkjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQE\nAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAjA+BgNVHREENzA1hjN1cm46c3BydXQ6\nbm9kZTozRjJCOEMxRS01RDRBLTRFNkYtOUE3Qi0xQzJEM0U0RjVBNkIwHQYDVR0O\nBBYEFDPy5sjLT+aKzaAobIKNr61+N+FrMAoGCCqGSM49BAMCA0gAMEUCIQCHMthE\n3oopir46c1rFd88UW+6CaNEVaAez06TNsEA0WAIgKhIVy2KNo/c9TgX+daz8C1HX\nvIV8IIPMbaQkt4wehIM=\n-----END CERTIFICATE-----\n",
+    "other-prefix": "-----BEGIN CERTIFICATE-----\nMIICGjCCAcGgAwIBAgIUCKhiTKCucbvFDyaz8/8vgKoH9bswCgYIKoZIzj0EAwIw\nQDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxEzAR\nBgNVBAMMCnNwcnV0LW5vZGUwIBcNMjYxMjA4MjMyMjU0WhgPMjEyNjExMTQyMzIy\nNTRaMEAxKTAnBgNVBAoMIFNwcnV0IHRlc3QgZml4dHVyZSAobm90IHRydXN0ZWQp\nMRMwEQYDVQQDDApzcHJ1dC1ub2RlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nRMPkullYMzd6KTibM+jbFFi40DQUEjFdswHzkPP/yw4fVTmVwFPIVBXesaGQMTBu\nsrYjwG9YijPmDCNapiwrHKOBljCBkzAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQE\nAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAjA/BgNVHREEODA2hjR1cm46c3BydXQ6\nYWRtaW46M2YyYjhjMWUtNWQ0YS00ZTZmLTlhN2ItMWMyZDNlNGY1YTZiMB0GA1Ud\nDgQWBBRJxyc9Ardg7F8RV8hsj/U2J10OXjAKBggqhkjOPQQDAgNHADBEAiBBA8Tm\no/B0uz+9W6/8+a+BO7PybpClTcTCtCzktyhDYwIgRcSqXOn3wNkt0vNuhC1f4vHE\nXDd0x3M+DkvskQYxPFw=\n-----END CERTIFICATE-----\n",
+    "ip-as-node-id": "-----BEGIN CERTIFICATE-----\nMIICADCCAaagAwIBAgIUZwz8ME29AnQ1WSBR9qUbXTF1jIgwCgYIKoZIzj0EAwIw\nQDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxEzAR\nBgNVBAMMCnNwcnV0LW5vZGUwIBcNMjYxMjA4MjMyMjU0WhgPMjEyNjExMTQyMzIy\nNTRaMEAxKTAnBgNVBAoMIFNwcnV0IHRlc3QgZml4dHVyZSAobm90IHRydXN0ZWQp\nMRMwEQYDVQQDDApzcHJ1dC1ub2RlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nooh13KNyW5vpglQ/46Mq8b/8RMv8tUsuFWYuWc9sLtpPOAOy8Ugi012MCHh7a9GK\nReFzOcjrot2Xk4+zlBIFFaN8MHowDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMC\nB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwIwJgYDVR0RBB8wHYYbdXJuOnNwcnV0Om5v\nZGU6MTkyLjE2OC4xLjEwMB0GA1UdDgQWBBTOzQm5qe5xobg97GFOiAllvSA9BDAK\nBggqhkjOPQQDAgNIADBFAiAtUkCDo4kYyIpvb2cTYadhHVugeJY+RVoxdUPdyxya\nKAIhAO5H9b6tmOjpDlPG9xR7jpd7EUcfUsNi9JiLLbFtXoi3\n-----END CERTIFICATE-----\n",
+    "other-key-same-node": "-----BEGIN CERTIFICATE-----\nMIICGTCCAcCgAwIBAgIUQDPcDSd8vwaxEjjuT5f0UjJ0krAwCgYIKoZIzj0EAwIw\nQDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxEzAR\nBgNVBAMMCnNwcnV0LW5vZGUwIBcNMjYxMjA4MjMyMjU0WhgPMjEyNjExMTQyMzIy\nNTRaMEAxKTAnBgNVBAoMIFNwcnV0IHRlc3QgZml4dHVyZSAobm90IHRydXN0ZWQp\nMRMwEQYDVQQDDApzcHJ1dC1ub2RlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nAa3oVRuFN7wJVW8LIeV3kAGmXwIr0RAhHnElYZDWzfhaHSmO0A3Fxu/Z2dbOUznO\nhfq5VtlNtfX+ZaoR+CjabaOBlTCBkjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQE\nAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAjA+BgNVHREENzA1hjN1cm46c3BydXQ6\nbm9kZTozZjJiOGMxZS01ZDRhLTRlNmYtOWE3Yi0xYzJkM2U0ZjVhNmIwHQYDVR0O\nBBYEFCjY+BkaPvAO4d4HvX7UMatl0GzBMAoGCCqGSM49BAMCA0cAMEQCIAI5ximK\nrhoecUU0GXnptj4sHuAx0FFZYHcd+61ZrL+PAiAIDZG/OL+cJAiGNTvv3018ipkb\nFgb+EUq92SkhK/FmWQ==\n-----END CERTIFICATE-----\n",
+    "operator": "-----BEGIN CERTIFICATE-----\nMIICBDCCAaugAwIBAgIUYypuJ/GL7P3nAwx3iSz+0s02EpUwCgYIKoZIzj0EAwIw\nRDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxFzAV\nBgNVBAMMDnNwcnV0LW9wZXJhdG9yMCAXDTI2MTIwODIzMjI1NFoYDzIxMjYxMTE0\nMjMyMjU0WjBEMSkwJwYDVQQKDCBTcHJ1dCB0ZXN0IGZpeHR1cmUgKG5vdCB0cnVz\ndGVkKTEXMBUGA1UEAwwOc3BydXQtb3BlcmF0b3IwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASsN+H33elVXEPcryBt0cyV3dzeEiCA9cV1/czZrSi3JY28xfMUD91y\n7SnuZw0ydfkjF5/FXSmhpM1OQTi2KUkko3kwdzAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAjAjBgNVHREEHDAahhh1cm46\nc3BydXQ6b3BlcmF0b3I6b3BzLTEwHQYDVR0OBBYEFA85Dy8R640yTkzHneWGQ99d\nV5crMAoGCCqGSM49BAMCA0cAMEQCIHh2AdCSMRKReNl2B4XuR7G+dhJ6Zqw6zJfU\n/EhOCiGVAiA0NxMZYSfiC7G5VWSeffXPdAdHgwiNoIF4D7JLDAoQCg==\n-----END CERTIFICATE-----\n",
+    "operator-uppercase": "-----BEGIN CERTIFICATE-----\nMIICBjCCAaugAwIBAgIUUvwc1XHlyy/u18tFDvqoKhoOfvYwCgYIKoZIzj0EAwIw\nRDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxFzAV\nBgNVBAMMDnNwcnV0LW9wZXJhdG9yMCAXDTI2MTIwODIzMjI1NFoYDzIxMjYxMTE0\nMjMyMjU0WjBEMSkwJwYDVQQKDCBTcHJ1dCB0ZXN0IGZpeHR1cmUgKG5vdCB0cnVz\ndGVkKTEXMBUGA1UEAwwOc3BydXQtb3BlcmF0b3IwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAARnsntnDP094r/25jzThWGgin1BeBfVHGarWa3R+j6uUlKmGQRRBsSK\ntTvpfpjzGpPAeVpkGfnFruKUdQOUze8Fo3kwdzAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAjAjBgNVHREEHDAahhh1cm46\nc3BydXQ6b3BlcmF0b3I6T3BzLTEwHQYDVR0OBBYEFGpfTkXnlpBisuqkUvuMjJrz\nZqAuMAoGCCqGSM49BAMCA0kAMEYCIQCWRQV1ciiqbGrBIXBeTfK89F1retdM//s1\ndfZtYcDFrAIhANY6QXWs3CL28WGFExEPKoHZCv4yLsy+/sl64qXk0t1u\n-----END CERTIFICATE-----\n",
+    "operator-and-node": "-----BEGIN CERTIFICATE-----\nMIICOzCCAeKgAwIBAgIUOrMApQnWuyEJtiukA0Do8wJAUyEwCgYIKoZIzj0EAwIw\nRDEpMCcGA1UECgwgU3BydXQgdGVzdCBmaXh0dXJlIChub3QgdHJ1c3RlZCkxFzAV\nBgNVBAMMDnNwcnV0LW9wZXJhdG9yMCAXDTI2MTIwODIzMjI1NFoYDzIxMjYxMTE0\nMjMyMjU0WjBEMSkwJwYDVQQKDCBTcHJ1dCB0ZXN0IGZpeHR1cmUgKG5vdCB0cnVz\ndGVkKTEXMBUGA1UEAwwOc3BydXQtb3BlcmF0b3IwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAAQRJmiJObpfK8NAl8nVGBXqCAsbv5rfQaIaLXGpgf97uXkjg84LosHO\nA8lMDEzyrdAbQViyfC8tXuKHcYuqPDDIo4GvMIGsMAwGA1UdEwEB/wQCMAAwDgYD\nVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMCMFgGA1UdEQRRME+GGHVy\nbjpzcHJ1dDpvcGVyYXRvcjpvcHMtMYYzdXJuOnNwcnV0Om5vZGU6M2YyYjhjMWUt\nNWQ0YS00ZTZmLTlhN2ItMWMyZDNlNGY1YTZiMB0GA1UdDgQWBBQyB4TlufwuJmYo\n8+hhjMAc5pRByjAKBggqhkjOPQQDAgNHADBEAiBISaO1T4sxBcPyY2nNqLTBHHQ+\nllr6/YSNzeooBV6UEQIgH2tJBe4FHvHqJQ/KYYkDmgb8Z4iImNZPAnayRX08gEU=\n-----END CERTIFICATE-----\n"
+  },
+  "cases": [
+    {
+      "name": "first-admission",
+      "note": "unknown node_id: the fingerprint is pinned",
+      "certificate": "valid",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "accepted",
+        "role": "node",
+        "id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+        "certificate_fingerprint": "90e020206ce49e771a377f69328fed00a5d45f00275d16aab1bbaa5a103f62dc"
+      }
+    },
+    {
+      "name": "known-node-same-certificate",
+      "certificate": "valid",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": "90e020206ce49e771a377f69328fed00a5d45f00275d16aab1bbaa5a103f62dc",
+      "expected": {
+        "result": "accepted",
+        "role": "node",
+        "id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+        "certificate_fingerprint": "90e020206ce49e771a377f69328fed00a5d45f00275d16aab1bbaa5a103f62dc"
+      }
+    },
+    {
+      "name": "common-name-ignored",
+      "note": "the CN names another node; only the URI SAN counts",
+      "certificate": "cn-ignored",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "accepted",
+        "role": "node",
+        "id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+        "certificate_fingerprint": "85cab2920f9e0342530b86a16bb71f1c6230aa6f9b7f6adf2a5b580700a4e8a5"
+      }
+    },
+    {
+      "name": "dns-san-ignored",
+      "note": "SAN entries other than URI are ignored",
+      "certificate": "dns-and-uri",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "accepted",
+        "role": "node",
+        "id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+        "certificate_fingerprint": "613c0a5da9ec26ff0934138babb517f04492935a37417b45bc38efb8c6b2fb9e"
+      }
+    },
+    {
+      "name": "no-san",
+      "note": "the node id in the CN is not used",
+      "certificate": "no-san",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": null,
+        "id": null,
+        "certificate_fingerprint": "e15b9d78c7cb989d9c859727b775af2916e009a12c7d506215babdc3fe9939e3",
+        "grpc_code": "UNAUTHENTICATED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "dns-san-only",
+      "certificate": "dns-only",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": null,
+        "id": null,
+        "certificate_fingerprint": "301415c18f82dc69f94058e669df402a3ced52b254c4e7fda7fb7e0d178e958e",
+        "grpc_code": "UNAUTHENTICATED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "two-node-uri-sans",
+      "certificate": "two-node-uris",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": null,
+        "id": null,
+        "certificate_fingerprint": "ad0bcd88b41efd9fd4338df000075ba9a4b74f77d55ce5cd6aa9a8260a9390a0",
+        "grpc_code": "UNAUTHENTICATED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "node-uri-and-other-uri-san",
+      "note": "exactly one URI SAN in total",
+      "certificate": "node-and-other-uri",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": null,
+        "id": null,
+        "certificate_fingerprint": "ce713ef2f91034bf61baee24af033007820337bc7fd84b4c239da20e7e0e779d",
+        "grpc_code": "UNAUTHENTICATED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "uppercase-uuid",
+      "note": "node_id is the canonical lowercase form only",
+      "certificate": "uppercase-uuid",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": null,
+        "id": null,
+        "certificate_fingerprint": "975587e4c12cb4cad26296babf7657fa4b4899756cc9f4d96e3f882c24961b8f",
+        "grpc_code": "UNAUTHENTICATED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "other-urn-prefix",
+      "note": "neither urn:sprut:node: nor urn:sprut:operator:",
+      "certificate": "other-prefix",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": null,
+        "id": null,
+        "certificate_fingerprint": "0cc5ed2950da1860be9a81b708423bed6fed36411fa3c175e1dd02421cd8ee7e",
+        "grpc_code": "UNAUTHENTICATED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "ip-address-as-node-id",
+      "note": "an IP address is never a node_id",
+      "certificate": "ip-as-node-id",
+      "caller": "node",
+      "request_node_id": "192.168.1.10",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": null,
+        "id": null,
+        "certificate_fingerprint": "ed43c53c678bb9fa106457cd8867afed412b1533eaeeb60f99225bb392705c5e",
+        "grpc_code": "UNAUTHENTICATED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "request-names-another-node",
+      "certificate": "valid",
+      "caller": "node",
+      "request_node_id": "9e8d7c6b-5a49-4382-a716-f5e4d3c2b1a0",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": "node",
+        "id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+        "certificate_fingerprint": "90e020206ce49e771a377f69328fed00a5d45f00275d16aab1bbaa5a103f62dc",
+        "grpc_code": "PERMISSION_DENIED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "t12-known-node-other-certificate",
+      "note": "T12: the same node_id with another certificate; the pinned fingerprint is not overwritten",
+      "certificate": "other-key-same-node",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": "90e020206ce49e771a377f69328fed00a5d45f00275d16aab1bbaa5a103f62dc",
+      "expected": {
+        "result": "rejected",
+        "role": "node",
+        "id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+        "certificate_fingerprint": "412f0e883ced39b75896c43c7adcd1c92d93738cf4b42c1e1ec83ff555dfd25a",
+        "grpc_code": "PERMISSION_DENIED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "operator-lists-nodes",
+      "note": "ListNodes; operators are not pinned",
+      "certificate": "operator",
+      "caller": "operator",
+      "request_node_id": null,
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "accepted",
+        "role": "operator",
+        "id": "ops-1",
+        "certificate_fingerprint": "9840519cd0b4be83c88dba6402cddee83a3bc42d3789990befbb06fe945c3672"
+      }
+    },
+    {
+      "name": "operator-calls-node-rpc",
+      "note": "an operator certificate on RegisterNode/Heartbeat/...",
+      "certificate": "operator",
+      "caller": "node",
+      "request_node_id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": "operator",
+        "id": "ops-1",
+        "certificate_fingerprint": "9840519cd0b4be83c88dba6402cddee83a3bc42d3789990befbb06fe945c3672",
+        "grpc_code": "PERMISSION_DENIED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "node-calls-list-nodes",
+      "note": "a node certificate on ListNodes, even an admitted one",
+      "certificate": "valid",
+      "caller": "operator",
+      "request_node_id": null,
+      "pinned_fingerprint": "90e020206ce49e771a377f69328fed00a5d45f00275d16aab1bbaa5a103f62dc",
+      "expected": {
+        "result": "rejected",
+        "role": "node",
+        "id": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+        "certificate_fingerprint": "90e020206ce49e771a377f69328fed00a5d45f00275d16aab1bbaa5a103f62dc",
+        "grpc_code": "PERMISSION_DENIED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "operator-name-uppercase",
+      "note": "operator names are lowercase",
+      "certificate": "operator-uppercase",
+      "caller": "operator",
+      "request_node_id": null,
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": null,
+        "id": null,
+        "certificate_fingerprint": "8a4562e9310d10da01f05432e3272cf33253b4c6ba5a722b2fa39cfbf9655678",
+        "grpc_code": "UNAUTHENTICATED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    },
+    {
+      "name": "operator-and-node-uri-sans",
+      "note": "one certificate never carries both roles",
+      "certificate": "operator-and-node",
+      "caller": "operator",
+      "request_node_id": null,
+      "pinned_fingerprint": null,
+      "expected": {
+        "result": "rejected",
+        "role": null,
+        "id": null,
+        "certificate_fingerprint": "a99c04da5774efbd683267e53d26af7b5f776ae815b02a654f0d35fc78760b7e",
+        "grpc_code": "UNAUTHENTICATED",
+        "reason_code": "AUTH_REJECTED"
+      }
+    }
+  ]
+}

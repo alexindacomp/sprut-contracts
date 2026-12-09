@@ -1,0 +1,643 @@
+{
+ "description": "Bounds of node registry messages (docs/node-registry.md section 3; registry/node-registry.json bounds; schemas/request-limit-vector.schema.json). invalid: the coordinator answers INVALID_ARGUMENT with the fixed message, and an agent never hashes or runs such a ProfileTask. Strings are written with JSON escapes so that invisible characters stay visible.",
+ "cases": [
+  {
+   "name": "backend-versions-at-limit",
+   "field": "WorkerEnvironment.backend_versions",
+   "value": {
+    "items": 32
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "backend-versions-above-limit",
+   "field": "WorkerEnvironment.backend_versions",
+   "value": {
+    "items": 33
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "devices-at-limit",
+   "field": "NodeCapabilities.devices",
+   "value": {
+    "items": 16
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "devices-above-limit",
+   "field": "NodeCapabilities.devices",
+   "value": {
+    "items": 17
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "preflight-checks-at-limit",
+   "field": "ReportPreflightRequest.checks",
+   "value": {
+    "items": 16
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "preflight-checks-above-limit",
+   "field": "ReportPreflightRequest.checks",
+   "value": {
+    "items": 17
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "poll-commands-at-limit",
+   "field": "PollCommandsResponse.commands",
+   "value": {
+    "items": 1
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "poll-commands-above-limit",
+   "field": "PollCommandsResponse.commands",
+   "value": {
+    "items": 2
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "microbatches-count-at-limit",
+   "field": "ProfileTask.microbatches",
+   "value": {
+    "items": 4
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "microbatches-count-above-limit",
+   "field": "ProfileTask.microbatches",
+   "value": {
+    "items": 5
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "local-batches-count-at-limit",
+   "field": "ProfileTask.local_batches",
+   "value": {
+    "items": 32
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "local-batches-count-above-limit",
+   "field": "ProfileTask.local_batches",
+   "value": {
+    "items": 33
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "series-at-limit",
+   "field": "TaskProfile.series",
+   "value": {
+    "items": 260
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "series-above-limit",
+   "field": "TaskProfile.series",
+   "value": {
+    "items": 261
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "samples-at-limit",
+   "field": "TimingSeries.samples_us",
+   "value": {
+    "items": 200
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "samples-above-limit",
+   "field": "TimingSeries.samples_us",
+   "value": {
+    "items": 201
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "list-nodes-page-at-limit",
+   "field": "ListNodesResponse.nodes",
+   "value": {
+    "items": 2
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "list-nodes-page-above-limit",
+   "field": "ListNodesResponse.nodes",
+   "value": {
+    "items": 3
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "node-profiles-at-limit",
+   "field": "NodeRecord.profiles",
+   "value": {
+    "items": 16
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "node-profiles-above-limit",
+   "field": "NodeRecord.profiles",
+   "value": {
+    "items": 17
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "excluded-devices-at-limit",
+   "field": "NodeRecord.excluded_devices",
+   "value": {
+    "items": 16
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "excluded-devices-above-limit",
+   "field": "NodeRecord.excluded_devices",
+   "value": {
+    "items": 17
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "invalidated-by-at-limit",
+   "field": "ProfileRecord.invalidated_by",
+   "value": {
+    "items": 6
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "invalidated-by-above-limit",
+   "field": "ProfileRecord.invalidated_by",
+   "value": {
+    "items": 7
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "register-owner-label-64-cyrillic-code-points",
+   "note": "64 code points, 128 bytes",
+   "field": "RegisterNodeRequest.owner_label",
+   "value": {
+    "string": "\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "register-owner-label-65-code-points",
+   "field": "RegisterNodeRequest.owner_label",
+   "value": {
+    "string": "\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043bx"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "identity-owner-label-64-cyrillic-code-points",
+   "note": "64 code points, 128 bytes",
+   "field": "NodeIdentity.owner_label",
+   "value": {
+    "string": "\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "identity-owner-label-65-code-points",
+   "field": "NodeIdentity.owner_label",
+   "value": {
+    "string": "\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043b\u0423\u0437\u0435\u043bx"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "owner-label-four-byte-characters",
+   "note": "64 code points of 4 bytes: exactly max_bytes",
+   "field": "RegisterNodeRequest.owner_label",
+   "value": {
+    "string": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "owner-label-bidi-override",
+   "note": "review #17 SEC-m3: no bidi controls",
+   "field": "RegisterNodeRequest.owner_label",
+   "value": {
+    "string": "node\u202eabc"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "owner-label-zero-width",
+   "field": "NodeIdentity.owner_label",
+   "value": {
+    "string": "no\u200bde"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "owner-label-newline",
+   "field": "RegisterNodeRequest.owner_label",
+   "value": {
+    "string": "line1\nline2"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "preflight-detail-256-code-points",
+   "note": "512 bytes",
+   "field": "PreflightCheck.detail",
+   "value": {
+    "string": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "preflight-detail-257-code-points",
+   "field": "PreflightCheck.detail",
+   "value": {
+    "string": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "preflight-detail-control-character",
+   "field": "PreflightCheck.detail",
+   "value": {
+    "string": "out\u001b[31m"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "plain-string-256-bytes",
+   "note": "bounds.max_string_bytes",
+   "field": "HostEnvironment.os_version",
+   "value": {
+    "string": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "plain-string-257-bytes",
+   "field": "HostEnvironment.os_version",
+   "value": {
+    "string": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "node-id-canonical",
+   "field": "HeartbeatRequest.node_id",
+   "value": {
+    "string": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "node-id-uppercase",
+   "field": "HeartbeatRequest.node_id",
+   "value": {
+    "string": "3F2B8C1E-5D4A-4E6F-9A7B-1C2D3E4F5A6B"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "boot-id-uuid",
+   "field": "HeartbeatRequest.boot_id",
+   "value": {
+    "string": "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "boot-id-not-a-uuid",
+   "field": "HeartbeatRequest.boot_id",
+   "value": {
+    "string": "boot-1"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "boot-id-empty",
+   "field": "NodeCapabilities.boot_id",
+   "value": {
+    "string": ""
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "request-id-plain",
+   "field": "Command.request_id",
+   "value": {
+    "string": "profile:2026-12-09.1"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "request-id-128-characters",
+   "field": "Command.request_id",
+   "value": {
+    "string": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "request-id-129-characters",
+   "field": "Command.request_id",
+   "value": {
+    "string": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "request-id-with-space",
+   "field": "TaskProfile.request_id",
+   "value": {
+    "string": "p 1"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "digest-uppercase-hex",
+   "field": "Command.digest",
+   "value": {
+    "string": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "benchmark-config-hash-short",
+   "field": "TaskProfile.benchmark_config_hash",
+   "value": {
+    "string": "111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "certificate-fingerprint-with-colons",
+   "field": "NodeIdentity.certificate_fingerprint",
+   "value": {
+    "string": "ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab:ab"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "image-digest-tag",
+   "field": "ProfileTask.image_digest",
+   "value": {
+    "string": "sprut/worker:latest"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "image-digest-pinned",
+   "field": "ProfileTask.image_digest",
+   "value": {
+    "string": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "profile-task-ram-max-safe-integer",
+   "field": "ProfileTask.ram_bytes",
+   "value": {
+    "integer": 9007199254740991
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "profile-task-ram-above-max-safe-integer",
+   "note": "review #17 CR-5: not representable in the canonical JSON form; never hashed",
+   "field": "ProfileTask.ram_bytes",
+   "value": {
+    "integer": 9007199254740992
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "profile-task-vram-above-max-safe-integer",
+   "field": "ProfileTask.vram_bytes",
+   "value": {
+    "integer": 18446744073709551615
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "task-profile-ram-above-max-safe-integer",
+   "note": "a measured value, not a digest input",
+   "field": "TaskProfile.ram_bytes",
+   "value": {
+    "integer": 9007199254740992
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "measured-iterations-29",
+   "field": "ProfileTask.measured_iterations",
+   "value": {
+    "integer": 29
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "measured-iterations-30",
+   "field": "ProfileTask.measured_iterations",
+   "value": {
+    "integer": 30
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "measured-iterations-200",
+   "field": "ProfileTask.measured_iterations",
+   "value": {
+    "integer": 200
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "measured-iterations-201",
+   "field": "ProfileTask.measured_iterations",
+   "value": {
+    "integer": 201
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "deadline-zero",
+   "field": "ProfileTask.deadline_ms",
+   "value": {
+    "integer": 0
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "deadline-at-maximum",
+   "field": "ProfileTask.deadline_ms",
+   "value": {
+    "integer": 120000
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "deadline-above-maximum",
+   "field": "ProfileTask.deadline_ms",
+   "value": {
+    "integer": 120001
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "uint32-overflow",
+   "field": "ProfileTask.cpu_threads",
+   "value": {
+    "integer": 4294967296
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "microbatches-full-set",
+   "field": "ProfileTask.microbatches",
+   "value": {
+    "values": [
+     8,
+     16,
+     32,
+     64
+    ]
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "microbatches-unknown-size",
+   "field": "ProfileTask.microbatches",
+   "value": {
+    "values": [
+     8,
+     12
+    ]
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "microbatches-empty",
+   "field": "ProfileTask.microbatches",
+   "value": {
+    "values": []
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "microbatches-repeated",
+   "field": "ProfileTask.microbatches",
+   "value": {
+    "values": [
+     8,
+     8
+    ]
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "local-batches-valid",
+   "field": "ProfileTask.local_batches",
+   "value": {
+    "values": [
+     8,
+     16,
+     256
+    ]
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "local-batches-not-multiple-of-8",
+   "field": "ProfileTask.local_batches",
+   "value": {
+    "values": [
+     12
+    ]
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "local-batches-above-global-batch",
+   "field": "ProfileTask.local_batches",
+   "value": {
+    "values": [
+     264
+    ]
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "local-batches-zero",
+   "field": "ProfileTask.local_batches",
+   "value": {
+    "values": [
+     0
+    ]
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "device-type-cuda",
+   "field": "ProfileTask.device_type",
+   "value": {
+    "enum": "DEVICE_TYPE_CUDA"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "device-type-unspecified",
+   "note": "review #17 CR-5: never hashed",
+   "field": "ProfileTask.device_type",
+   "value": {
+    "enum": "DEVICE_TYPE_UNSPECIFIED"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "profile-status-unspecified",
+   "field": "TaskProfile.status",
+   "value": {
+    "enum": "PROFILE_STATUS_UNSPECIFIED"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "device-policy-unspecified",
+   "field": "NodeCapabilities.device_policy",
+   "value": {
+    "enum": "DEVICE_POLICY_UNSPECIFIED"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "timing-metric-unspecified",
+   "field": "TimingSeries.metric",
+   "value": {
+    "enum": "TIMING_METRIC_UNSPECIFIED"
+   },
+   "expected": "invalid"
+  }
+ ]
+}

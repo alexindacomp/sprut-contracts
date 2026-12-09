@@ -275,6 +275,55 @@
       ]
     },
     {
+      "id": "node_registry",
+      "kind": "lifecycle",
+      "title": "Record of a node in the coordinator's registry (coordinator side; the agent/client view is node_status)",
+      "spec_refs": ["08-STAGE-1-DISCOVERY 1", "08-STAGE-1-DISCOVERY 4", "08-STAGE-1-DISCOVERY T10", "08-STAGE-1-DISCOVERY T11", "08-STAGE-1-DISCOVERY T13", "08-STAGE-1-DISCOVERY T14", "03-CONTRACTS 3", "03-CONTRACTS 4", "CF42", "sprut-contracts docs/node-registry.md"],
+      "semantics": {
+        "ru": "Состояние записи узла у координатора. Запись создаётся в REGISTERED первым принятым RegisterNode (initial); до этого у координатора записи нет, клиент в это время в CONNECTING. Живые состояния (REGISTERED, PROFILING, READY, BUSY, DRAINING) держат lease: запись жива, пока монотонное время координатора меньше времени последнего продления плюс lease_ms (registry/node-registry.json); по истечении lease любое живое состояние переходит в OFFLINE с LEASE_EXPIRED. OFFLINE и REJECTED — состояния покоя (terminal) без lease; из них выходит только RegisterNode. REJECTED — отказ preflight с кодом причины первой непройденной проверки; повтор RegisterNode с тем же boot_id и теми же capabilities оставляет REJECTED, другой boot_id или изменённые capabilities дают новую оценку (REJECTED → REGISTERED). RegisterNode с другим boot_id или capabilities при живой записи сначала завершает прежнюю регистрацию (→ OFFLINE), затем начинает новую (OFFLINE → REGISTERED) в одном вызове. PROFILING — узлу доставлен ProfileTask; завершается отчётом или истечением срока benchmark (профиль неуспешен, узел остаётся живым, T14). Несовместимость конкретной задачи (другой task hash, сборка torch, мало памяти для этой задачи) — это результат REJECTED профиля, а не состояние узла. BUSY — попытка обучения (S3). client_view задаёт, как каждое состояние видит клиент (node_status).",
+        "en": "State of a node's record at the coordinator. The record is created in REGISTERED by the first accepted RegisterNode (initial); before that the coordinator has no record and the client is CONNECTING. The live states (REGISTERED, PROFILING, READY, BUSY, DRAINING) hold a lease: the record is live while the coordinator's monotonic time is below the last renewal plus lease_ms (registry/node-registry.json); when the lease ends every live state moves to OFFLINE with LEASE_EXPIRED. OFFLINE and REJECTED are resting (terminal) states without a lease; only RegisterNode leaves them. REJECTED is a failed preflight with the reason code of the first failing check; repeating RegisterNode with the same boot_id and capabilities keeps REJECTED, another boot_id or changed capabilities are evaluated again (REJECTED -> REGISTERED). RegisterNode with another boot_id or capabilities while the record is live first ends the previous registration (-> OFFLINE) and then starts the new one (OFFLINE -> REGISTERED) in the same call. PROFILING: a ProfileTask was delivered; it ends with a report or when the benchmark deadline passes (an unsuccessful profile; the node stays live, T14). An incompatibility of one task (another task hash, torch build, too little memory for this task) is a REJECTED profile result, not a node state. BUSY is a training attempt (S3). client_view says how the client sees each state (node_status).",
+        "uk": "Стан запису вузла в координатора. Запис створюється в REGISTERED першим прийнятим RegisterNode (initial); до цього в координатора запису немає, клієнт у цей час у CONNECTING. Живі стани (REGISTERED, PROFILING, READY, BUSY, DRAINING) тримають lease: запис живий, доки монотонний час координатора менший за час останнього продовження плюс lease_ms (registry/node-registry.json); після закінчення lease будь-який живий стан переходить в OFFLINE з LEASE_EXPIRED. OFFLINE і REJECTED — стани спокою (terminal) без lease; з них виводить лише RegisterNode. REJECTED — відмова preflight з кодом причини першої непройденої перевірки; повтор RegisterNode з тим самим boot_id і тими самими capabilities залишає REJECTED, інший boot_id або змінені capabilities оцінюються знову (REJECTED → REGISTERED). RegisterNode з іншим boot_id або capabilities за живого запису спочатку завершує попередню реєстрацію (→ OFFLINE), потім починає нову (OFFLINE → REGISTERED) в одному виклику. PROFILING — вузлу доставлено ProfileTask; завершується звітом або закінченням строку benchmark (профіль неуспішний, вузол залишається живим, T14). Несумісність конкретного завдання (інший task hash, збірка torch, замало пам’яті для цього завдання) — це результат REJECTED профілю, а не стан вузла. BUSY — спроба навчання (S3). client_view задає, як кожен стан бачить клієнт (node_status)."
+      },
+      "decisions": [
+        {"ref": "sprut-contracts#17 D1", "date": "2026-12-09", "decided_by": "orchestrator", "text": "node_status stays the agent/client view (CF42). The coordinator keeps its own node_registry machine with REGISTERED, PROFILING, READY, BUSY, DRAINING, OFFLINE and REJECTED (08-STAGE-1-DISCOVERY work item 1) and a client_view mapping to node_status."},
+        {"ref": "sprut-contracts#17 D1-a", "date": "2026-12-09", "decided_by": "orchestrator", "text": "REJECTED holds no lease and is terminal: it stays visible with its reason in ListNodes (S1 acceptance: reasons of exclusion) until RegisterNode with another boot_id or capabilities. PROFILING follows READY and is seen by the client as BUSY, so every registry transition maps to a node_status transition."}
+      ],
+      "initial": "REGISTERED",
+      "terminal": ["OFFLINE", "REJECTED"],
+      "client_view": {
+        "machine": "node_status",
+        "client_only_states": ["CONNECTING"],
+        "states": {"REGISTERED": "REGISTERED", "PROFILING": "BUSY", "READY": "READY", "BUSY": "BUSY", "DRAINING": "DRAINING", "OFFLINE": "OFFLINE", "REJECTED": "OFFLINE"}
+      },
+      "states": [
+        {"name": "REGISTERED", "description": {"ru": "Идентичность допущена, capabilities записаны; preflight ещё не пройден, задачи не выдаются.", "en": "Identity admitted, capabilities stored; preflight not passed yet, no work is given.", "uk": "Ідентичність допущено, capabilities записано; preflight ще не пройдено, завдання не видаються."}},
+        {"name": "PROFILING", "description": {"ru": "Узлу доставлен ProfileTask; выполняется benchmark, другие задачи не выдаются.", "en": "A ProfileTask was delivered; the benchmark runs and no other work is given.", "uk": "Вузлу доставлено ProfileTask; виконується benchmark, інші завдання не видаються."}},
+        {"name": "READY", "description": {"ru": "Preflight пройден; узел может получать профилирование и попытки.", "en": "Preflight passed; the node can receive profiling and attempts.", "uk": "Preflight пройдено; вузол може отримувати профілювання та спроби."}},
+        {"name": "BUSY", "description": {"ru": "Узел выполняет попытку обучения (S3).", "en": "The node runs a training attempt (S3).", "uk": "Вузол виконує спробу навчання (S3)."}},
+        {"name": "DRAINING", "description": {"ru": "Узел попросил прекратить выдачу работы; ждёт освобождения ресурсов.", "en": "The node asked to stop receiving work; waiting for its resources to be released.", "uk": "Вузол попросив припинити видачу роботи; чекає на звільнення ресурсів."}},
+        {"name": "OFFLINE", "description": {"ru": "Регистрации нет: lease истёк, узел ушёл или начал новую регистрацию.", "en": "No live registration: the lease ended, the node left, or it started a new registration.", "uk": "Реєстрації немає: lease закінчився, вузол пішов або почав нову реєстрацію."}},
+        {"name": "REJECTED", "description": {"ru": "Preflight не пройден; причина — код первой непройденной проверки. Работа не выдаётся.", "en": "Preflight failed; the reason is the code of the first failing check. No work is given.", "uk": "Preflight не пройдено; причина — код першої непройденої перевірки. Робота не видається."}}
+      ],
+      "transitions": [
+        {"from": "OFFLINE", "to": "REGISTERED", "note": "accepted RegisterNode of a returning node"},
+        {"from": "REGISTERED", "to": "READY", "note": "every preflight check passed"},
+        {"from": "REGISTERED", "to": "REJECTED", "note": "a preflight check failed or is missing; reason code of the first one"},
+        {"from": "REGISTERED", "to": "OFFLINE", "note": "lease expired, LeaveNode, or a new registration"},
+        {"from": "REJECTED", "to": "REGISTERED", "note": "RegisterNode with another boot_id or capabilities"},
+        {"from": "READY", "to": "PROFILING", "note": "a ProfileTask delivered in a PollCommands response"},
+        {"from": "PROFILING", "to": "READY", "note": "profile reported, or the benchmark deadline passed (unsuccessful profile, T14)"},
+        {"from": "PROFILING", "to": "DRAINING", "note": "DrainNode or LeaveNode; the benchmark stays tracked until reported or its deadline"},
+        {"from": "PROFILING", "to": "OFFLINE", "note": "lease expired or a new registration; the benchmark counts as failed"},
+        {"from": "READY", "to": "BUSY", "note": "attempt started (S3)"},
+        {"from": "BUSY", "to": "READY", "note": "attempt ended (S3)"},
+        {"from": "READY", "to": "DRAINING", "note": "DrainNode or LeaveNode"},
+        {"from": "BUSY", "to": "DRAINING", "note": "DrainNode or LeaveNode"},
+        {"from": "READY", "to": "OFFLINE", "note": "lease expired or a new registration"},
+        {"from": "BUSY", "to": "OFFLINE", "note": "lease expired or a new registration"},
+        {"from": "DRAINING", "to": "OFFLINE", "note": "LeaveNode (resources released), lease expired or a new registration"}
+      ]
+    },
+    {
       "id": "wsl_availability",
       "kind": "probe_result",
       "title": "WSL2 availability on Windows (HostProbe result)",

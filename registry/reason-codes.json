@@ -735,9 +735,9 @@
     {
       "code": "PROFILE_EXPIRED",
       "description": {
-        "ru": "Профиль производительности (TaskProfile или LinkProfile) устарел.",
-        "en": "The performance profile (TaskProfile or LinkProfile) has expired.",
-        "uk": "Профіль продуктивності (TaskProfile або LinkProfile) застарів."
+        "ru": "Профиль производительности (TaskProfile или LinkProfile) устарел или больше не соответствует узлу: изменились устройство, бюджеты, число потоков CPU, образ или задача.",
+        "en": "The performance profile (TaskProfile or LinkProfile) has expired or no longer matches the node: the device, budgets, CPU threads, image or task changed.",
+        "uk": "Профіль продуктивності (TaskProfile або LinkProfile) застарів або більше не відповідає вузлу: змінилися пристрій, бюджети, кількість потоків CPU, образ або завдання."
       },
       "next_action": {
         "ru": "Выполните профилирование заново.",
@@ -1157,6 +1157,57 @@
       "cli_exit_code": 1,
       "platforms": ["linux"],
       "spec_refs": ["SPRUT-CLIENT-SPECIFICATION 7.4 item 2", "CF10", "sprut-contracts docs/installation-plan.md"]
+    },
+    {
+      "code": "LEASE_EXPIRED",
+      "description": {
+        "ru": "У координатора нет действующей регистрации этого узла: heartbeat не приходил дольше срока lease, компьютер узла перезагрузился или узел не зарегистрирован. Узел считается отключённым.",
+        "en": "The coordinator holds no live registration for this node: no heartbeat arrived within the lease, the node's computer restarted, or the node is not registered. The node counts as offline.",
+        "uk": "Координатор не має чинної реєстрації цього вузла: heartbeat не надходив довше за строк lease, комп’ютер вузла перезавантажився або вузол не зареєстровано. Вузол вважається відключеним."
+      },
+      "next_action": {
+        "ru": "Проверьте сеть до координатора и подключите узел заново; незавершённая задача узла остановлена.",
+        "en": "Check the network to the coordinator and connect the node again; the node's unfinished task was stopped.",
+        "uk": "Перевірте мережу до координатора та підключіть вузол знову; незавершене завдання вузла зупинено."
+      },
+      "retryable": true,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["03-CONTRACTS 4", "08-STAGE-1-DISCOVERY T10", "CF62", "sprut-contracts docs/node-registry.md"]
+    },
+    {
+      "code": "BENCHMARK_FAILED",
+      "description": {
+        "ru": "Измерение задачи (benchmark) не завершилось: процесс упал, превысил срок или узел остановился раньше. Профиль не используется; узел остаётся в сети.",
+        "en": "The task benchmark did not complete: the process failed, exceeded its time limit, or the node stopped first. The profile is not used; the node stays connected.",
+        "uk": "Вимірювання завдання (benchmark) не завершилося: процес аварійно завершився, перевищив строк або вузол зупинився раніше. Профіль не використовується; вузол залишається в мережі."
+      },
+      "next_action": {
+        "ru": "Проверьте нагрузку и журнал worker на узле, затем запустите профилирование заново.",
+        "en": "Check the load and the worker log on the node, then run profiling again.",
+        "uk": "Перевірте навантаження та журнал worker на вузлі, потім запустіть профілювання знову."
+      },
+      "retryable": true,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["08-STAGE-1-DISCOVERY 3", "08-STAGE-1-DISCOVERY T14", "sprut-contracts docs/node-registry.md"]
+    },
+    {
+      "code": "REQUEST_ID_CONFLICT",
+      "description": {
+        "ru": "Идентификатор запроса уже использован с другим содержимым (другой digest); повтор не выполняется.",
+        "en": "The request id was already used with different content (another digest); the repeat is not executed.",
+        "uk": "Ідентифікатор запиту вже використано з іншим вмістом (інший digest); повтор не виконується."
+      },
+      "next_action": {
+        "ru": "Это ошибка программы-отправителя: каждый новый запрос должен получать новый идентификатор. Сообщите оператору.",
+        "en": "This is an error of the sending program: every new request needs a new id. Inform the operator.",
+        "uk": "Це помилка програми-відправника: кожен новий запит має отримувати новий ідентифікатор. Повідомте оператора."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["03-CONTRACTS 3", "03-CONTRACTS 4", "sprut-contracts docs/node-registry.md"]
     }
   ]
 }

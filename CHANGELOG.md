@@ -1,5 +1,175 @@
 # Changelog
 
+## 0.8.0 — S1 node registry: gRPC service, identity, registry states, task profiles
+
+sprut-contracts#17 (unblocks sprut-coordinator#2). New Protobuf service and
+messages, a new state machine, a new registry file, new reason codes and
+vectors (MINOR). Nothing existing changes meaning: `node_status` (CF42),
+every other machine, exit codes, `schema_version` of every structure and
+all plan ids are unchanged; `state-machines.schema.json` gains the optional
+member `client_view`. Breaking for clients that move their pin only if they
+read the state-machine registry with a closed member list (the new optional
+`client_view`) or require a fixed set of machines (new `node_registry`).
+
+### Decisions (owner, review of #17)
+
+- Two certificate roles: `urn:sprut:node:<node_id>` for the agent,
+  `urn:sprut:operator:<name>` for `ListNodes`. A certificate of the other
+  role gets PERMISSION_DENIED + AUTH_REJECTED.
+- node_id is assigned by the operator when issuing the node certificate;
+  the host client and the agent never mint it.
+- The host client stores the node certificate and key and passes only those
+  files, read-only, to the worker container, where the agent runs.
+
+### Protobuf
+
+- `proto/sprut/v1/registry.proto`: `NodeRegistryService` with RegisterNode,
+  ReportPreflight, Heartbeat, PollCommands, ReportProfile, DrainNode,
+  LeaveNode (node RPCs) and ListNodes (operator RPC, paged with
+  `page_size`/`page_token`/`next_page_token`; the snapshot leaves out raw
+  `samples_us`). The `Service` suffix and the `XxxRequest` /
+  `XxxResponse` names are required by buf STANDARD lint. Messages
+  NodeIdentity, NodeCapabilities (host, engine and worker environment kept
+  apart; ResourceBudget; Device with the v1.4 GPU UUID, model, compute
+  capability, driver and runtime versions and the unavailability reason),
+  Command with request_id, digest and a ProfileTask payload, TaskProfile
+  with raw TimingSeries samples, median/p95 and status
+  OK/UNSTABLE/FAILED/REJECTED, NodeRecord with ProfileRecord and
+  DeviceExclusion. Enums DeviceType, DevicePolicy, TimingMetric,
+  ProfileStatus, ReportOutcome; reason codes and states stay strings.
+- `common.proto`: `RpcErrorDetail { reason_code }`, sent in the
+  `google.rpc.Status` details of a rejected call (no googleapis import
+  needed in the contracts).
+- `buf lint`, `buf build` and `buf breaking` (FILE, against v0.7.0) pass;
+  CI job `protobuf` runs them with buf 1.76.0 pinned by checksum.
+
+### Registry and rules
+
+- `registry/node-registry.json` + schema: heartbeat 5 s, lease 20 s,
+  unary deadline 5 s, long-poll hold 15 s (client deadline 20 s), profile
+  deadline at most 120 s, messages at most 1 MiB, 3 retries with 1-4 s
+  full-jitter backoff only on UNAVAILABLE/DEADLINE_EXCEEDED for idempotent or
+  safe RPCs (Heartbeat never); caller role per RPC; identity rule parameters
+  for both roles (EKU clientAuth for peers, serverAuth for the
+  coordinator); profiling parameters (microbatches 8/16/32/64, warmup 10,
+  30..200 measurements, n_i multiples of 8 in 8..256, freshness 15 min,
+  unstable above 20 %); device types and policies; ordered preflight checks
+  (versions, cpu_gloo, memory, device, peer_route) with their reason codes
+  and `evaluated_by`; the gRPC status and fixed status message of every
+  rejection.
+- **Bounds** (`bounds`): a `max_items` for every repeated field, byte caps
+  for every string (code-point caps for free text), one text pattern
+  without control/zero-width/bidi characters, formats for node_id, boot_id
+  (UUID), request_id and the hashes, ProfileTask integers at most 2^53-1,
+  UNSPECIFIED enums invalid; a violation is INVALID_ARGUMENT, a message
+  above 1 MiB RESOURCE_EXHAUSTED. Retention caps: the latest profile per
+  profile key (task, model, data, dtype, device), at most
+  `max_profiles_per_node` per node, at most `max_remembered_request_ids`
+  finished request_ids per node.
+- **Preflight `versions`** is evaluated by the coordinator from the stored
+  NodeCapabilities against its accepted set; an agent-sent `versions` entry
+  is ignored; "missing counts as failed" applies to the agent-evaluated
+  checks only.
+- Machine `node_registry` (REGISTERED, PROFILING, READY, BUSY, DRAINING,
+  OFFLINE, REJECTED; initial REGISTERED; OFFLINE and REJECTED terminal) with
+  `client_view` onto `node_status`: PROFILING is BUSY for the client,
+  REJECTED is OFFLINE with the reason; the validator proves every registry
+  transition maps to a `node_status` transition.
+- mTLS identity: role and id from exactly one URI SAN (CN ignored);
+  node_id = canonical lowercase UUID, never an IP; fingerprint = lowercase
+  hex SHA-256 of the leaf DER, pinned at the first accepted RegisterNode
+  (operators are not pinned); another fingerprint or a wrong role →
+  PERMISSION_DENIED + AUTH_REJECTED without changing anything (T12); no
+  usable identity → UNAUTHENTICATED.
+- Reason codes: new LEASE_EXPIRED, BENCHMARK_FAILED, REQUEST_ID_CONFLICT
+  (exit code 1); PROFILE_EXPIRED text now also names invalidation by a
+  change of device, budgets, threads, image or task.
+- `docs/node-registry.md`: the normative rules (roles, identity, bounds,
+  RPC semantics, paging, lease on the monotonic clock, request_id/digest
+  dedup on both sides, ProfileTask digest = `object_hash` of its JSON form
+  with kind `profile_task`, statistics, retention, freshness, device
+  selection).
+
+### Vectors
+
+- `test-vectors/state-transitions/node_registry.json` (9 sequences, 19
+  cases).
+- `test-vectors/node-identity/cases.json` (18 cases) with TEST-ONLY
+  self-signed certificates (openssl, keys discarded): correct SAN, CN
+  ignored, DNS SAN ignored, no SAN, DNS only, two URI SANs, uppercase UUID,
+  other prefix, IP as node_id, request for another node, pinned fingerprint
+  mismatch, operator listing nodes, operator on a node RPC, node on
+  ListNodes, invalid operator name, node and operator URI together.
+- `test-vectors/node-registry/scenarios.json` (17 scenarios, 189 events on
+  a fake monotonic clock: T10 lease expiry at exactly 20 s, T11 repeated
+  register, T12, T13 preflight rejection, T14 timeout and OOM, heartbeat
+  sequence, version mismatch, profile dedup, drain/leave, re-registration,
+  preflight `versions` from the coordinator (the agent says true, the
+  coordinator false → REJECTED VERSION_MISMATCH), operator role, foreign
+  node_id carriers, profile and request_id retention),
+  `agent-commands.json` (6 cases, including a payload that does not match
+  its digest) and `request-limits.json` (76 cases, every bound).
+- `test-vectors/task-profiles/`: `statistics.json` (7), `freshness.json`
+  (11, T17), `device-selection.json` (12, T16, T18);
+  `test-vectors/canonical-json/object-hash-profile-task.json`.
+
+### Validator
+
+New `check_node_registry`: parameters against 03-CONTRACTS 4 and
+08-STAGE-1-DISCOVERY, the service RPCs, caller roles and reason-code/state
+field types read from the proto text, the ProfileTask JSON form against its
+proto fields, `client_view`, the identity rule for both roles (stdlib DER
+reader), the registry model, agent dedup, statistics, freshness and device
+selection. Bounds: every repeated field has `max_items`, derived bounds
+match the profiling parameters, the worst-case encoded size of every
+request and response (ReportProfileRequest, a full ListNodes page) is at
+most `max_message_bytes`, ListNodes pages and carries no raw samples. 59 new
+self-test mutations (410 in total).
+
+### Mirror
+
+**Coordinator (Go, sprut-coordinator#2).** Pin v0.8.0, run
+`scripts/gen-proto.sh` (new `registry.pb.go`, `registry_grpc.pb.go`).
+Implement `NodeRegistryService` as in `docs/node-registry.md`: the identity
+rule with both roles and pinning in an mTLS interceptor (status +
+`RpcErrorDetail`, fixed status messages), every bound checked before the
+handler (INVALID_ARGUMENT) and the gRPC max message size, SQLite records
+following `node_registry`, lease and benchmark deadlines on the monotonic
+clock, preflight verdict in registry order with `versions` evaluated from
+the stored capabilities against the configured accepted set, commands with
+request_id/digest dedup and redelivery, report outcomes, statistics
+recomputed from samples, profile and request_id retention, freshness and
+device exclusions in ListNodes, ListNodes paging without raw samples,
+limits from `registry/node-registry.json`. Conformance: replay
+`scenarios.json` against the service with a fake clock, and run the
+identity, request-limit, statistics, freshness, device-selection and digest
+vectors.
+
+**Node agent (Python, worker image).** The agent runs inside the worker
+container and implements the node RPCs: generate Python code from
+`registry.proto`; use the node certificate and key it is given (read-only)
+and never mint a node_id; register with NodeCapabilities (host vs worker,
+devices verified by a real CUDA step, budgets, device policy); report the
+agent-evaluated preflight checks (`versions` is the coordinator's);
+heartbeat every 5 s with a strictly increasing sequence per boot; long-poll
+with full-jitter reconnect; check request bounds and recompute the digest
+before running a command; deduplicate commands durably per boot
+(`agent-commands.json`); run the benchmark as a supervised child with its
+deadline; report TaskProfile with raw samples, nearest-rank median/p95 and
+status (`statistics.json`); select devices per policy without a CPU
+fallback for `cuda` (`device-selection.json`); retry only per the RPC
+table.
+
+**Host clients, Go (Linux, sprut-client-linux) and Java (Windows,
+sprut-client-windows)** — when node mode is implemented, they do not call
+this service: they start the worker in node mode, store the node
+certificate and key on the host and pass only those files read-only plus
+the coordinator settings (address, server name, CA) to the container, never
+mint node_id, and show `node_status` via `client_view` with the three new
+reason codes (LEASE_EXPIRED, BENCHMARK_FAILED, REQUEST_ID_CONFLICT) added
+to their registry readers. No CLI command, exit code, event field or
+bootstrap behaviour changes in this release.
+
 ## 0.7.0 — CLI result schemas, BootstrapJournal schema, 0.6.0 review follow-ups
 
 sprut-contracts#14 and #15. New schemas and vectors and new normative checks

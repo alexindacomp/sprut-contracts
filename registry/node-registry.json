@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "spec_refs": ["03-CONTRACTS 2", "03-CONTRACTS 3", "03-CONTRACTS 4", "08-STAGE-1-DISCOVERY", "21-DEVICE-AND-LOAD-POLICY", "SPRUT-CLIENT-SPECIFICATION 3 (roles), CF23, CF61, UC06", "sprut-contracts docs/node-registry.md"],
+  "limits": {
+    "heartbeat_interval_ms": 5000,
+    "lease_ms": 20000,
+    "rpc_deadline_ms": 5000,
+    "command_poll_hold_ms": 15000,
+    "command_poll_deadline_ms": 20000,
+    "profile_deadline_max_ms": 120000,
+    "max_message_bytes": 1048576,
+    "max_retries": 3,
+    "retry_backoff_initial_ms": 1000,
+    "retry_backoff_max_ms": 4000
+  },
+  "identity": {
+    "uri_san_prefix": "urn:sprut:node:",
+    "node_id_pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    "operator_uri_san_prefix": "urn:sprut:operator:",
+    "operator_name_pattern": "^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$",
+    "fingerprint_algorithm": "sha256_leaf_der",
+    "fingerprint_pattern": "^[0-9a-f]{64}$",
+    "client_extended_key_usage": "clientAuth",
+    "server_extended_key_usage": "serverAuth"
+  },
+  "profiling": {
+    "microbatches": [8, 16, 32, 64],
+    "warmup_iterations": 10,
+    "min_measured_iterations": 30,
+    "max_measured_iterations": 200,
+    "local_batch_min": 8,
+    "local_batch_quantum": 8,
+    "global_batch": 256,
+    "freshness_ms": 900000,
+    "unstable_spread_percent": 20,
+    "invalidated_by": ["age", "device", "image", "limits", "task", "threads"]
+  },
+  "bounds": {
+    "max_string_bytes": 256,
+    "max_safe_integer": 9007199254740991,
+    "text_pattern": "^[^\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]*$",
+    "max_profiles_per_node": 16,
+    "max_remembered_request_ids": 1024,
+    "formats": {
+      "node_id": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "boot_id": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "request_id": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "digest": "^[0-9a-f]{64}$",
+      "benchmark_config_hash": "^[0-9a-f]{64}$",
+      "certificate_fingerprint": "^[0-9a-f]{64}$",
+      "image_digest": "^sha256:[0-9a-f]{64}$"
+    },
+    "fields": [
+      {"field": "WorkerEnvironment.backend_versions", "max_items": 32},
+      {"field": "NodeCapabilities.devices", "max_items": 16},
+      {"field": "ReportPreflightRequest.checks", "max_items": 16},
+      {"field": "PollCommandsResponse.commands", "max_items": 1},
+      {"field": "ProfileTask.microbatches", "max_items": 4},
+      {"field": "ProfileTask.local_batches", "max_items": 32},
+      {"field": "TaskProfile.series", "max_items": 260},
+      {"field": "TimingSeries.samples_us", "max_items": 200, "list_nodes_max_items": 0},
+      {"field": "ListNodesResponse.nodes", "max_items": 2},
+      {"field": "NodeRecord.profiles", "max_items": 16},
+      {"field": "NodeRecord.excluded_devices", "max_items": 16},
+      {"field": "ProfileRecord.invalidated_by", "max_items": 6},
+      {"field": "RegisterNodeRequest.owner_label", "max_bytes": 256, "max_code_points": 64},
+      {"field": "NodeIdentity.owner_label", "max_bytes": 256, "max_code_points": 64},
+      {"field": "PreflightCheck.detail", "max_bytes": 1024, "max_code_points": 256}
+    ]
+  },
+  "device_types": ["cpu", "cuda"],
+  "device_policies": ["auto", "cpu", "cuda"],
+  "preflight_checks": [
+    {"check": "versions", "evaluated_by": "coordinator", "fails_with": "VERSION_MISMATCH",
+     "description": "The coordinator compares the stored NodeCapabilities (worker image digest, agent build hash, schema and worker versions: Python, torch, torchvision, backends) with its configured accepted set. An agent-sent check of this name is ignored."},
+    {"check": "cpu_gloo", "evaluated_by": "agent", "fails_with": "VERSION_MISMATCH",
+     "description": "The worker's torch build has a working CPU Gloo backend (a local single-process group initialises)."},
+    {"check": "memory", "evaluated_by": "agent", "fails_with": "MEMORY_BUDGET",
+     "description": "The RAM (and VRAM) budget is actually available in the worker and not above what the owner assigned."},
+    {"check": "device", "evaluated_by": "agent", "fails_with": "DEVICE_UNAVAILABLE",
+     "description": "The device the policy requires is usable and not busy: explicit cuda needs a verified, free CUDA device (no CPU fallback); auto and cpu need a usable CPU."},
+    {"check": "peer_route", "evaluated_by": "agent", "fails_with": "PEER_UNREACHABLE",
+     "description": "A route and interface for peer traffic exist on the configured private network (the Gloo ports are checked in S2)."}
+  ],
+  "rpcs": [
+    {"name": "RegisterNode", "caller": "node", "deadline": "rpc_deadline_ms", "retry": "idempotent"},
+    {"name": "ReportPreflight", "caller": "node", "deadline": "rpc_deadline_ms", "retry": "idempotent"},
+    {"name": "Heartbeat", "caller": "node", "deadline": "rpc_deadline_ms", "retry": "never"},
+    {"name": "PollCommands", "caller": "node", "deadline": "command_poll_deadline_ms", "retry": "safe"},
+    {"name": "ReportProfile", "caller": "node", "deadline": "rpc_deadline_ms", "retry": "idempotent"},
+    {"name": "DrainNode", "caller": "node", "deadline": "rpc_deadline_ms", "retry": "idempotent"},
+    {"name": "LeaveNode", "caller": "node", "deadline": "rpc_deadline_ms", "retry": "idempotent"},
+    {"name": "ListNodes", "caller": "operator", "deadline": "rpc_deadline_ms", "retry": "safe"}
+  ],
+  "retry_on_grpc_codes": ["UNAVAILABLE", "DEADLINE_EXCEEDED"],
+  "rpc_errors": [
+    {"reason_code": "AUTH_REJECTED", "grpc_code": "UNAUTHENTICATED", "message": "identity rejected",
+     "when": "No usable peer identity: no client certificate, or not exactly one URI SAN, or the URI SAN is neither urn:sprut:node:<canonical lowercase UUID> nor urn:sprut:operator:<name>."},
+    {"reason_code": "AUTH_REJECTED", "grpc_code": "PERMISSION_DENIED", "message": "identity rejected",
+     "when": "The caller's role does not match the RPC (a node certificate on an operator RPC or an operator certificate on a node RPC), the request names another node_id than the certificate, or the node_id is pinned to another certificate fingerprint."},
+    {"reason_code": "VERSION_MISMATCH", "grpc_code": "FAILED_PRECONDITION", "message": "unsupported schema version",
+     "when": "RegisterNode with a NodeCapabilities schema_version the coordinator does not support; no record is created or changed."},
+    {"reason_code": "LEASE_EXPIRED", "grpc_code": "FAILED_PRECONDITION", "message": "no live registration",
+     "when": "A node-scoped call that needs a registration of this node_id and boot_id when there is none: no record, another boot_id, or a state the call does not accept (docs/node-registry.md 5: Heartbeat, PollCommands and ReportProfile need a live record; ReportPreflight and DrainNode also accept REJECTED; LeaveNode accepts any state)."},
+    {"reason_code": "REQUEST_ID_CONFLICT", "grpc_code": "ALREADY_EXISTS", "message": "request id conflict",
+     "when": "A request_id that is already known for this node with another digest."},
+    {"reason_code": null, "grpc_code": "INVALID_ARGUMENT", "message": "invalid request",
+     "when": "A malformed request: a field outside bounds (counts, string bytes, code points, text_pattern, formats, integers above max_safe_integer in a digest form, an UNSPECIFIED enum, ProfileTask ranges), a report for a command never delivered to this node, fewer measured samples than min_measured_iterations in an ok or unstable profile."},
+    {"reason_code": null, "grpc_code": "RESOURCE_EXHAUSTED", "message": "message too large",
+     "when": "A message above limits.max_message_bytes."}
+  ]
+}

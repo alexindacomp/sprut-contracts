@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/node-registry-scenario-vector.schema.json",
+  "title": "Coordinator registry scenario test vectors",
+  "description": "Format of test-vectors/node-registry/scenarios.json (0.8.0, sprut-contracts#17; docs/node-registry.md sections 4-6; 08-STAGE-1-DISCOVERY T10-T14; reference RegistryModel). Each scenario starts with an empty registry and replays events on a fake monotonic clock (at_ms, never decreasing); before an event the coordinator applies its timers up to at_ms (benchmark deadlines, then lease expiry). Events are the node RPCs (register, preflight, heartbeat, poll, report_profile, drain, leave), the coordinator-internal enqueue_profile (an operator asks for a profile) and list (ListNodes, an operator RPC). `peer` is the identity the mTLS layer extracted (docs/node-registry.md 2): absent - the certificate the node was admitted with (node RPCs) or an admitted operator certificate (list); null - no usable identity; {node_id, fingerprint} - a node certificate; {operator} - an operator certificate. A preflight event carries the agent's `checks` and the coordinator's own verdict `coordinator_checks` (versions, from the stored capabilities). enqueue_profile names the profile_key (docs/node-registry.md 6: task_hash, model_hash, data_hash, dtype, device_type, device_id); the registry keeps the latest profile per key. `override` lowers bounds.max_profiles_per_node / max_remembered_request_ids for one scenario. `expected` is the exact result: for RPCs {outcome: ok, ...} or {outcome: error, grpc_code, reason_code (null when none)}.",
+  "type": "object",
+  "required": ["description", "scenarios"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "description", "events"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "description": {"type": "string", "minLength": 1},
+          "override": {"type": "object", "additionalProperties": false,
+                       "properties": {"max_profiles_per_node": {"type": "integer", "minimum": 1},
+                                      "max_remembered_request_ids": {"type": "integer", "minimum": 1}}},
+          "events": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/event"}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "reason": {"anyOf": [{"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"}, {"type": "null"}]},
+    "peer": {
+      "anyOf": [
+        {"type": "null"},
+        {"type": "object", "required": ["node_id", "fingerprint"], "additionalProperties": false,
+         "properties": {"node_id": {"$ref": "#/$defs/id"}, "fingerprint": {"$ref": "#/$defs/id"}}},
+        {"type": "object", "required": ["operator"], "additionalProperties": false,
+         "properties": {"operator": {"$ref": "#/$defs/id"}}}
+      ]
+    },
+    "error": {
+      "type": "object",
+      "required": ["outcome", "grpc_code", "reason_code"],
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {"const": "error"},
+        "grpc_code": {"enum": ["UNAUTHENTICATED", "PERMISSION_DENIED", "FAILED_PRECONDITION", "ALREADY_EXISTS", "INVALID_ARGUMENT"]},
+        "reason_code": {"$ref": "#/$defs/reason"}
+      }
+    },
+    "state_result": {
+      "anyOf": [
+        {"$ref": "#/$defs/error"},
+        {"type": "object", "required": ["outcome", "state"], "additionalProperties": false,
+         "properties": {"outcome": {"const": "ok"}, "state": {"type": "string"}, "reason_code": {"$ref": "#/$defs/reason"},
+                        "stale": {"type": "boolean"}}}
+      ]
+    },
+    "event": {
+      "type": "object",
+      "required": ["at_ms", "event", "expected"],
+      "properties": {
+        "at_ms": {"type": "integer", "minimum": 0},
+        "event": {"enum": ["register", "preflight", "heartbeat", "enqueue_profile", "poll", "report_profile", "drain", "leave", "list"]},
+        "note": {"type": "string", "minLength": 1}
+      },
+      "oneOf": [
+        {"required": ["node_id", "boot_id", "capabilities", "peer"], "additionalProperties": false,
+         "properties": {"at_ms": true, "note": true, "event": {"const": "register"}, "node_id": {"$ref": "#/$defs/id"},
+                        "boot_id": {"$ref": "#/$defs/id"}, "capabilities": {"$ref": "#/$defs/id"}, "peer": {"$ref": "#/$defs/peer"},
+                        "schema_version": {"type": "integer", "minimum": 0}, "expected": {"$ref": "#/$defs/state_result"}}},
+        {"required": ["node_id", "boot_id", "checks", "coordinator_checks"], "additionalProperties": false,
+         "properties": {"at_ms": true, "note": true, "event": {"const": "preflight"}, "node_id": {"$ref": "#/$defs/id"},
+                        "boot_id": {"$ref": "#/$defs/id"}, "peer": {"$ref": "#/$defs/peer"},
+                        "checks": {"type": "object", "additionalProperties": {"type": "boolean"}},
+                        "coordinator_checks": {"type": "object", "required": ["versions"], "additionalProperties": false,
+                                               "properties": {"versions": {"type": "boolean"}}},
+                        "expected": {"$ref": "#/$defs/state_result"}}},
+        {"required": ["node_id", "boot_id", "sequence"], "additionalProperties": false,
+         "properties": {"at_ms": true, "note": true, "event": {"const": "heartbeat"}, "node_id": {"$ref": "#/$defs/id"},
+                        "boot_id": {"$ref": "#/$defs/id"}, "peer": {"$ref": "#/$defs/peer"},
+                        "sequence": {"type": "integer", "minimum": 0}, "expected": {"$ref": "#/$defs/state_result"}}},
+        {"required": ["node_id", "request_id", "digest", "deadline_ms", "profile_key"], "additionalProperties": false,
+         "properties": {"at_ms": true, "note": true, "event": {"const": "enqueue_profile"}, "node_id": {"$ref": "#/$defs/id"},
+                        "profile_key": {"$ref": "#/$defs/id"},
+                        "request_id": {"$ref": "#/$defs/id"}, "digest": {"$ref": "#/$defs/digest"},
+                        "deadline_ms": {"type": "integer", "minimum": 1},
+                        "expected": {"anyOf": [{"$ref": "#/$defs/error"},
+                                               {"type": "object", "required": ["outcome"], "additionalProperties": false,
+                                                "properties": {"outcome": {"enum": ["queued", "duplicate", "refused"]}}}]}}},
+        {"required": ["node_id", "boot_id"], "additionalProperties": false,
+         "properties": {"at_ms": true, "note": true, "event": {"const": "poll"}, "node_id": {"$ref": "#/$defs/id"},
+                        "boot_id": {"$ref": "#/$defs/id"}, "peer": {"$ref": "#/$defs/peer"},
+                        "expected": {"anyOf": [{"$ref": "#/$defs/error"},
+                                               {"type": "object", "required": ["outcome", "delivered"], "additionalProperties": false,
+                                                "properties": {"outcome": {"const": "ok"}, "delivered": {"type": "array", "items": {"$ref": "#/$defs/id"}}}}]}}},
+        {"required": ["node_id", "boot_id", "request_id", "digest", "status"], "additionalProperties": false,
+         "properties": {"at_ms": true, "note": true, "event": {"const": "report_profile"}, "node_id": {"$ref": "#/$defs/id"},
+                        "boot_id": {"$ref": "#/$defs/id"}, "peer": {"$ref": "#/$defs/peer"},
+                        "request_id": {"$ref": "#/$defs/id"}, "digest": {"$ref": "#/$defs/digest"},
+                        "status": {"enum": ["ok", "unstable", "failed", "rejected"]},
+                        "reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+                        "expected": {"anyOf": [{"$ref": "#/$defs/error"},
+                                               {"type": "object", "required": ["outcome", "report"], "additionalProperties": false,
+                                                "properties": {"outcome": {"const": "ok"}, "report": {"enum": ["recorded", "duplicate", "late"]}}}]}},
+         "if": {"properties": {"status": {"enum": ["failed", "rejected"]}}},
+         "then": {"required": ["reason_code"]},
+         "else": {"not": {"required": ["reason_code"]}}},
+        {"required": ["node_id", "boot_id"], "additionalProperties": false,
+         "properties": {"at_ms": true, "note": true, "event": {"enum": ["drain", "leave"]}, "node_id": {"$ref": "#/$defs/id"},
+                        "boot_id": {"$ref": "#/$defs/id"}, "peer": {"$ref": "#/$defs/peer"},
+                        "expected": {"$ref": "#/$defs/state_result"}}},
+        {"additionalProperties": false,
+         "properties": {"at_ms": true, "note": true, "event": {"const": "list"}, "peer": {"$ref": "#/$defs/peer"},
+                        "expected": {"anyOf": [{"$ref": "#/$defs/error"},
+                                               {"type": "object", "required": ["outcome", "nodes"], "additionalProperties": false,
+                                                "properties": {"outcome": {"const": "ok"}, "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}}}}]}}}
+      ]
+    },
+    "node": {
+      "type": "object",
+      "required": ["node_id", "state", "reason_code", "boot_id", "capabilities", "fingerprint", "profiles"],
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {"$ref": "#/$defs/id"},
+        "state": {"type": "string"},
+        "reason_code": {"$ref": "#/$defs/reason"},
+        "boot_id": {"$ref": "#/$defs/id"},
+        "capabilities": {"$ref": "#/$defs/id"},
+        "fingerprint": {"$ref": "#/$defs/id"},
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["profile_key", "request_id", "status", "reason_code"],
+            "additionalProperties": false,
+            "properties": {
+              "profile_key": {"$ref": "#/$defs/id"},
+              "request_id": {"$ref": "#/$defs/id"},
+              "status": {"enum": ["ok", "unstable", "failed", "rejected"]},
+              "reason_code": {"$ref": "#/$defs/reason"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

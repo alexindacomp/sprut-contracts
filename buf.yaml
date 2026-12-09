@@ -1,5 +1,6 @@
 # buf configuration (https://buf.build/docs/configuration/v2/buf-yaml).
-# Not run in CI yet: buf is introduced together with the first gRPC services (S1).
+# CI (.github/workflows/validate.yml, job protobuf, from 0.8.0): buf lint, buf build
+# and buf breaking against the previous release tag, with buf 1.76.0 pinned by checksum.
 version: v2
 modules:
   - path: proto

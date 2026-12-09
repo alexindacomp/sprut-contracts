@@ -1,0 +1,403 @@
+{
+ "description": "Freshness and invalidation of a stored TaskProfile (docs/node-registry.md section 8; 08-STAGE-1-DISCOVERY work item 6, T17; schemas/profile-freshness-vector.schema.json): fresh for 15 minutes on the coordinator's monotonic clock; a change of device, CPU threads, RAM/VRAM budget, image or task invalidates it at once.",
+ "cases": [
+  {
+   "name": "fresh-at-exactly-15-minutes",
+   "note": "age equal to freshness_ms is still fresh",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 900000
+   },
+   "expected": {
+    "fresh": true,
+    "invalidated_by": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "expired-after-15-minutes",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 900001
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "age"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "t17-device-changed",
+   "note": "a CPU profile is never used for CUDA (separate profiles)",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cuda",
+    "device_id": "cuda:0",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 1000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "device"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "t17-cuda-device-index-changed",
+   "profile": {
+    "device_type": "cuda",
+    "device_id": "cuda:0",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 8589934592,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cuda",
+    "device_id": "cuda:1",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 8589934592,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 1000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "device"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "t17-threads-changed",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 4,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 1000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "threads"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "ram-budget-changed",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 8589934592,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 1000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "limits"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "vram-budget-changed",
+   "profile": {
+    "device_type": "cuda",
+    "device_id": "cuda:0",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 8589934592,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cuda",
+    "device_id": "cuda:0",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 6442450944,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 1000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "limits"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "t17-image-changed",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 1000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "image"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "task-hash-changed",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-2",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 1000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "task"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "dtype-changed",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "bfloat16",
+    "now_ms": 1000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "task"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "several-reasons-sorted",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 1000
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 4,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 2000000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "age",
+     "image",
+     "threads"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  }
+ ]
+}

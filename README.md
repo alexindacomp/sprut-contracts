@@ -15,22 +15,25 @@ them by conformance tests in its own CI.
 |---|---|
 | `registry/reason-codes.json` | Reason codes: `code`, `description` {ru, en, uk}, `next_action` {ru, en, uk}, `retryable`, `cli_exit_code`, `platforms`, `spec_refs` (spec 8.3, 03-CONTRACTS 7) |
 | `registry/exit-codes.json` | `sprut` CLI exit codes (spec 7.3), the ordered `resolution` rules that choose the exit code, and which reason codes map to them explicitly |
-| `registry/state-machines.json` | State machines: `bootstrap` (CF17), `node_status` (CF42), `wsl_availability` (CW01), generic `task` (long operations). A transition not listed is forbidden. `bootstrap` also has machine-readable guards (`guard_context`, `guard_predicates`, `guards` with `on_reject`, `effects` with their own `checks`) for consent and accepted terms, plan staleness, privilege, local engine endpoint, image allowlist and image presence. `operation_kinds` maps every operation kind to its machine |
+| `registry/state-machines.json` | State machines: `bootstrap` (CF17), `node_status` (CF42), `node_registry` (the coordinator's record of a node, S1; with `client_view` onto `node_status`, 0.8.0), `wsl_availability` (CW01), generic `task` (long operations). A transition not listed is forbidden. `bootstrap` also has machine-readable guards (`guard_context`, `guard_predicates`, `guards` with `on_reject`, `effects` with their own `checks`) for consent and accepted terms, plan staleness, privilege, local engine endpoint, image allowlist and image presence. `operation_kinds` maps every operation kind to its machine |
 | `registry/plan-step-kinds.json` | Closed vocabulary of InstallationPlan step kinds: platforms, privilege per platform, Windows elevated-helper operation, acknowledgements, licence requirement, required/allowed members, flag rules, official source prefixes and redirect hosts, execution preconditions, fixed command templates, title templates; supported Ubuntu releases |
 | `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class, including the engine conditions after PROBING (0.5.0); the classes of every step kind and state per platform |
 | `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options, arguments and fixed limits of the diagnostic container; worker and inference are not defined yet |
 | `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED; the compared container inspect fields and the recorded container id pattern (0.7.0) |
 | `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.6.0, so every image is refused (fail closed) |
+| `registry/node-registry.json` | The coordinator's node registry (0.8.0): limits and timing (heartbeat, lease, deadlines, long-poll, payload, retries), the mTLS identity rule, profiling parameters, device types and policies, ordered preflight checks, retry class per RPC and the gRPC status of each rejection |
 | `registry/ownership.json` | Ownership label namespace, labels, charset and rules for Sprut containers, volumes and networks |
 | `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json`, `elevation-grant.schema.json` and `elevated-helper-result.schema.json` (privilege batches, docs/installation-plan.md section 9) and the vector file formats |
 | `schemas/cli-*.schema.json` | The result objects of the `sprut` CLI with `--json` (0.7.0): `host_probe`/`doctor`, `setup_plan`, `setup_status`, `error`, `version` |
 | `schemas/bootstrap-journal.schema.json` | The BootstrapJournal record, kind `bootstrap_journal` (0.7.0; normative for the Linux client) |
-| `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`. gRPC services follow at S1 |
-| `buf.yaml` | buf lint/breaking configuration for `proto/` |
+| `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`; `RpcErrorDetail` (reason code in the details of a rejected gRPC call, 0.8.0) |
+| `proto/sprut/v1/registry.proto` | `NodeRegistryService` (S1, 0.8.0): RegisterNode, ReportPreflight, Heartbeat, PollCommands, ReportProfile, DrainNode, LeaveNode, ListNodes; NodeIdentity, NodeCapabilities, ProfileTask, TaskProfile |
+| `buf.yaml` | buf lint/breaking configuration for `proto/` (run in CI from 0.8.0) |
 | `docs/canonical-json.md` | Canonical JSON (RFC 8785 / JCS, restricted), hash rule (CF03) and the JSON Schema number semantics both clients follow |
 | `docs/installation-plan.md` | InstallationPlan format and rules (CF12, CF13), guard inputs derived from a plan, error categories, execution preconditions, download and redirect rule, step failures, the elevated helper |
 | `docs/images-and-ownership.md` | ImageDigest / ImageReference, the bundled allowlist, ownership labels, FOREIGN_RESOURCE (CF20–CF23), container run profiles |
 | `docs/wsl-resources.md` | Managed `.wslconfig` keys and the Sprut distribution disk size, rules CR01–CR07 (CR05 warning WSL_RESOURCES_MISMATCH) |
+| `docs/node-registry.md` | The coordinator's node registry (0.8.0): mTLS identity and pinning, errors and retries, registry states and lease, the node RPCs, commands with request_id and digest, TaskProfile statistics, freshness and invalidation, device selection |
 | `docs/diagnostic-protocol.md` | The diagnostic image protocol of the smoke test (CF16, CR-57): container start, nonce and state volume, image behaviour, result line, verdict of a run, transitions from SMOKE_TEST |
 | `test-vectors/canonical-json/` | Canonicalization and `object_hash` vectors |
 | `test-vectors/canonical-json-invalid/` | Inputs that must be rejected before hashing |
@@ -50,6 +53,9 @@ them by conformance tests in its own CI.
 | `test-vectors/privilege-round-flags/` | Requests, re-asks and round ends of one operation → round started or ignored (0.7.0) |
 | `test-vectors/dpkg-status/` | `dpkg-query` output → the conflicting packages that count as installed, or probe_failed (0.7.0) |
 | `test-vectors/cli-outputs/` | One file per CLI result shape and the journal: outputs a producer may or may not print (0.7.0) |
+| `test-vectors/node-identity/` | Test-only certificates + requested node_id + pinned fingerprint → node_id, fingerprint, accepted or AUTH_REJECTED with the gRPC status (0.8.0) |
+| `test-vectors/node-registry/` | Registry scenarios on a fake monotonic clock (register, preflight, heartbeat, lease, commands, reports, drain, leave, list) and the agent's command deduplication (0.8.0) |
+| `test-vectors/task-profiles/` | TaskProfile statistics (median, p95, unstable), freshness and invalidation, device selection per policy (0.8.0) |
 | `test-vectors/operation-events/` | `OperationEvent` instances with the expected producer and consumer verdicts |
 | `test-vectors/exit-codes/` | Inputs (final state, reason code, interactivity) and the expected CLI exit code |
 | `test-vectors/installation-plans/` | Valid plans with the derived guard inputs, and invalid plans with the expected error category |
@@ -167,7 +173,11 @@ Then, in each implementation:
   exit-code case, every OperationEvent case, every InstallationPlan vector
   (verdict, error category and derived guard inputs), allowlist, ownership and
   WSL resources case, every step-precondition, step-failure, download-redirect
-  and run-profile case;
+  and run-profile case; from 0.8.0 the node identity, registry scenario, agent
+  command, request-limit, profile statistics, freshness and device-selection
+  cases (the Python node agent in the worker image: identity, agent
+  commands, request limits, statistics and device selection; the
+  coordinator: all of them);
 - embed `registry/image-allowlist.json` at build time as the only allowlist
   (`docs/images-and-ownership.md`), and read plan step kinds, ownership
   labels, failure classes and run profiles from `registry/plan-step-kinds.json`,
@@ -227,6 +237,11 @@ their build tool from `contracts/proto`.
   in JSON and in Protobuf. They are not Protobuf enums, so that a new code added
   here can pass through an older reader unchanged.
 - Optional JSON members are omitted when absent; `null` is not used.
+- gRPC (0.8.0): a rejected call carries a `sprut.v1.RpcErrorDetail` with the
+  reason code in the `google.rpc.Status` details; the gRPC status code per
+  reason is in `registry/node-registry.json` `rpc_errors`. Durations on the
+  wire are `uint32`/`uint64` milliseconds or microseconds (`*_ms`, `*_us`);
+  the coordinator measures them on its monotonic clock.
 - `ts` values are RFC 3339 UTC with the `Z` suffix, seconds 00–59.
 - Every schema `pattern` matches the whole string (`^...$`); see
   `docs/canonical-json.md` section 3.2 for Java and Python matching pitfalls.
@@ -460,6 +475,20 @@ release train so that the same operation yields the same states, reason codes
 and result shape on both platforms.
 
 ## Status
+
+`0.8.0` — the coordinator's node registry for stage S1
+(sprut-contracts#17): the gRPC service `NodeRegistryService`
+(`proto/sprut/v1/registry.proto`) with NodeIdentity, NodeCapabilities (host
+and worker environment, devices with the v1.4 GPU fields), preflight,
+heartbeat, command long-poll, ProfileTask and TaskProfile; `RpcErrorDetail`;
+the machine `node_registry` with its client view onto `node_status`; the mTLS
+identity rule (one URI SAN `urn:sprut:node:<uuid>` assigned by the operator,
+SHA-256 leaf fingerprint pinned at first admission; `urn:sprut:operator:<name>`
+for `ListNodes`); `registry/node-registry.json` with all limits and request
+bounds (every message fits 1 MiB; `ListNodes` paged without raw samples);
+LEASE_EXPIRED, BENCHMARK_FAILED and REQUEST_ID_CONFLICT;
+`docs/node-registry.md`; vectors for T10-T18 with test-only certificates;
+buf lint and the breaking check in CI.
 
 `0.7.0` — JSON schemas of the `sprut` CLI result objects and of the
 BootstrapJournal (sprut-contracts#14), and the non-blocking items of the

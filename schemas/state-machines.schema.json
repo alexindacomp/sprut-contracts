@@ -166,6 +166,17 @@
             }
           }
         },
+        "client_view": {
+          "description": "0.8.0: how the client sees this machine's states when another machine is the client's view of the same object (node_registry -> node_status). Every state maps to a state of `machine`; every transition maps to the same state, a transition of `machine`, or a path through client_only_states (states that exist only on the client, e.g. CONNECTING before a registry record exists).",
+          "type": "object",
+          "required": ["machine", "client_only_states", "states"],
+          "additionalProperties": false,
+          "properties": {
+            "machine": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+            "client_only_states": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/state_name"}},
+            "states": {"type": "object", "additionalProperties": {"$ref": "#/$defs/state_name"}}
+          }
+        },
         "initial": {"anyOf": [{"$ref": "#/$defs/state_name"}, {"type": "null"}]},
         "terminal": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/state_name"}},
         "waiting": {

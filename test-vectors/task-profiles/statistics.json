@@ -1,0 +1,407 @@
+{
+ "description": "Statistics of TaskProfile timing series (docs/node-registry.md section 7; 08-STAGE-1-DISCOVERY work item 5 and acceptance; schemas/profile-statistics-vector.schema.json): nearest-rank median and p95, unstable above a 20% spread, at least 30 measured samples.",
+ "cases": [
+  {
+   "name": "thirty-equal-samples",
+   "series_samples_us": [
+    [
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000
+    ]
+   ],
+   "expected": {
+    "status": "ok",
+    "series": [
+     {
+      "median_us": 1000,
+      "p95_us": 1000,
+      "unstable": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "spread-of-exactly-20-percent-is-stable",
+   "note": "n=30: median is the 15th, p95 the 29th sorted sample; the largest sample does not count",
+   "series_samples_us": [
+    [
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1200,
+     5000
+    ]
+   ],
+   "expected": {
+    "status": "ok",
+    "series": [
+     {
+      "median_us": 1000,
+      "p95_us": 1200,
+      "unstable": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "spread-above-20-percent-is-unstable",
+   "series_samples_us": [
+    [
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1201,
+     5000
+    ]
+   ],
+   "expected": {
+    "status": "unstable",
+    "series": [
+     {
+      "median_us": 1000,
+      "p95_us": 1201,
+      "unstable": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "one-unstable-series-makes-the-profile-unstable",
+   "series_samples_us": [
+    [
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000
+    ],
+    [
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1100,
+     1201,
+     5000
+    ]
+   ],
+   "expected": {
+    "status": "unstable",
+    "series": [
+     {
+      "median_us": 1000,
+      "p95_us": 1000,
+      "unstable": false
+     },
+     {
+      "median_us": 1000,
+      "p95_us": 1201,
+      "unstable": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "odd-sample-count",
+   "note": "n=31: median is the 16th, p95 the 30th sorted sample",
+   "series_samples_us": [
+    [
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     1050,
+     9999
+    ]
+   ],
+   "expected": {
+    "status": "ok",
+    "series": [
+     {
+      "median_us": 1000,
+      "p95_us": 1050,
+      "unstable": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "measurement-order-does-not-matter",
+   "series_samples_us": [
+    [
+     3000,
+     2900,
+     2800,
+     2700,
+     2600,
+     2500,
+     2400,
+     2300,
+     2200,
+     2100,
+     2000,
+     1900,
+     1800,
+     1700,
+     1600,
+     1500,
+     1400,
+     1300,
+     1200,
+     1100,
+     1000,
+     900,
+     800,
+     700,
+     600,
+     500,
+     400,
+     300,
+     200,
+     100
+    ]
+   ],
+   "expected": {
+    "status": "unstable",
+    "series": [
+     {
+      "median_us": 1500,
+      "p95_us": 2900,
+      "unstable": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "fewer-than-30-samples-is-invalid",
+   "note": "the coordinator refuses such an ok/unstable report (INVALID_ARGUMENT)",
+   "series_samples_us": [
+    [
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000
+    ],
+    [
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000,
+     1000
+    ]
+   ],
+   "expected": {
+    "status": "invalid",
+    "series": [
+     {
+      "median_us": 1000,
+      "p95_us": 1000,
+      "unstable": false
+     },
+     null
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/profile-freshness-vector.schema.json",
+  "title": "TaskProfile freshness test vectors",
+  "description": "Format of test-vectors/task-profiles/freshness.json (0.8.0, sprut-contracts#17; docs/node-registry.md section 8; 08-STAGE-1-DISCOVERY work item 6, T17; reference profile_freshness). A stored profile (received_at_ms on the coordinator's monotonic clock and the fields it was measured with) against the current node and task (now_ms on the same clock). expected: fresh, the sorted reasons it is not (age: now_ms - received_at_ms > freshness_ms; device: device_type or device_id; threads: cpu_threads; limits: ram_bytes or vram_bytes; image: image_digest; task: task_hash, model_hash, data_hash or dtype) and PROFILE_EXPIRED when not fresh.",
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "profile", "current", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "profile": {"allOf": [{"$ref": "#/$defs/fields"}, {"required": ["received_at_ms"]}, {"not": {"required": ["now_ms"]}}]},
+          "current": {"allOf": [{"$ref": "#/$defs/fields"}, {"required": ["now_ms"]}, {"not": {"required": ["received_at_ms"]}}]},
+          "expected": {
+            "type": "object",
+            "required": ["fresh", "invalidated_by", "reason_code"],
+            "additionalProperties": false,
+            "properties": {
+              "fresh": {"type": "boolean"},
+              "invalidated_by": {"type": "array", "uniqueItems": true, "items": {"enum": ["age", "device", "image", "limits", "task", "threads"]}},
+              "reason_code": {"anyOf": [{"const": "PROFILE_EXPIRED"}, {"type": "null"}]}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "fields": {
+      "type": "object",
+      "required": ["device_type", "device_id", "cpu_threads", "ram_bytes", "vram_bytes", "image_digest", "task_hash", "model_hash", "data_hash", "dtype"],
+      "additionalProperties": false,
+      "properties": {
+        "received_at_ms": {"type": "integer", "minimum": 0},
+        "now_ms": {"type": "integer", "minimum": 0},
+        "device_type": {"enum": ["cpu", "cuda"]},
+        "device_id": {"type": "string", "minLength": 1},
+        "cpu_threads": {"type": "integer", "minimum": 1},
+        "ram_bytes": {"type": "integer", "minimum": 0},
+        "vram_bytes": {"type": "integer", "minimum": 0},
+        "image_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "task_hash": {"type": "string", "minLength": 1},
+        "model_hash": {"type": "string", "minLength": 1},
+        "data_hash": {"type": "string", "minLength": 1},
+        "dtype": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

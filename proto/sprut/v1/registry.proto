@@ -1,0 +1,462 @@
+// Node registry of the coordinator (stage S1, 08-STAGE-1-DISCOVERY): admission
+// of node identities, capabilities, liveness, preflight, task profiling and a
+// read-only snapshot.
+//
+// Normative rules: docs/node-registry.md. Numeric limits, preflight checks,
+// RPC deadlines/retries and the gRPC status of each rejection:
+// registry/node-registry.json. Registry states: machine `node_registry` in
+// registry/state-machines.json (the agent/client view stays `node_status`).
+// The conventions of common.proto apply: reason codes and state names are
+// strings from the registries; an empty string means "none".
+//
+// Transport: gRPC over mutual TLS. The coordinator never dials an agent;
+// agents receive commands as the response to their own PollCommands
+// (03-CONTRACTS 3). A rejection is a gRPC status whose details
+// (grpc-status-details-bin, google.rpc.Status) carry a sprut.v1.RpcErrorDetail
+// with the reason code (common.proto).
+syntax = "proto3";
+
+package sprut.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "RegistryProto";
+option java_package = "io.github.alexindacomp.sprut.contracts.v1";
+
+// RegisterNode ... LeaveNode are node RPCs: the caller's certificate has the
+// single URI SAN urn:sprut:node:<node_id>, and the node_id the request carries
+// (docs/node-registry.md 5 lists the carrier field of each RPC) must equal it.
+// ListNodes is an operator RPC: the certificate has the single URI SAN
+// urn:sprut:operator:<name>. A certificate of the other role gets
+// PERMISSION_DENIED (AUTH_REJECTED). Every field is bounded by
+// registry/node-registry.json bounds; a violation is INVALID_ARGUMENT, and a
+// status message is the fixed text of rpc_errors (never request data).
+service NodeRegistryService {
+  // Admits the caller's identity and creates or updates its record
+  // (03-CONTRACTS 3: the same node_id/boot_id updates the record).
+  rpc RegisterNode(RegisterNodeRequest) returns (RegisterNodeResponse);
+  // Agent-side preflight results; moves REGISTERED to READY or REJECTED.
+  rpc ReportPreflight(ReportPreflightRequest) returns (ReportPreflightResponse);
+  // Liveness; renews the lease when the sequence is new.
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  // Long-poll for commands (at most command_poll_hold_ms, then empty).
+  rpc PollCommands(PollCommandsRequest) returns (PollCommandsResponse);
+  // Result of a ProfileTask; deduplicated by request_id and digest.
+  rpc ReportProfile(ReportProfileRequest) returns (ReportProfileResponse);
+  // Stop giving the node work (planned leave or mode switch, CF43).
+  rpc DrainNode(DrainNodeRequest) returns (DrainNodeResponse);
+  // The node has released its resources and leaves; the record goes OFFLINE.
+  rpc LeaveNode(LeaveNodeRequest) returns (LeaveNodeResponse);
+  // Read-only snapshot of the records, one page at a time (safe to repeat).
+  // Operator certificates only.
+  rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
+}
+
+// Computing device kind. JSON form (digest input): "cpu", "cuda".
+enum DeviceType {
+  DEVICE_TYPE_UNSPECIFIED = 0;
+  DEVICE_TYPE_CPU = 1;
+  DEVICE_TYPE_CUDA = 2;
+}
+
+// Device policy of the node (21-DEVICE-AND-LOAD-POLICY 2). JSON form: "auto",
+// "cpu", "cuda".
+enum DevicePolicy {
+  DEVICE_POLICY_UNSPECIFIED = 0;
+  // Measure the CPU and a verified CUDA device as separate profiles; an
+  // unusable CUDA is excluded with its reason, a fit CPU stays a candidate.
+  DEVICE_POLICY_AUTO = 1;
+  // Use the CPU even when a GPU is present.
+  DEVICE_POLICY_CPU = 2;
+  // Use the selected verified GPU; DEVICE_UNAVAILABLE without CPU fallback.
+  DEVICE_POLICY_CUDA = 3;
+}
+
+// Identity of an admitted node (03-CONTRACTS 2). Never an IP address.
+message NodeIdentity {
+  // Canonical lowercase UUID taken from the URI SAN urn:sprut:node:<node_id>
+  // of the client certificate.
+  string node_id = 1;
+  // Lowercase hex SHA-256 of the DER of the client leaf certificate, pinned
+  // at the first admission.
+  string certificate_fingerprint = 2;
+  // Display label chosen by the node owner; not an authorization input. At
+  // most 64 code points and 256 bytes of bounds.text_pattern (no control,
+  // zero-width or bidi characters).
+  string owner_label = 3;
+}
+
+// Host operating system and architecture (outside the worker container).
+message HostEnvironment {
+  // "linux" or "windows".
+  string os = 1;
+  // "x86_64".
+  string arch = 2;
+  // OS release, e.g. "Ubuntu 24.04.3 LTS" or "Windows 11 23H2 (22631)".
+  string os_version = 3;
+}
+
+// Container engine and backend that run the worker (RuntimeInventory).
+message EngineEnvironment {
+  // Engine ID reported by the local Docker Engine.
+  string engine_id = 1;
+  string engine_version = 2;
+  // Backend, e.g. "docker_engine" (Linux) or "docker_engine_wsl2" (Windows).
+  string backend = 3;
+  string backend_version = 4;
+}
+
+// Name and version of one component inside the worker (e.g. gloo, cuda).
+message ComponentVersion {
+  string name = 1;
+  string version = 2;
+}
+
+// Worker container environment (separate from the host, S1 input).
+message WorkerEnvironment {
+  string os = 1;
+  string arch = 2;
+  // Platform-specific manifest digest of the image that actually runs
+  // ("sha256:" + 64 lowercase hex), never a mutable tag.
+  string image_digest = 3;
+  // Image index digest the platform digest was resolved from; empty if none.
+  string image_index_digest = 4;
+  string python_version = 5;
+  string torch_version = 6;
+  string torchvision_version = 7;
+  repeated ComponentVersion backend_versions = 8;
+}
+
+// Resources the node owner assigns to Sprut (S1 work item 2); never the whole
+// physical machine.
+message ResourceBudget {
+  uint32 cpu_threads = 1;
+  uint64 ram_bytes = 2;
+  // Device assigned by the owner ("cpu", "cuda:0"); empty: chosen by policy.
+  string device_id = 3;
+  // VRAM budget of the assigned CUDA device; 0 for CPU.
+  uint64 vram_bytes = 4;
+  // Upper limit of the microbatch size.
+  uint32 max_microbatch = 5;
+}
+
+// One computing device seen by the agent inside the worker (03-CONTRACTS 2,
+// v1.4 additions).
+message Device {
+  DeviceType device_type = 1;
+  // "cpu" or "cuda:<index>".
+  string device_id = 2;
+  // True only after a real forward/backward and optimizer step on the device
+  // inside the container (21 2); a name or is_available() is not enough.
+  bool available = 3;
+  // Why the device is not available (e.g. CUDA_UNAVAILABLE); empty when
+  // available.
+  string unavailable_reason_code = 4;
+  string gpu_uuid = 5;
+  string gpu_model = 6;
+  // CUDA compute capability, e.g. "8.6".
+  string compute_capability = 7;
+  string driver_version = 8;
+  string cuda_runtime_version = 9;
+  // Device memory (VRAM for CUDA, 0 for CPU).
+  uint64 memory_bytes = 10;
+}
+
+// Capabilities reported by the agent (03-CONTRACTS 2 and the v1.4 device
+// additions). The host and the worker environment are separate.
+message NodeCapabilities {
+  // Major version of this structure; 1. Another value: VERSION_MISMATCH.
+  uint32 schema_version = 1;
+  string node_id = 2;
+  // Boot identity of the agent's computer (Linux: /proc/sys/kernel/random/boot_id).
+  string boot_id = 3;
+  HostEnvironment host = 4;
+  EngineEnvironment engine = 5;
+  WorkerEnvironment worker = 6;
+  ResourceBudget budget = 7;
+  repeated Device devices = 8;
+  DevicePolicy device_policy = 9;
+  // Hash of the agent build that runs inside the worker.
+  string agent_build_hash = 10;
+}
+
+message RegisterNodeRequest {
+  NodeCapabilities capabilities = 1;
+  // See NodeIdentity.owner_label (same bounds).
+  string owner_label = 2;
+}
+
+message RegisterNodeResponse {
+  NodeIdentity identity = 1;
+  // node_registry state of the record after the call (REGISTERED, or the
+  // unchanged state of an identical repeat, e.g. READY or REJECTED).
+  string state = 2;
+  // Reason of a REJECTED state; empty otherwise.
+  string reason_code = 3;
+  uint32 heartbeat_interval_ms = 4;
+  uint32 lease_ms = 5;
+}
+
+// One preflight check (S1 work item 4); names and reason codes in
+// registry/node-registry.json preflight_checks.
+message PreflightCheck {
+  string check = 1;
+  bool passed = 2;
+  // Short diagnostic text, no secrets; not interpreted. At most 256 code
+  // points and 1024 bytes of bounds.text_pattern.
+  string detail = 3;
+}
+
+message ReportPreflightRequest {
+  string node_id = 1;
+  string boot_id = 2;
+  // The checks with evaluated_by "agent" (registry preflight_checks); a
+  // missing one counts as failed. The coordinator evaluates "versions" itself
+  // from the stored NodeCapabilities; an entry of that name here is ignored.
+  repeated PreflightCheck checks = 3;
+}
+
+message ReportPreflightResponse {
+  // READY, REJECTED, or the unchanged state of a repeat.
+  string state = 1;
+  // Reason of REJECTED: the reason code of the first failing check.
+  string reason_code = 2;
+}
+
+message HeartbeatRequest {
+  string node_id = 1;
+  string boot_id = 2;
+  // Strictly increasing per (node_id, boot_id), starting at 1; an equal or
+  // smaller value is stale and ignored.
+  uint64 sequence = 3;
+  // Current attempt (S3); empty in S1.
+  string attempt_id = 4;
+}
+
+message HeartbeatResponse {
+  string state = 1;
+  // True when the sequence was not newer: the lease was not renewed.
+  bool stale = 2;
+  uint32 heartbeat_interval_ms = 3;
+  uint32 lease_ms = 4;
+}
+
+message PollCommandsRequest {
+  string node_id = 1;
+  string boot_id = 2;
+}
+
+message PollCommandsResponse {
+  // Empty when nothing arrived within command_poll_hold_ms. A command is
+  // delivered again on every poll until its result is reported or its
+  // deadline passes; the agent deduplicates by request_id.
+  repeated Command commands = 1;
+}
+
+// A command for the agent (03-CONTRACTS 4: every command has a request_id and
+// a digest).
+message Command {
+  // Unique per command; a repeat never starts a second execution.
+  string request_id = 1;
+  // object_hash (docs/canonical-json.md) of the JSON form of the payload
+  // (docs/node-registry.md 6). The agent recomputes it from the payload before
+  // running; a mismatch is reported REJECTED with INTEGRITY_MISMATCH.
+  string digest = 2;
+  oneof payload {
+    ProfileTask profile_task = 3;
+  }
+}
+
+// Run one pre-approved benchmark of one task on one device (03-CONTRACTS 3
+// ProfileTask; S1 work items 5 and 8). The JSON form for the digest has
+// kind "profile_task" and every field below by name. Integers above 2^53-1
+// or an UNSPECIFIED enum make the task INVALID_ARGUMENT; it is never hashed.
+// The coordinator creates tasks internally (operator CLI or automation) in S1;
+// there is no RPC to enqueue one.
+message ProfileTask {
+  // Hash of the task definition; another task hash on the agent: REJECTED.
+  string task_hash = 1;
+  string model_hash = 2;
+  string data_hash = 3;
+  // e.g. "float32".
+  string dtype = 4;
+  // Image digest the profile must run on; another running image: REJECTED.
+  string image_digest = 5;
+  DeviceType device_type = 6;
+  string device_id = 7;
+  uint32 cpu_threads = 8;
+  uint64 ram_bytes = 9;
+  uint64 vram_bytes = 10;
+  // Microbatch sizes for compute timing; registry profiling.microbatches.
+  repeated uint32 microbatches = 11;
+  // Local batch sizes n_i for full local step timing.
+  repeated uint32 local_batches = 12;
+  uint32 warmup_iterations = 13;
+  // From profiling.min_measured_iterations to max_measured_iterations.
+  uint32 measured_iterations = 14;
+  // Deadline of the whole benchmark from delivery; at most
+  // limits.profile_deadline_max_ms.
+  uint32 deadline_ms = 15;
+}
+
+// What a timing series measures.
+enum TimingMetric {
+  TIMING_METRIC_UNSPECIFIED = 0;
+  // Forward and backward of one microbatch on the device.
+  TIMING_METRIC_COMPUTE = 1;
+  // Copies between the device and the CPU buffer within one local step.
+  TIMING_METRIC_COPY = 2;
+  // Full local step for local_batch examples, transfers included.
+  TIMING_METRIC_LOCAL_STEP = 3;
+}
+
+// Raw samples of one measurement and their statistics (docs/node-registry.md 7).
+message TimingSeries {
+  TimingMetric metric = 1;
+  uint32 microbatch = 2;
+  // n_i of a LOCAL_STEP series; 0 otherwise.
+  uint32 local_batch = 3;
+  // Measured durations in microseconds, in measurement order, warmup excluded.
+  // At most max_measured_iterations; always empty in ListNodesResponse.
+  repeated uint64 samples_us = 4;
+  // Nearest-rank 50th percentile of samples_us.
+  uint64 median_us = 5;
+  // Nearest-rank 95th percentile of samples_us.
+  uint64 p95_us = 6;
+  // 100 * (p95_us - median_us) > unstable_spread_percent * median_us.
+  bool unstable = 7;
+}
+
+// Outcome of a profile.
+enum ProfileStatus {
+  PROFILE_STATUS_UNSPECIFIED = 0;
+  // Measured; every series stable.
+  PROFILE_STATUS_OK = 1;
+  // Measured; at least one series spread more than the limit. Raw samples are
+  // kept; never presented as a precise speed estimate.
+  PROFILE_STATUS_UNSTABLE = 2;
+  // The benchmark ran and did not complete (crash, OOM, timeout); reason_code
+  // is BENCHMARK_FAILED or MEMORY_BUDGET. Never used for planning.
+  PROFILE_STATUS_FAILED = 3;
+  // Refused before measuring: the task, image, versions or device do not fit
+  // (T13); reason_code says why. The node stays READY.
+  PROFILE_STATUS_REJECTED = 4;
+}
+
+// Measured profile of one task on one device (03-CONTRACTS 2 TaskProfile and
+// the v1.4 additions).
+message TaskProfile {
+  // Major version of this structure; 1.
+  uint32 schema_version = 1;
+  string node_id = 2;
+  string boot_id = 3;
+  // request_id of the ProfileTask.
+  string request_id = 4;
+  // Digest of the ProfileTask that defined the benchmark.
+  string benchmark_config_hash = 5;
+  string task_hash = 6;
+  string model_hash = 7;
+  string data_hash = 8;
+  string dtype = 9;
+  string image_digest = 10;
+  DeviceType device_type = 11;
+  string device_id = 12;
+  uint32 cpu_threads = 13;
+  uint64 ram_bytes = 14;
+  uint64 vram_bytes = 15;
+  ProfileStatus status = 16;
+  // Required for FAILED and REJECTED, empty otherwise.
+  string reason_code = 17;
+  repeated TimingSeries series = 18;
+  uint64 peak_ram_bytes = 19;
+  uint64 peak_vram_bytes = 20;
+  // Wall-clock time of the measurement, for the journal only; freshness uses
+  // the coordinator's monotonic clock at receipt.
+  google.protobuf.Timestamp measured_at = 21;
+}
+
+message ReportProfileRequest {
+  TaskProfile profile = 1;
+}
+
+// How the coordinator handled a ReportProfile.
+enum ReportOutcome {
+  REPORT_OUTCOME_UNSPECIFIED = 0;
+  // Stored as the result of the command.
+  REPORT_OUTCOME_RECORDED = 1;
+  // The same request_id and digest were already recorded; nothing changed.
+  REPORT_OUTCOME_DUPLICATE = 2;
+  // The command already ended without a report (deadline passed); the report
+  // is not used.
+  REPORT_OUTCOME_LATE = 3;
+}
+
+message ReportProfileResponse {
+  ReportOutcome outcome = 1;
+}
+
+message DrainNodeRequest {
+  string node_id = 1;
+  string boot_id = 2;
+}
+
+message DrainNodeResponse {
+  string state = 1;
+}
+
+message LeaveNodeRequest {
+  string node_id = 1;
+  string boot_id = 2;
+}
+
+message LeaveNodeResponse {
+  string state = 1;
+}
+
+message ListNodesRequest {
+  // Records per page; 0 or above bounds ListNodesResponse.nodes max_items
+  // means that maximum.
+  uint32 page_size = 1;
+  // next_page_token of the previous page; empty for the first page. Opaque.
+  string page_token = 2;
+}
+
+// A device excluded from profiling and the reason (T16: explicit reason).
+message DeviceExclusion {
+  DeviceType device_type = 1;
+  string device_id = 2;
+  string reason_code = 3;
+}
+
+// A stored profile and whether it may still be used.
+message ProfileRecord {
+  TaskProfile profile = 1;
+  // Fresh and matching the node's current device, budget and image.
+  bool fresh = 2;
+  // Why it is not fresh: values of profiling.invalidated_by, sorted.
+  repeated string invalidated_by = 3;
+}
+
+// One node as the coordinator sees it.
+message NodeRecord {
+  NodeIdentity identity = 1;
+  // node_registry state.
+  string state = 2;
+  // Reason of REJECTED or of the last move to OFFLINE; empty otherwise.
+  string reason_code = 3;
+  NodeCapabilities capabilities = 4;
+  // Remaining lease on the coordinator's monotonic clock; 0 when not live.
+  uint32 lease_remaining_ms = 5;
+  // Wall-clock time of the last accepted register or heartbeat (display only).
+  google.protobuf.Timestamp last_seen_at = 6;
+  repeated ProfileRecord profiles = 7;
+  repeated DeviceExclusion excluded_devices = 8;
+}
+
+message ListNodesResponse {
+  // Sorted by node_id; raw samples_us are left out (median and p95 only).
+  repeated NodeRecord nodes = 1;
+  // Token of the next page; empty on the last page.
+  string next_page_token = 2;
+}

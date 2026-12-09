@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/node-identity-vector.schema.json",
+  "title": "mTLS node identity test vectors",
+  "description": "Format of test-vectors/node-identity/cases.json (0.8.0, sprut-contracts#17; docs/node-registry.md section 2; 08-STAGE-1-DISCOVERY T12; reference identity_verdict). `certificates` holds TEST-ONLY self-signed PEM certificates (no private keys, trusted by nothing). A case names a certificate, the caller role of the RPC (registry rpcs[].caller: node or operator), the node_id the request names (null for an operator RPC) and the fingerprint pinned for that node_id (null: not admitted yet, or an operator). expected: the role and id of the single URI SAN (node: urn:sprut:node:<canonical lowercase UUID>; operator: urn:sprut:operator:<name>) or null, the lowercase hex SHA-256 of the certificate DER, and accepted, or rejected with the gRPC status and AUTH_REJECTED (UNAUTHENTICATED: no usable identity; PERMISSION_DENIED: wrong role, another node_id or another pinned certificate).",
+  "type": "object",
+  "required": ["description", "test_only", "certificates", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "test_only": {"const": true},
+    "certificates": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "pattern": "^-----BEGIN CERTIFICATE-----\\n[A-Za-z0-9+/=\\n]+\\n-----END CERTIFICATE-----\\n$"}
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "certificate", "caller", "request_node_id", "pinned_fingerprint", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "certificate": {"type": "string", "minLength": 1},
+          "caller": {"enum": ["node", "operator"]},
+          "request_node_id": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+          "pinned_fingerprint": {"anyOf": [{"type": "string", "pattern": "^[0-9a-f]{64}$"}, {"type": "null"}]},
+          "expected": {
+            "type": "object",
+            "required": ["result", "role", "id", "certificate_fingerprint"],
+            "additionalProperties": false,
+            "properties": {
+              "result": {"enum": ["accepted", "rejected"]},
+              "role": {"enum": ["node", "operator", null]},
+              "id": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+              "certificate_fingerprint": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "grpc_code": {"enum": ["UNAUTHENTICATED", "PERMISSION_DENIED"]},
+              "reason_code": {"const": "AUTH_REJECTED"}
+            },
+            "if": {"properties": {"result": {"const": "rejected"}}, "required": ["result"]},
+            "then": {"required": ["grpc_code", "reason_code"]},
+            "else": {"not": {"anyOf": [{"required": ["grpc_code"]}, {"required": ["reason_code"]}]}}
+          }
+        }
+      }
+    }
+  }
+}
