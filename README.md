@@ -15,25 +15,28 @@ them by conformance tests in its own CI.
 |---|---|
 | `registry/reason-codes.json` | Reason codes: `code`, `description` {ru, en, uk}, `next_action` {ru, en, uk}, `retryable`, `cli_exit_code`, `platforms`, `spec_refs` (spec 8.3, 03-CONTRACTS 7) |
 | `registry/exit-codes.json` | `sprut` CLI exit codes (spec 7.3), the ordered `resolution` rules that choose the exit code, and which reason codes map to them explicitly |
-| `registry/state-machines.json` | State machines: `bootstrap` (CF17), `node_status` (CF42), `node_registry` (the coordinator's record of a node, S1; with `client_view` onto `node_status`, 0.8.0), `wsl_availability` (CW01), generic `task` (long operations). A transition not listed is forbidden. `bootstrap` also has machine-readable guards (`guard_context`, `guard_predicates`, `guards` with `on_reject`, `effects` with their own `checks`) for consent and accepted terms, plan staleness, privilege, local engine endpoint, image allowlist and image presence. `operation_kinds` maps every operation kind to its machine |
+| `registry/state-machines.json` | State machines: `bootstrap` (CF17), `node_status` (CF42), `node_registry` (the coordinator's record of a node, S1; with `client_view` onto `node_status`, 0.8.0), `wsl_availability` (CW01), generic `task` (long operations), `network_plan` and `attempt` (the coordinator's records of a NetworkPlan and of one attempt, S2, 0.10.0). A transition not listed is forbidden. `bootstrap` also has machine-readable guards (`guard_context`, `guard_predicates`, `guards` with `on_reject`, `effects` with their own `checks`) for consent and accepted terms, plan staleness, privilege, local engine endpoint, image allowlist and image presence. `operation_kinds` maps every operation kind to its machine |
 | `registry/plan-step-kinds.json` | Closed vocabulary of InstallationPlan step kinds: platforms, privilege per platform, Windows elevated-helper operation, acknowledgements, licence requirement, required/allowed members, flag rules, official source prefixes and redirect hosts, execution preconditions, fixed command templates, title templates; supported Ubuntu releases |
 | `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class, including the engine conditions after PROBING (0.5.0); the classes of every step kind and state per platform |
 | `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options, arguments and fixed limits of the diagnostic container; worker and inference are not defined yet |
 | `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED; the compared container inspect fields and the recorded container id pattern (0.7.0) |
 | `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.6.0, so every image is refused (fail closed) |
 | `registry/node-registry.json` | The coordinator's node registry (0.8.0): limits and timing (heartbeat, lease, deadlines, long-poll, payload, retries), the mTLS identity rule for the node and the operator role, profiling parameters, request bounds and retention caps (`bounds`, with `list_nodes_max_items` for the `ListNodes` snapshot), device types and policies, ordered preflight checks with `evaluated_by`, caller role (`rpcs[].caller`), deadline and retry class per RPC, and the gRPC status and fixed message of each rejection |
+| `registry/collectives.json` | The collective transport (0.10.0, S2): limits and timing, bounded attempt timeouts, collective smoke parameters, tensor schema rules, TCPStore keys and first-message checks, the status/count table, the static NetworkPlan rules with address classes and the probe line protocol, the AttemptPlan rules, the failure -> reason code table, deadline and retry class per RPC, bounds of `collective.proto` |
 | `registry/ownership.json` | Ownership label namespace, labels, charset and rules for Sprut containers, volumes and networks |
 | `schemas/*.schema.json` | JSON Schema (draft 2020-12): the registries above, `operation-event.schema.json` (event of spec 7.1 item 4 / 8.1), `installation-plan.schema.json`, `image-reference.schema.json` (ImageDigest, ImageReference), `wsl-resources.schema.json`, `elevation-grant.schema.json` and `elevated-helper-result.schema.json` (privilege batches, docs/installation-plan.md section 9) and the vector file formats |
 | `schemas/cli-*.schema.json` | The result objects of the `sprut` CLI with `--json` (0.7.0): `host_probe`/`doctor`, `setup_plan`, `setup_status`, `error`, `version` |
 | `schemas/bootstrap-journal.schema.json` | The BootstrapJournal record, kind `bootstrap_journal` (0.7.0; normative for both clients; the journal open rule, 0.9.0) |
 | `proto/sprut/v1/common.proto` | Protobuf package `sprut.v1`: `OperationEvent`; `RpcErrorDetail` (reason code in the details of a rejected gRPC call, 0.8.0) |
-| `proto/sprut/v1/registry.proto` | `NodeRegistryService` (S1, 0.8.0): RegisterNode, ReportPreflight, Heartbeat, PollCommands, ReportProfile, DrainNode, LeaveNode, ListNodes; NodeIdentity, NodeCapabilities, ProfileTask, TaskProfile |
+| `proto/sprut/v1/registry.proto` | `NodeRegistryService` (S1, 0.8.0): RegisterNode, ReportPreflight, Heartbeat, PollCommands, ReportProfile, DrainNode, LeaveNode, ListNodes; NodeIdentity, NodeCapabilities, ProfileTask, TaskProfile; `Command` members `network_probe`, `prepare_attempt`, `start_attempt`, `abort_attempt` (0.10.0) |
+| `proto/sprut/v1/collective.proto` | `CollectiveService` (S2, 0.10.0): ReportNetworkPlan, ReportNetworkProbe, ReportAttempt; NetworkPlan, NetworkProbe, AttemptPlan, TensorSchema, StartAttempt, AbortAttempt, SmokeResult, CollectiveLatency |
 | `buf.yaml` | buf lint/breaking configuration for `proto/` (run in CI from 0.8.0) |
 | `docs/canonical-json.md` | Canonical JSON (RFC 8785 / JCS, restricted), hash rule (CF03) and the JSON Schema number semantics both clients follow |
 | `docs/installation-plan.md` | InstallationPlan format and rules (CF12, CF13), guard inputs derived from a plan, error categories, execution preconditions, download and redirect rule, step failures, the elevated helper |
 | `docs/images-and-ownership.md` | ImageDigest / ImageReference, the bundled allowlist, ownership labels, FOREIGN_RESOURCE (CF20–CF23), container run profiles |
 | `docs/wsl-resources.md` | Managed `.wslconfig` keys and the Sprut distribution disk size, rules CR01–CR07 (CR05 warning WSL_RESOURCES_MISMATCH) |
 | `docs/node-registry.md` | The coordinator's node registry (0.8.0): roles (agent, host client, operator, coordinator), mTLS identity and pinning, certificate assumptions (0.9.0), errors, deadlines and retries, request bounds and retention caps, registry states and lease, the node RPCs, `ListNodes` with its operator role and paging (keyset `page_token`, 0.9.0), commands with request_id and digest, TaskProfile statistics, freshness and invalidation, device selection |
+| `docs/collectives.md` | The collective transport (0.10.0, S2): roles, NetworkPlan (address kinds, WSL2 networking mode without a default, private-network boundary), network preflight between containers, AttemptPlan, tensor schema and first message, the collective sequence with the status/count check, the failure path and the attempt lifecycle, the latency report |
 | `docs/diagnostic-protocol.md` | The diagnostic image protocol of the smoke test (CF16, CR-57): container start, nonce and state volume, image behaviour, result line, verdict of a run, transitions from SMOKE_TEST |
 | `test-vectors/canonical-json/` | Canonicalization and `object_hash` vectors |
 | `test-vectors/canonical-json-invalid/` | Inputs that must be rejected before hashing |
@@ -56,6 +59,7 @@ them by conformance tests in its own CI.
 | `test-vectors/cli-outputs/` | One file per CLI result shape and the journal: outputs a producer may or may not print (0.7.0) |
 | `test-vectors/node-identity/` | Test-only certificates + requested node_id + pinned fingerprint → node_id, fingerprint, accepted or AUTH_REJECTED with the gRPC status (0.8.0) |
 | `test-vectors/node-registry/` | Registry scenarios on a fake monotonic clock (register, preflight, heartbeat, lease, commands, reports, drain, leave, list) and the agent's command deduplication (0.8.0) |
+| `test-vectors/collectives/` | NetworkPlans, preflight rounds, AttemptPlans, tensor schemas and first messages, status tables, operation sequence and smoke results, latency series, the coordinator's attempt scenarios on a fake monotonic clock, the agent's attempt actions and NetworkProbe checks with its probe responder lifetime, request bounds (0.10.0) |
 | `test-vectors/task-profiles/` | TaskProfile statistics (median, p95, unstable), freshness and invalidation, device selection per policy (0.8.0) |
 | `test-vectors/operation-events/` | `OperationEvent` instances with the expected producer and consumer verdicts |
 | `test-vectors/exit-codes/` | Inputs (final state, reason code, interactivity) and the expected CLI exit code |
@@ -485,6 +489,17 @@ and result shape on both platforms.
 
 ## Status
 
+`0.10.0` — the collective transport of stage S2 (sprut-contracts#22,
+`docs/collectives.md`): `CollectiveService` (`proto/sprut/v1/collective.proto`)
+with NetworkPlan, network preflight, AttemptPlan, SmokeResult and latency
+series; the `Command` members network_probe, prepare_attempt, start_attempt,
+abort_attempt; `registry/collectives.json`; the machines `network_plan` and
+`attempt`; eight reason codes (NETWORK_PLAN_INVALID, ATTEMPT_PLAN_INVALID,
+RENDEZVOUS_TIMEOUT, TENSOR_SCHEMA_MISMATCH, COLLECTIVE_SEQUENCE_MISMATCH,
+TRAINER_FAILED, ATTEMPT_TIMEOUT, NETWORK_PROBE_INVALID). Q14 stays open: a WSL2 NetworkPlan states
+its mode explicitly and nothing assumes a default. Client impact: CHANGELOG
+0.10.0.
+
 `0.9.0` — the non-blocking items of the 0.7.0 reviews (sprut-contracts#18)
 and of the 0.8.0 reviews (sprut-contracts#19): the diagnostic container gets
 `--cgroupns private`, PidMode and IpcMode allowlists, non-empty MaskedPaths
@@ -678,4 +693,11 @@ has no such profile.
 - **Signed manifest for download digests** (today they are constants of the
   client build).
 - `networkingMode=mirrored` for node mode, after S2 decides Q14.
+- **S2 decisions and measurements for 0.10.0 values** (docs/collectives.md
+  section 10): Q14 (with the Gloo bind rule only `mirrored` can pass on
+  WSL2), firewall and port-proxy ownership for the training ports, fixed
+  port ranges versus the OS ephemeral range, unauthenticated TCPStore and
+  Gloo inside the private network, the secured hub fallback, preflight
+  round validity, and the provisional probe timings, timeout defaults and
+  `max_world_size` 16.
 - `buf lint` / `buf breaking` in CI together with the first gRPC services (S1).

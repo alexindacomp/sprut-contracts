@@ -1,0 +1,88 @@
+{
+ "name": "object-hash-attempt-plan",
+ "description": "0.10.0: digest of an AttemptPlan (docs/collectives.md section 5): object_hash of its JSON form - kind attempt_plan and every AttemptPlan field by its Protobuf name, nested messages as objects, enums as lowercase names, repeated fields as arrays in order, defaults included. Command.digest of PrepareAttempt, StartAttempt.plan_digest, the trainer's first message and ReportAttemptRequest.plan_digest carry this value.",
+ "operation": "object_hash",
+ "expected_kind": "attempt_plan",
+ "input": {
+  "kind": "attempt_plan",
+  "schema_version": 1,
+  "run_id": "a0000000-0000-4000-8000-000000000001",
+  "attempt_id": "a1000000-0000-4000-8000-000000000001",
+  "attempt_number": 1,
+  "plan_version": 1,
+  "workload": "collective_smoke",
+  "world_size": 2,
+  "members": [
+   {
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "rank": 0,
+    "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+    "selected_device": "cpu"
+   },
+   {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "rank": 1,
+    "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+    "selected_device": "cpu"
+   }
+  ],
+  "rendezvous_ip": "192.168.1.11",
+  "rendezvous_port": 29500,
+  "tensor_schema": {
+   "tensors": [
+    {
+     "name": "fc1.weight",
+     "dtype": "float32",
+     "shape": [
+      128,
+      784
+     ]
+    },
+    {
+     "name": "fc1.bias",
+     "dtype": "float32",
+     "shape": [
+      128
+     ]
+    },
+    {
+     "name": "fc2.weight",
+     "dtype": "float32",
+     "shape": [
+      10,
+      128
+     ]
+    },
+    {
+     "name": "fc2.bias",
+     "dtype": "float32",
+     "shape": [
+      10
+     ]
+    }
+   ]
+  },
+  "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+  "timeouts": {
+   "store_connect_ms": 30000,
+   "process_group_init_ms": 60000,
+   "collective_ms": 60000,
+   "watchdog_kill_ms": 30000
+  },
+  "smoke": {
+   "buffer_elements": [
+    1,
+    128,
+    101770,
+    1000000
+   ],
+   "warmup_iterations": 10,
+   "measured_iterations": 100,
+   "sequence_check_ops": 1000,
+   "sequence_check_elements": 128
+  },
+  "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+ },
+ "canonical": "{\"attempt_id\":\"a1000000-0000-4000-8000-000000000001\",\"attempt_number\":1,\"kind\":\"attempt_plan\",\"members\":[{\"network_plan_hash\":\"02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75\",\"node_id\":\"11111111-1111-4111-8111-111111111111\",\"rank\":0,\"selected_device\":\"cpu\"},{\"network_plan_hash\":\"1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca\",\"node_id\":\"22222222-2222-4222-8222-222222222222\",\"rank\":1,\"selected_device\":\"cpu\"}],\"plan_version\":1,\"preflight_round_id\":\"c0000000-0000-4000-8000-000000000001\",\"rendezvous_ip\":\"192.168.1.11\",\"rendezvous_port\":29500,\"run_id\":\"a0000000-0000-4000-8000-000000000001\",\"schema_version\":1,\"smoke\":{\"buffer_elements\":[1,128,101770,1000000],\"measured_iterations\":100,\"sequence_check_elements\":128,\"sequence_check_ops\":1000,\"warmup_iterations\":10},\"tensor_schema\":{\"tensors\":[{\"dtype\":\"float32\",\"name\":\"fc1.weight\",\"shape\":[128,784]},{\"dtype\":\"float32\",\"name\":\"fc1.bias\",\"shape\":[128]},{\"dtype\":\"float32\",\"name\":\"fc2.weight\",\"shape\":[10,128]},{\"dtype\":\"float32\",\"name\":\"fc2.bias\",\"shape\":[10]}]},\"tensor_schema_hash\":\"5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a\",\"timeouts\":{\"collective_ms\":60000,\"process_group_init_ms\":60000,\"store_connect_ms\":30000,\"watchdog_kill_ms\":30000},\"workload\":\"collective_smoke\",\"world_size\":2}",
+ "sha256": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7"
+}

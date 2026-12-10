@@ -1,5 +1,176 @@
 # Changelog
 
+## 0.10.0 — S2 collective transport: NetworkPlan, network preflight, AttemptPlan, tensor schema, collective checks
+
+sprut-contracts#22 (stage S2, `technical-plan/09-STAGE-2-COLLECTIVES.md`,
+tests T20–T28). New normative doc `docs/collectives.md`, a new Protobuf
+file and service, new `Command` members, a new registry file, two state
+machines, eight reason codes, vectors and validator checks (MINOR). Nothing
+existing changes meaning: every existing message, field, reason code, exit
+code, plan id and `schema_version` is unchanged; `buf breaking` against
+v0.9.0 passes. Two texts change: the `node_registry` READY↔BUSY notes now
+apply from S2 (on PrepareAttempt delivery / attempt end), and
+`HeartbeatRequest.attempt_id` is documented as a UUID or empty. Owner
+questions, Q14 first, are collected in sprut-contracts#24; non-blocking
+review items in sprut-contracts#23.
+
+### Q14 stays open
+
+The WSL2 networking mode (`WslNetworkingMode` NAT / MIRRORED) is recorded
+per Windows NetworkPlan, stated explicitly, with **no default**.
+`docs/wsl-resources.md` still refuses `mirrored`. A technical consequence,
+not a decision: Gloo announces the address it binds, so under WSL2 NAT it
+would announce the WSL VM address, which is never advertised (rule 15,
+`gloo_bind_not_advertised`); a NAT plan is REJECTED. Likewise a Linux worker
+must use the host network namespace (a Gloo bind on a bridge network is
+REJECTED). Until Q14 is answered, no WSL2 NetworkPlan can be ACCEPTED,
+which matches 09: Windows is qualified separately before distributed
+Windows support is claimed.
+
+### Protobuf
+
+- `proto/sprut/v1/collective.proto` (new): `CollectiveService` with
+  ReportNetworkPlan, ReportNetworkProbe, ReportAttempt (node role, same mTLS
+  identity, bounds and `rpc_errors` as S1). Messages NetworkPlan (backend,
+  WSL2 mode, endpoints per purpose control/tcpstore/gloo with bind and
+  advertised addresses of distinct kinds, route/interface, ports,
+  allowed prefixes), NetworkProbe/ProbeTarget/ProbeResult, AttemptPlan
+  (run_id, attempt_id, attempt_number, plan_version, sorted members with
+  rank mapping, rank-0 rendezvous, network plan hashes, tensor schema,
+  bounded timeouts, collective smoke workload), TensorSchema/TensorSpec,
+  StartAttempt, AbortAttempt, SmokeResult, CollectiveLatency with raw
+  samples, WireCounter. `ReportNetworkProbeRequest.reason_code` carries an
+  agent's refusal of a probe.
+- `registry.proto`: `Command` oneof members `network_probe = 4`,
+  `prepare_attempt = 5` (AttemptPlan), `start_attempt = 6`,
+  `abort_attempt = 7`; comment-only change on `HeartbeatRequest.attempt_id`.
+
+### Rules (docs/collectives.md)
+
+- **NetworkPlan** (§3): 19 ordered static rules. Host, container-bridge and
+  WSL-VM addresses are distinct kinds and never substituted; a bridge or
+  WSL-VM address is never advertised; advertised and bind addresses are
+  canonical text (RFC 5952), class `private` (RFC 1918, CGNAT, ULA) and
+  inside the node's `allowed_prefixes`; TCPStore and Gloo bind exactly that
+  address, never a wildcard (`bind_not_private`); ports ≥ 1024. Machine
+  `network_plan`: PROPOSED → VERIFYING → ACCEPTED | UNREACHABLE
+  (PEER_UNREACHABLE), REJECTED, SUPERSEDED.
+- **Network preflight** (§4): rounds of 2..16 members, probes run from the
+  worker containers (never the host) over a line protocol; a path is
+  reachable only when a peer's container verified it; a closed port or
+  route with the control plane up gives PEER_UNREACHABLE/timeout and no
+  ACCEPTED (T24, T28). The coordinator queues a round only for members that
+  would all accept it (eligibility, same `probe_violations` the agent
+  applies). The agent checks every NetworkProbe (timings equal the
+  registry, members, one target per peer and purpose, targets private and
+  inside its own prefixes, ports) and refuses with NETWORK_PROBE_INVALID.
+  Probe responders: exact bind, read timeout, connection cap, closed on
+  `listen_ms`, on a later probe or on any attempt command.
+- **AttemptPlan** (§5): world_size 2..16 (nothing assumes two ranks),
+  membership sorted by node_id, rank 0 hosts TCPStore at its accepted
+  tcpstore endpoint, timeouts bounded (collective ≤ 60 s, watchdog kill
+  ≤ 90 s after detection), a new attempt_id and attempt_number on every
+  retry. `plan_digest` = object_hash(kind `attempt_plan`) = `Command.digest`.
+- **Tensor schema and first message** (§5.2–5.3): ordered (name, dtype
+  float32, shape) with derived offsets; `tensor_schema_hash`; each trainer's
+  first message `trainer_hello` at `sprut/{attempt_id}/hello/{rank}` is
+  compared before any tensor collective; a reordered tensor or changed
+  shape gives TENSOR_SCHEMA_MISMATCH (T25).
+- **Collective sequence** (§6): every operation has a per-attempt sequence
+  number; an int64 status/count table (all_reduce SUM over world_size rows)
+  precedes every tensor all_reduce; drift gives
+  COLLECTIVE_SEQUENCE_MISMATCH, counts COUNT_MISMATCH (T26: ≥ 1000 checks,
+  no buffer growth).
+- **Failure path** (§7): timeout → report → abort the whole attempt →
+  watchdog kill ≤ 90 s → retry with a new attempt_id, new store prefix and
+  new process group; late reports of an old attempt are STALE_ATTEMPT. The
+  trainer never outlives the agent. Machine `attempt`: PLANNED → PREPARING
+  → PREPARED → RUNNING → COMPLETED, ABORTING → ABORTED.
+- **Latency** (§8): warmup 10, ≥ 100 measured repetitions per buffer
+  (1, 128, 101770, 1 000 000 float32), raw samples, nearest-rank
+  median/p95, wall clock; payload bytes and wire bytes separate — wire
+  bytes only from a named network counter, never from payload or nominal
+  link speed.
+- **Residual risk** (§10): TCPStore and Gloo have no authentication; every
+  host that can reach them inside `allowed_prefixes` is trusted; not safe on
+  a shared LAN; required host rules (sources limited to members, ports open
+  only while active, never on a public interface).
+
+### Registry
+
+- `registry/collectives.json` (new): limits and timing, bounded timeouts,
+  smoke parameters, tensor schema rules, TCPStore keys and first-message
+  checks, status table, NetworkPlan rules and address classes, probe
+  protocol and `probe_violations`, AttemptPlan rules with `checked_by`,
+  failure table, RPCs, bounds.
+- Reason codes (ru/en/uk, exit code 1): NETWORK_PLAN_INVALID,
+  ATTEMPT_PLAN_INVALID, RENDEZVOUS_TIMEOUT, TENSOR_SCHEMA_MISMATCH,
+  COLLECTIVE_SEQUENCE_MISMATCH, TRAINER_FAILED, ATTEMPT_TIMEOUT,
+  NETWORK_PROBE_INVALID. Reused: PEER_UNREACHABLE, COLLECTIVE_TIMEOUT,
+  COUNT_MISMATCH, STALE_ATTEMPT, PLAN_CONFLICT, NONFINITE_GRADIENT,
+  MEMORY_BUDGET, VERSION_MISMATCH, LEASE_EXPIRED.
+- State machines `network_plan` and `attempt`.
+
+### Vectors
+
+`test-vectors/collectives/` (network-plans 53, network-preflight 18 + 5
+eligibility, attempt-plans 35 + 9 agent, tensor-schemas 16 + 8 first
+messages, collective-checks 17 status + 1 sequence + 8 smoke results, latency-reports 12, attempt-scenarios 15,
+agent-attempt-actions 9, agent-probe-actions 16, request-limits 54),
+`state-transitions/network_plan.json` and `attempt.json`,
+`canonical-json/object-hash-network-plan.json` and
+`object-hash-attempt-plan.json`.
+
+### Validator
+
+Checks of the new registry against 03-CONTRACTS §4 and 09, the proto
+bounds and the worst-case message size (≤ 1 MiB), reference models for
+every vector set, the coordinator's round eligibility. validate: 2751 checks (was 2278), 79 reason codes, 7 state machines; self-test: 551 mutations (was 458).
+
+### Mirror
+
+**sprut-worker (Python: agent, launcher, trainer).** Generate Python code
+from `collective.proto` and the new `Command` members. Agent: report the
+NetworkPlan from inside the container (Linux: host network; Windows: the
+explicit WSL2 mode), with TCPStore and Gloo bound exactly to the advertised
+private address (TCPStore through `master_listen_fd`); check every
+NetworkProbe and refuse with NETWORK_PROBE_INVALID; run the probe responder
+and prober (line protocol, limits, lifetime) and ReportNetworkProbe; on
+PrepareAttempt apply the agent subset of the AttemptPlan rules (incl.
+`not_a_member`, `rendezvous_not_allowed`) and report PREPARED/REJECTED; on
+StartAttempt launch one trainer per PC in its own process group (agent PID
+1 or `PR_SET_PDEATHSIG`) and report STARTED once it joined the process
+group; on failure report FAILED and kill within `watchdog_kill_ms`; on
+AbortAttempt report ABORTED; dedup per `agent-attempt-actions.json`.
+Trainer: first message under `sprut/{attempt_id}/`, PrefixStore process
+group, status table before every tensor all_reduce, T20/T21 fill values,
+SmokeResult and latency series (nearest-rank, payload = elements × 4, wire
+bytes only from interface counters). Conformance: the `collectives/`
+vectors; T20–T22 with a static launcher fixture; T23/T24/T27/T28 on two
+real PCs.
+
+**sprut-coordinator (Go).** Pin v0.10.0, regenerate the protos. Implement
+`CollectiveService` with the bounds of both registries; the NetworkPlan
+static verdict, `plan_hash` and the `network_plan` machine; preflight
+rounds with eligibility, NetworkProbe commands, round deadline, refusals as
+`refused_command`, both ends of a failed path UNREACHABLE; AttemptPlan
+construction (sorted members, rank-0 rendezvous, new attempt_id per retry,
+`rendezvous_not_allowed` over every member's prefixes); the `attempt`
+machine with its deadlines, stale/duplicate handling, AbortAttempt ahead
+of other commands; nodes READY↔BUSY for an attempt. Conformance: replay the
+`collectives/` and `state-transitions/` vectors on a fake clock.
+
+**sprut-client-windows (Java).** Add the eight reason codes to the
+registry readers and the two machines to the state-machine reader. No
+behaviour change: `wsl2.networkingMode` stays `nat` only and `mirrored`
+stays refused until Q14 is answered; then the WSL network mode setting
+(CR01) follows the answer.
+
+**sprut-client-linux (Go).** Add the eight reason codes (exit code 1) and
+the two machines to the readers. No CLI command, exit code, event field or
+bootstrap behaviour changes. In node mode the worker container runs with
+the host network (rule 15).
+
 ## 0.9.0 — diagnostic container and cleanup hardening, journal open rule, S1 registry follow-ups
 
 sprut-contracts#18 (non-blocking items of the 0.7.0 reviews) and #19

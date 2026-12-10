@@ -1,0 +1,6191 @@
+{
+ "description": "AttemptPlan rules (docs/collectives.md section 5; reference attempt_plan_verdict). plan: the JSON form of AttemptPlan (kind attempt_plan). context: previous_attempts of the run (attempt_id, attempt_number), the preflight round the plan names (round_id, result, sorted members) and per member the coordinator's NetworkPlan record (state, plan_hash, allowed_prefixes, advertised tcpstore and gloo [ip, port]). cases are the coordinator's rules (checked_by coordinator); agent_cases are the agent's static subset on PrepareAttempt (checked_by agent) against agent: its node_id, the plan_hash and allowed_prefixes of its current NetworkPlan and the attempts it ran. expected: invalid with the reason code of the first violated rule of attempt_violations, or valid with plan_digest = object_hash(plan) (Command.digest of PrepareAttempt), the TCPStore prefix, the number of tensor operations, the last sequence number and the coordinator's start deadline.",
+ "cases": [
+  {
+   "name": "two-ranks",
+   "description": "Two ranks, rank 0 = the first member; the rendezvous is rank 0's TCPStore endpoint from its accepted NetworkPlan.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "valid",
+    "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+    "store_prefix": "sprut/a1000000-0000-4000-8000-000000000001/",
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "start_deadline_ms": 115000
+   }
+  },
+  {
+   "name": "three-ranks-rank0-not-first",
+   "description": "T22: three ranks; rank 0 is N2, so the rendezvous is N2's TCPStore endpoint.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 3,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 1,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 0,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "33333333-3333-4333-8333-333333333333",
+      "rank": 2,
+      "network_plan_hash": "7c2b50d1293983a0e58792a04511dea24aaedaaef5513aacc056c3bc9a0d0cb1",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.12",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     },
+     "33333333-3333-4333-8333-333333333333": {
+      "state": "ACCEPTED",
+      "plan_hash": "7c2b50d1293983a0e58792a04511dea24aaedaaef5513aacc056c3bc9a0d0cb1",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.13",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.13",
+       40000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "valid",
+    "plan_digest": "1911ec6d0cd466bd508e7127f874e2e39a9fba19749edd2239af7df8240a2efc",
+    "store_prefix": "sprut/a1000000-0000-4000-8000-000000000001/",
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "start_deadline_ms": 115000
+   }
+  },
+  {
+   "name": "retry-new-attempt",
+   "description": "A retry after attempt 1: a new attempt_id, a larger attempt_number, a new TCPStore prefix.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000002",
+    "attempt_number": 2,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [
+     {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001",
+      "attempt_number": 1
+     }
+    ],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "valid",
+    "plan_digest": "82772387cb0b5f57b9ff19c8c8b73f15e805c0fd2ab0f17c7ea9796244a8794e",
+    "store_prefix": "sprut/a1000000-0000-4000-8000-000000000002/",
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "start_deadline_ms": 115000
+   }
+  },
+  {
+   "name": "schema-version-2",
+   "description": "Unknown schema_version.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 2,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "VERSION_MISMATCH",
+    "violation": "schema_version"
+   }
+  },
+  {
+   "name": "workload-unspecified",
+   "description": "No workload.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "unspecified",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "workload"
+   }
+  },
+  {
+   "name": "attempt-id-uppercase",
+   "description": "attempt_id is not a canonical UUID.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "A1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "identity"
+   }
+  },
+  {
+   "name": "attempt-number-zero",
+   "description": "attempt_number starts at 1.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 0,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "identity"
+   }
+  },
+  {
+   "name": "retry-reuses-attempt-id",
+   "description": "A retry with the attempt_id of the failed attempt.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 2,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [
+     {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001",
+      "attempt_number": 1
+     }
+    ],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PLAN_CONFLICT",
+    "violation": "attempt_reused"
+   }
+  },
+  {
+   "name": "attempt-number-not-increasing",
+   "description": "A new attempt_id with an attempt_number not above the previous ones.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000002",
+    "attempt_number": 2,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [
+     {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001",
+      "attempt_number": 2
+     }
+    ],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PLAN_CONFLICT",
+    "violation": "attempt_number_not_increasing"
+   }
+  },
+  {
+   "name": "world-size-one",
+   "description": "One rank.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 1,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "world_size"
+   }
+  },
+  {
+   "name": "world-size-differs",
+   "description": "world_size 3 with two members.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 3,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "world_size"
+   }
+  },
+  {
+   "name": "members-not-sorted",
+   "description": "Membership not sorted by node_id.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "members_not_sorted"
+   }
+  },
+  {
+   "name": "rank-gap",
+   "description": "Ranks 0 and 2 for two members.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 2,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "ranks_invalid"
+   }
+  },
+  {
+   "name": "rank-twice",
+   "description": "Rank 0 twice.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 0,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "ranks_invalid"
+   }
+  },
+  {
+   "name": "device-cuda",
+   "description": "S2 runs Gloo on CPU only.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cuda:0"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "selected_device"
+   }
+  },
+  {
+   "name": "preflight-failed",
+   "description": "The named preflight round failed.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "failed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PEER_UNREACHABLE",
+    "violation": "preflight_not_passed"
+   }
+  },
+  {
+   "name": "preflight-other-members",
+   "description": "The passed round covered other members.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PEER_UNREACHABLE",
+    "violation": "preflight_not_passed"
+   }
+  },
+  {
+   "name": "plan-unreachable",
+   "description": "N2's NetworkPlan is UNREACHABLE.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "UNREACHABLE",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PEER_UNREACHABLE",
+    "violation": "network_plan_not_accepted"
+   }
+  },
+  {
+   "name": "plan-hash-stale",
+   "description": "The member names a NetworkPlan that was superseded.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PLAN_CONFLICT",
+    "violation": "network_plan_mismatch"
+   }
+  },
+  {
+   "name": "endpoint-shared",
+   "description": "Two members advertise one TCPStore endpoint.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PLAN_CONFLICT",
+    "violation": "endpoint_conflict"
+   }
+  },
+  {
+   "name": "rendezvous-not-rank0",
+   "description": "The rendezvous is rank 1's TCPStore.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.12",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "rendezvous_mismatch"
+   }
+  },
+  {
+   "name": "rendezvous-outside-member-prefixes",
+   "description": "Rank 0's TCPStore lies outside another member's allowed_prefixes (SEC-2).",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "10.8.0.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "rendezvous_not_allowed"
+   }
+  },
+  {
+   "name": "tensor-schema-invalid",
+   "description": "A duplicate tensor name.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "tensor_schema"
+   }
+  },
+  {
+   "name": "tensor-schema-hash-wrong",
+   "description": "tensor_schema_hash of another schema.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "c2c2b6dfa2989ce9e291ddfe09e4602fad49d284873078b9ebd7ee131a870374",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "tensor_schema_hash"
+   }
+  },
+  {
+   "name": "collective-timeout-120s",
+   "description": "collective_ms above 60 s.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 120000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "timeouts"
+   }
+  },
+  {
+   "name": "watchdog-120s",
+   "description": "watchdog_kill_ms above 90 s after detection.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 120000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "timeouts"
+   }
+  },
+  {
+   "name": "store-connect-zero",
+   "description": "store_connect_ms 0.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 0,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "timeouts"
+   }
+  },
+  {
+   "name": "smoke-50-measured",
+   "description": "Fewer than 100 measured repetitions.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 50,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "smoke"
+   }
+  },
+  {
+   "name": "smoke-without-schema-buffer",
+   "description": "The schema total 101770 is not one of the buffers.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "smoke"
+   }
+  },
+  {
+   "name": "smoke-buffers-unsorted",
+   "description": "Buffer sizes not ascending.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      128,
+      1,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "smoke"
+   }
+  },
+  {
+   "name": "qa-timeouts-at-bounds",
+   "description": "QA: store_connect_ms at its min (1000), process_group_init_ms, collective_ms (60 s) and watchdog_kill_ms (90 s) at their max: timeouts.*.min..max are inclusive.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 1000,
+     "process_group_init_ms": 120000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 90000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "valid",
+    "plan_digest": "33b49465f60e2ab234a8dc4d72342e3cd117410d639146441fb30396f59008bf",
+    "store_prefix": "sprut/a1000000-0000-4000-8000-000000000001/",
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "start_deadline_ms": 146000
+   }
+  },
+  {
+   "name": "qa-store-connect-min-minus-one",
+   "description": "QA: store_connect_ms 999 = min - 1: a positive value is not enough.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 999,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "timeouts"
+   }
+  },
+  {
+   "name": "qa-watchdog-max-plus-one",
+   "description": "QA: watchdog_kill_ms 90001 = max + 1 (T23: kill at most 90 s after detection); milliseconds are compared, not whole seconds.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 90001
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ]
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "timeouts"
+   }
+  },
+  {
+   "name": "qa-world-size-16",
+   "description": "QA (T22): max_world_size (16) members, rank 0 is the last member: the bound 2..16 is inclusive and nothing assumes two ranks.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 16,
+    "members": [
+     {
+      "node_id": "00000001-0000-4000-8000-000000000001",
+      "rank": 1,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000002-0000-4000-8000-000000000002",
+      "rank": 2,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000002",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000003-0000-4000-8000-000000000003",
+      "rank": 3,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000003",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000004-0000-4000-8000-000000000004",
+      "rank": 4,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000005-0000-4000-8000-000000000005",
+      "rank": 5,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000006-0000-4000-8000-000000000006",
+      "rank": 6,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000006",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000007-0000-4000-8000-000000000007",
+      "rank": 7,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000007",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000008-0000-4000-8000-000000000008",
+      "rank": 8,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000008",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000009-0000-4000-8000-000000000009",
+      "rank": 9,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000009",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000a-0000-4000-8000-00000000000a",
+      "rank": 10,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000a",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000b-0000-4000-8000-00000000000b",
+      "rank": 11,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000b",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000c-0000-4000-8000-00000000000c",
+      "rank": 12,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000c",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000d-0000-4000-8000-00000000000d",
+      "rank": 13,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000e-0000-4000-8000-00000000000e",
+      "rank": 14,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000e",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000f-0000-4000-8000-00000000000f",
+      "rank": 15,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000f",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000010-0000-4000-8000-000000000010",
+      "rank": 0,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000010",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.35",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "00000001-0000-4000-8000-000000000001",
+      "00000002-0000-4000-8000-000000000002",
+      "00000003-0000-4000-8000-000000000003",
+      "00000004-0000-4000-8000-000000000004",
+      "00000005-0000-4000-8000-000000000005",
+      "00000006-0000-4000-8000-000000000006",
+      "00000007-0000-4000-8000-000000000007",
+      "00000008-0000-4000-8000-000000000008",
+      "00000009-0000-4000-8000-000000000009",
+      "0000000a-0000-4000-8000-00000000000a",
+      "0000000b-0000-4000-8000-00000000000b",
+      "0000000c-0000-4000-8000-00000000000c",
+      "0000000d-0000-4000-8000-00000000000d",
+      "0000000e-0000-4000-8000-00000000000e",
+      "0000000f-0000-4000-8000-00000000000f",
+      "00000010-0000-4000-8000-000000000010"
+     ]
+    },
+    "network_plans": {
+     "00000001-0000-4000-8000-000000000001": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.20",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.20",
+       40000
+      ]
+     },
+     "00000002-0000-4000-8000-000000000002": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000002",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.21",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.21",
+       40000
+      ]
+     },
+     "00000003-0000-4000-8000-000000000003": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000003",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.22",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.22",
+       40000
+      ]
+     },
+     "00000004-0000-4000-8000-000000000004": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.23",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.23",
+       40000
+      ]
+     },
+     "00000005-0000-4000-8000-000000000005": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.24",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.24",
+       40000
+      ]
+     },
+     "00000006-0000-4000-8000-000000000006": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000006",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.25",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.25",
+       40000
+      ]
+     },
+     "00000007-0000-4000-8000-000000000007": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000007",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.26",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.26",
+       40000
+      ]
+     },
+     "00000008-0000-4000-8000-000000000008": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000008",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.27",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.27",
+       40000
+      ]
+     },
+     "00000009-0000-4000-8000-000000000009": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000009",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.28",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.28",
+       40000
+      ]
+     },
+     "0000000a-0000-4000-8000-00000000000a": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000a",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.29",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.29",
+       40000
+      ]
+     },
+     "0000000b-0000-4000-8000-00000000000b": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000b",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.30",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.30",
+       40000
+      ]
+     },
+     "0000000c-0000-4000-8000-00000000000c": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000c",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.31",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.31",
+       40000
+      ]
+     },
+     "0000000d-0000-4000-8000-00000000000d": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.32",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.32",
+       40000
+      ]
+     },
+     "0000000e-0000-4000-8000-00000000000e": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000e",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.33",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.33",
+       40000
+      ]
+     },
+     "0000000f-0000-4000-8000-00000000000f": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000f",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.34",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.34",
+       40000
+      ]
+     },
+     "00000010-0000-4000-8000-000000000010": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000010",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.35",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.35",
+       40000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "valid",
+    "plan_digest": "9ddadd09f95adcc32a20f59b2ad00f41e8c05e73a1c9f3971fa9103e349c90bf",
+    "store_prefix": "sprut/a1000000-0000-4000-8000-000000000001/",
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "start_deadline_ms": 115000
+   }
+  },
+  {
+   "name": "qa-world-size-17",
+   "description": "QA: 17 members = max_world_size + 1.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 17,
+    "members": [
+     {
+      "node_id": "00000001-0000-4000-8000-000000000001",
+      "rank": 1,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000002-0000-4000-8000-000000000002",
+      "rank": 2,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000002",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000003-0000-4000-8000-000000000003",
+      "rank": 3,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000003",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000004-0000-4000-8000-000000000004",
+      "rank": 4,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000005-0000-4000-8000-000000000005",
+      "rank": 5,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000006-0000-4000-8000-000000000006",
+      "rank": 6,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000006",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000007-0000-4000-8000-000000000007",
+      "rank": 7,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000007",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000008-0000-4000-8000-000000000008",
+      "rank": 8,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000008",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000009-0000-4000-8000-000000000009",
+      "rank": 9,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000009",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000a-0000-4000-8000-00000000000a",
+      "rank": 10,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000a",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000b-0000-4000-8000-00000000000b",
+      "rank": 11,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000b",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000c-0000-4000-8000-00000000000c",
+      "rank": 12,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000c",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000d-0000-4000-8000-00000000000d",
+      "rank": 13,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000e-0000-4000-8000-00000000000e",
+      "rank": 14,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000e",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "0000000f-0000-4000-8000-00000000000f",
+      "rank": 15,
+      "network_plan_hash": "000000000000000000000000000000000000000000000000000000000000000f",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000010-0000-4000-8000-000000000010",
+      "rank": 16,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000010",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "00000011-0000-4000-8000-000000000011",
+      "rank": 0,
+      "network_plan_hash": "0000000000000000000000000000000000000000000000000000000000000011",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.36",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "00000001-0000-4000-8000-000000000001",
+      "00000002-0000-4000-8000-000000000002",
+      "00000003-0000-4000-8000-000000000003",
+      "00000004-0000-4000-8000-000000000004",
+      "00000005-0000-4000-8000-000000000005",
+      "00000006-0000-4000-8000-000000000006",
+      "00000007-0000-4000-8000-000000000007",
+      "00000008-0000-4000-8000-000000000008",
+      "00000009-0000-4000-8000-000000000009",
+      "0000000a-0000-4000-8000-00000000000a",
+      "0000000b-0000-4000-8000-00000000000b",
+      "0000000c-0000-4000-8000-00000000000c",
+      "0000000d-0000-4000-8000-00000000000d",
+      "0000000e-0000-4000-8000-00000000000e",
+      "0000000f-0000-4000-8000-00000000000f",
+      "00000010-0000-4000-8000-000000000010",
+      "00000011-0000-4000-8000-000000000011"
+     ]
+    },
+    "network_plans": {
+     "00000001-0000-4000-8000-000000000001": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.20",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.20",
+       40000
+      ]
+     },
+     "00000002-0000-4000-8000-000000000002": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000002",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.21",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.21",
+       40000
+      ]
+     },
+     "00000003-0000-4000-8000-000000000003": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000003",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.22",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.22",
+       40000
+      ]
+     },
+     "00000004-0000-4000-8000-000000000004": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.23",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.23",
+       40000
+      ]
+     },
+     "00000005-0000-4000-8000-000000000005": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.24",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.24",
+       40000
+      ]
+     },
+     "00000006-0000-4000-8000-000000000006": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000006",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.25",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.25",
+       40000
+      ]
+     },
+     "00000007-0000-4000-8000-000000000007": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000007",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.26",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.26",
+       40000
+      ]
+     },
+     "00000008-0000-4000-8000-000000000008": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000008",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.27",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.27",
+       40000
+      ]
+     },
+     "00000009-0000-4000-8000-000000000009": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000009",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.28",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.28",
+       40000
+      ]
+     },
+     "0000000a-0000-4000-8000-00000000000a": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000a",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.29",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.29",
+       40000
+      ]
+     },
+     "0000000b-0000-4000-8000-00000000000b": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000b",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.30",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.30",
+       40000
+      ]
+     },
+     "0000000c-0000-4000-8000-00000000000c": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000c",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.31",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.31",
+       40000
+      ]
+     },
+     "0000000d-0000-4000-8000-00000000000d": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.32",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.32",
+       40000
+      ]
+     },
+     "0000000e-0000-4000-8000-00000000000e": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000e",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.33",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.33",
+       40000
+      ]
+     },
+     "0000000f-0000-4000-8000-00000000000f": {
+      "state": "ACCEPTED",
+      "plan_hash": "000000000000000000000000000000000000000000000000000000000000000f",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.34",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.34",
+       40000
+      ]
+     },
+     "00000010-0000-4000-8000-000000000010": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000010",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.35",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.35",
+       40000
+      ]
+     },
+     "00000011-0000-4000-8000-000000000011": {
+      "state": "ACCEPTED",
+      "plan_hash": "0000000000000000000000000000000000000000000000000000000000000011",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.36",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.36",
+       40000
+      ]
+     }
+    }
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "world_size"
+   }
+  }
+ ],
+ "agent_cases": [
+  {
+   "name": "agent-n2-valid",
+   "description": "The static subset holds for N2; the context rules are the coordinator's.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "agent": {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "previous_attempts": []
+   },
+   "expected": {
+    "result": "valid",
+    "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+    "store_prefix": "sprut/a1000000-0000-4000-8000-000000000001/",
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "start_deadline_ms": 115000
+   }
+  },
+  {
+   "name": "agent-n1-retry-valid",
+   "description": "N1 remembers attempt 1; attempt 2 is new and larger.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000002",
+    "attempt_number": 2,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "agent": {
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "previous_attempts": [
+     {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001",
+      "attempt_number": 1
+     }
+    ]
+   },
+   "expected": {
+    "result": "valid",
+    "plan_digest": "82772387cb0b5f57b9ff19c8c8b73f15e805c0fd2ab0f17c7ea9796244a8794e",
+    "store_prefix": "sprut/a1000000-0000-4000-8000-000000000002/",
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "start_deadline_ms": 115000
+   }
+  },
+  {
+   "name": "agent-not-member",
+   "description": "PrepareAttempt delivered to N3, which is not a member.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "agent": {
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "plan_hash": "7c2b50d1293983a0e58792a04511dea24aaedaaef5513aacc056c3bc9a0d0cb1",
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "previous_attempts": []
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PLAN_CONFLICT",
+    "violation": "not_a_member"
+   }
+  },
+  {
+   "name": "agent-own-plan-superseded",
+   "description": "The plan names a NetworkPlan of N2 that N2 has since replaced.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "agent": {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "plan_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "previous_attempts": []
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PLAN_CONFLICT",
+    "violation": "network_plan_mismatch"
+   }
+  },
+  {
+   "name": "agent-attempt-reused",
+   "description": "N2 already ran this attempt_id.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "agent": {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "previous_attempts": [
+     {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001",
+      "attempt_number": 1
+     }
+    ]
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PLAN_CONFLICT",
+    "violation": "attempt_reused"
+   }
+  },
+  {
+   "name": "agent-rendezvous-public",
+   "description": "The rendezvous is a public address (SEC-2).",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "203.0.113.7",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "agent": {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "previous_attempts": []
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "rendezvous_not_allowed"
+   }
+  },
+  {
+   "name": "agent-rendezvous-loopback",
+   "description": "The rendezvous is a loopback address.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "127.0.0.1",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "agent": {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "previous_attempts": []
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "rendezvous_not_allowed"
+   }
+  },
+  {
+   "name": "agent-rendezvous-outside-own-prefixes",
+   "description": "A private rendezvous outside N2's own allowed_prefixes.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "10.0.0.5",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "agent": {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "previous_attempts": []
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "rendezvous_not_allowed"
+   }
+  },
+  {
+   "name": "agent-rendezvous-privileged-port",
+   "description": "The rendezvous port 80 is below min_port.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 80,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "agent": {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "previous_attempts": []
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "ATTEMPT_PLAN_INVALID",
+    "violation": "rendezvous_not_allowed"
+   }
+  }
+ ]
+}

@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/agent-attempt-vector.schema.json",
+  "title": "Agent attempt command vectors",
+  "description": "Format of test-vectors/collectives/agent-attempt-actions.json (0.10.0; docs/collectives.md section 7; reference agent_attempt_actions): a sequence of delivered attempt commands and trainer failures and the agent's action for each.",
+  "type": "object",
+  "required": [
+    "description",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "events",
+          "expected_actions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/event"
+            },
+            "minItems": 1
+          },
+          "expected_actions": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "prepare",
+                "reject_invalid",
+                "reject_conflict",
+                "ignore",
+                "launch",
+                "fail_unknown",
+                "abort",
+                "confirm",
+                "fail"
+              ]
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "event",
+            "attempt_id",
+            "digest",
+            "plan_valid"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "const": "prepare"
+            },
+            "attempt_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "digest": {
+              "type": "string",
+              "minLength": 1
+            },
+            "plan_valid": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "event",
+            "attempt_id"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "enum": [
+                "start",
+                "abort",
+                "failure"
+              ]
+            },
+            "attempt_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

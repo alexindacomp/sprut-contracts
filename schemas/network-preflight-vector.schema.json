@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/network-preflight-vector.schema.json",
+  "title": "Network preflight test vectors",
+  "description": "Format of test-vectors/collectives/network-preflight.json (0.10.0; docs/collectives.md section 4; reference preflight_round_verdict). members: the sorted node_ids of the round; reports: per member its ReportNetworkProbeRequest.results (null: no report by the round deadline); expected: passed or failed with the plan state of every member and the failed paths [from, to, purpose, outcome], or invalid_report naming the malformed reporter, or invalid_round (not 2..max_world_size sorted unique members). eligibility_cases (review round 2): candidate member plans and whether the coordinator may queue the round. reason_code (review round 1): the member refused the NetworkProbe (results empty); its paths count as refused_command.",
+  "type": "object",
+  "required": [
+    "description",
+    "cases",
+    "eligibility_cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "members",
+          "reports",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "minItems": 1
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "node_id",
+                "results"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "node_id": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                "results": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/result"
+                      }
+                    }
+                  ]
+                },
+                "reason_code": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+                }
+              }
+            }
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "reason_code",
+                  "plans",
+                  "failed_paths"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "enum": [
+                      "passed",
+                      "failed"
+                    ]
+                  },
+                  "reason_code": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+                      }
+                    ]
+                  },
+                  "plans": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "enum": [
+                        "ACCEPTED",
+                        "UNREACHABLE"
+                      ]
+                    }
+                  },
+                  "failed_paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "minItems": 4,
+                      "maxItems": 4,
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "node_id"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "invalid_report"
+                  },
+                  "node_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "invalid_round"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "eligibility_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "plans",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "minItems": 1
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "eligible"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "node_id",
+                  "violation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "ineligible"
+                  },
+                  "node_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "violation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "result": {
+      "type": "object",
+      "required": [
+        "to_node_id",
+        "purpose",
+        "outcome",
+        "rtt_us"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "to_node_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "purpose": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "outcome": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "rtt_us": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

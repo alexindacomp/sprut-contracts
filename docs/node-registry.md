@@ -248,7 +248,9 @@ the client, before a record exists):
 - **OFFLINE and REJECTED** are resting states without a lease; only
   `RegisterNode` leaves them. REJECTED keeps its reason code visible in
   `ListNodes` (S1 acceptance: the reasons of exclusion).
-- **BUSY** is a training attempt (S3); no S1 RPC enters it.
+- **BUSY** is taking part in an attempt; no S1 RPC enters it. From S2
+  (0.10.0) the record enters BUSY when PrepareAttempt is delivered and
+  returns to READY when the attempt ends (docs/collectives.md).
 
 ## 5. Node RPCs
 
@@ -497,4 +499,6 @@ candidate with this explanation.
 LinkProfile and the reachability matrix (S2), attempts and BUSY
 (PrepareAttempt, StartAttempt, ReportProgress; S3), GetRun and the run
 state, certificate renewal and revocation workflows (section 2 rule 7). Their
-messages are added in later releases, contracts first.
+messages are added in later releases, contracts first. 0.10.0: the network
+preflight, PrepareAttempt, StartAttempt, AbortAttempt and BUSY for an
+attempt are in docs/collectives.md (S2).

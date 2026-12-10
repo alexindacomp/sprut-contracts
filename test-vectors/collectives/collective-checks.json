@@ -1,0 +1,1001 @@
+{
+ "description": "The status/count collective, the S2 operation sequence and the smoke result (docs/collectives.md section 6; references status_table_verdict, smoke_operations, smoke_result_verdict). status_cases: rows is the int64 table after all_reduce(SUM), row r filled by rank r with the fields of status_table.fields; expected_count = world_size x element_count of the guarded operation; expected: ok, or abort with the reason code, the first rank and field. sequence_cases: the operations of a smoke for a schema total, in order. smoke_result_cases: one rank's SmokeResult (latency_elements = the elements of its latencies in order) against the plan's smoke.",
+ "status_cases": [
+  {
+   "name": "two-ranks-ok",
+   "description": "Both rows agree, the counts add up.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "ok"
+   }
+  },
+  {
+   "name": "three-ranks-ok",
+   "description": "T22: three rows.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     101770,
+     0,
+     101770
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     101770,
+     0,
+     101770
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     101770,
+     0,
+     101770
+    ]
+   ],
+   "expected_count": 305310,
+   "expected": {
+    "result": "ok"
+   }
+  },
+  {
+   "name": "final-guard-ok",
+   "description": "The final status collective guards no operation.",
+   "rows": [
+    [
+     1,
+     2883,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     1,
+     2883,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "expected_count": 0,
+   "expected": {
+    "result": "ok"
+   }
+  },
+  {
+   "name": "rank-1-row-missing",
+   "description": "Rank 1 did not take part (its row stays zero).",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COLLECTIVE_SEQUENCE_MISMATCH",
+    "rank": 1,
+    "field": "present"
+   }
+  },
+  {
+   "name": "rank-1-twice",
+   "description": "Two processes claimed rank 1: present is 2.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     2,
+     14,
+     2,
+     2,
+     256,
+     0,
+     256
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COLLECTIVE_SEQUENCE_MISMATCH",
+    "rank": 1,
+    "field": "present"
+   }
+  },
+  {
+   "name": "rank-2-sequence-ahead",
+   "description": "Rank 2 is one operation ahead (sequence drift).",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     9,
+     1,
+     1,
+     128,
+     0,
+     128
+    ]
+   ],
+   "expected_count": 384,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COLLECTIVE_SEQUENCE_MISMATCH",
+    "rank": 2,
+    "field": "seq"
+   }
+  },
+  {
+   "name": "rank-1-other-op",
+   "description": "Rank 1 is at another operation kind.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     0,
+     1,
+     128,
+     0,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COLLECTIVE_SEQUENCE_MISMATCH",
+    "rank": 1,
+    "field": "op_kind"
+   }
+  },
+  {
+   "name": "rank-1-other-size",
+   "description": "Rank 1 guards another element count.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     101770,
+     0,
+     101770
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COLLECTIVE_SEQUENCE_MISMATCH",
+    "rank": 1,
+    "field": "element_count"
+   }
+  },
+  {
+   "name": "rank-1-nonfinite",
+   "description": "Rank 1 found a NaN or Inf in its buffer.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     1,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "NONFINITE_GRADIENT",
+    "rank": 1,
+    "field": "status"
+   }
+  },
+  {
+   "name": "rank-0-out-of-memory",
+   "description": "Rank 0 could not allocate its buffer.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     2,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "MEMORY_BUDGET",
+    "rank": 0,
+    "field": "status"
+   }
+  },
+  {
+   "name": "rank-1-error",
+   "description": "Rank 1 failed otherwise.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     3,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "TRAINER_FAILED",
+    "rank": 1,
+    "field": "status"
+   }
+  },
+  {
+   "name": "rank-1-unknown-status",
+   "description": "An unknown status code counts as error.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     9,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "TRAINER_FAILED",
+    "rank": 1,
+    "field": "status"
+   }
+  },
+  {
+   "name": "rank-0-short-buffer",
+   "description": "Rank 0's buffer holds 127 elements instead of 128.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     127
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COUNT_MISMATCH",
+    "rank": null,
+    "field": "count"
+   }
+  },
+  {
+   "name": "qa-rank-1-other-dtype",
+   "description": "QA: rank 1 names dtype none (0) for the guarded operation: the dtype column is compared like seq, op_kind and element_count.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     0,
+     128,
+     0,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COLLECTIVE_SEQUENCE_MISMATCH",
+    "rank": 1,
+    "field": "dtype"
+   }
+  },
+  {
+   "name": "qa-first-failing-rank-wins",
+   "description": "QA: rank 1 is out of memory (2), rank 2 non-finite (1): the first non-zero status by rank decides (MEMORY_BUDGET of rank 1), not the smallest code.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     2,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     1,
+     128
+    ]
+   ],
+   "expected_count": 384,
+   "expected": {
+    "result": "abort",
+    "reason_code": "MEMORY_BUDGET",
+    "rank": 1,
+    "field": "status"
+   }
+  },
+  {
+   "name": "qa-drift-before-status",
+   "description": "QA: rank 0 reports non-finite values and rank 1 is one operation ahead: sequence drift (check 2) is found before the status (check 3).",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     1,
+     128
+    ],
+    [
+     1,
+     8,
+     1,
+     1,
+     128,
+     0,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COLLECTIVE_SEQUENCE_MISMATCH",
+    "rank": 1,
+    "field": "seq"
+   }
+  },
+  {
+   "name": "qa-rank-1-negative-status",
+   "description": "QA: a negative status code is not ok (non-zero, unknown): TRAINER_FAILED.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     -1,
+     128
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "TRAINER_FAILED",
+    "rank": 1,
+    "field": "status"
+   }
+  }
+ ],
+ "sequence_cases": [
+  {
+   "name": "small-smoke",
+   "description": "Schema total 208, buffers [1, 128], 1 warmup + 2 measured, 2 sequence-check operations: 9 tensor operations, the final status collective is sequence number 19.",
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128
+    ],
+    "warmup_iterations": 1,
+    "measured_iterations": 2,
+    "sequence_check_ops": 2,
+    "sequence_check_elements": 128
+   },
+   "schema_total": 208,
+   "expected": [
+    {
+     "seq": 1,
+     "op": "status_count",
+     "guards": {
+      "op": "all_reduce_sum",
+      "dtype": "float32",
+      "elements": 208
+     }
+    },
+    {
+     "seq": 2,
+     "op": "all_reduce_sum",
+     "dtype": "float32",
+     "elements": 208
+    },
+    {
+     "seq": 3,
+     "op": "status_count",
+     "guards": {
+      "op": "all_reduce_sum",
+      "dtype": "float32",
+      "elements": 1
+     }
+    },
+    {
+     "seq": 4,
+     "op": "all_reduce_sum",
+     "dtype": "float32",
+     "elements": 1
+    },
+    {
+     "seq": 5,
+     "op": "status_count",
+     "guards": {
+      "op": "all_reduce_sum",
+      "dtype": "float32",
+      "elements": 1
+     }
+    },
+    {
+     "seq": 6,
+     "op": "all_reduce_sum",
+     "dtype": "float32",
+     "elements": 1
+    },
+    {
+     "seq": 7,
+     "op": "status_count",
+     "guards": {
+      "op": "all_reduce_sum",
+      "dtype": "float32",
+      "elements": 1
+     }
+    },
+    {
+     "seq": 8,
+     "op": "all_reduce_sum",
+     "dtype": "float32",
+     "elements": 1
+    },
+    {
+     "seq": 9,
+     "op": "status_count",
+     "guards": {
+      "op": "all_reduce_sum",
+      "dtype": "float32",
+      "elements": 128
+     }
+    },
+    {
+     "seq": 10,
+     "op": "all_reduce_sum",
+     "dtype": "float32",
+     "elements": 128
+    },
+    {
+     "seq": 11,
+     "op": "status_count",
+     "guards": {
+      "op": "all_reduce_sum",
+      "dtype": "float32",
+      "elements": 128
+     }
+    },
+    {
+     "seq": 12,
+     "op": "all_reduce_sum",
+     "dtype": "float32",
+     "elements": 128
+    },
+    {
+     "seq": 13,
+     "op": "status_count",
+     "guards": {
+      "op": "all_reduce_sum",
+      "dtype": "float32",
+      "elements": 128
+     }
+    },
+    {
+     "seq": 14,
+     "op": "all_reduce_sum",
+     "dtype": "float32",
+     "elements": 128
+    },
+    {
+     "seq": 15,
+     "op": "status_count",
+     "guards": {
+      "op": "all_reduce_sum",
+      "dtype": "float32",
+      "elements": 128
+     }
+    },
+    {
+     "seq": 16,
+     "op": "all_reduce_sum",
+     "dtype": "float32",
+     "elements": 128
+    },
+    {
+     "seq": 17,
+     "op": "status_count",
+     "guards": {
+      "op": "all_reduce_sum",
+      "dtype": "float32",
+      "elements": 128
+     }
+    },
+    {
+     "seq": 18,
+     "op": "all_reduce_sum",
+     "dtype": "float32",
+     "elements": 128
+    },
+    {
+     "seq": 19,
+     "op": "status_count",
+     "guards": {
+      "op": "none",
+      "dtype": "none",
+      "elements": 0
+     }
+    }
+   ]
+  }
+ ],
+ "smoke_result_cases": [
+  {
+   "name": "t20-t26-passed",
+   "description": "1441 tensor operations, the last sequence number 2883, no buffer growth, every SUM and unflatten exact.",
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "result": {
+    "latency_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "buffer_bytes_before": 4000000,
+    "buffer_bytes_after": 4000000,
+    "sum_mismatches": 0,
+    "unflatten_mismatches": 0
+   },
+   "expected": {
+    "passed": true,
+    "violations": []
+   }
+  },
+  {
+   "name": "operation-missing",
+   "description": "One tensor operation fewer.",
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "result": {
+    "latency_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "tensor_ops": 1440,
+    "final_seq": 2883,
+    "buffer_bytes_before": 4000000,
+    "buffer_bytes_after": 4000000,
+    "sum_mismatches": 0,
+    "unflatten_mismatches": 0
+   },
+   "expected": {
+    "passed": false,
+    "violations": [
+     "tensor_ops"
+    ]
+   }
+  },
+  {
+   "name": "t26-sequence-drift",
+   "description": "The last sequence number drifted.",
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "result": {
+    "latency_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "tensor_ops": 1441,
+    "final_seq": 2885,
+    "buffer_bytes_before": 4000000,
+    "buffer_bytes_after": 4000000,
+    "sum_mismatches": 0,
+    "unflatten_mismatches": 0
+   },
+   "expected": {
+    "passed": false,
+    "violations": [
+     "final_seq"
+    ]
+   }
+  },
+  {
+   "name": "latency-series-missing",
+   "description": "No latency series for 1000000 elements.",
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "result": {
+    "latency_elements": [
+     1,
+     128,
+     101770
+    ],
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "buffer_bytes_before": 4000000,
+    "buffer_bytes_after": 4000000,
+    "sum_mismatches": 0,
+    "unflatten_mismatches": 0
+   },
+   "expected": {
+    "passed": false,
+    "violations": [
+     "latencies"
+    ]
+   }
+  },
+  {
+   "name": "t26-buffer-grew",
+   "description": "The communication buffers grew during the run.",
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "result": {
+    "latency_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "buffer_bytes_before": 4000000,
+    "buffer_bytes_after": 8000000,
+    "sum_mismatches": 0,
+    "unflatten_mismatches": 0
+   },
+   "expected": {
+    "passed": false,
+    "violations": [
+     "buffer_growth"
+    ]
+   }
+  },
+  {
+   "name": "t20-wrong-sum",
+   "description": "One all_reduce returned a wrong sum.",
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "result": {
+    "latency_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "buffer_bytes_before": 4000000,
+    "buffer_bytes_after": 4000000,
+    "sum_mismatches": 1,
+    "unflatten_mismatches": 0
+   },
+   "expected": {
+    "passed": false,
+    "violations": [
+     "sum_mismatch"
+    ]
+   }
+  },
+  {
+   "name": "t21-unflatten-wrong",
+   "description": "An unflattened tensor differs from its expected values.",
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "result": {
+    "latency_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "buffer_bytes_before": 4000000,
+    "buffer_bytes_after": 4000000,
+    "sum_mismatches": 1,
+    "unflatten_mismatches": 2
+   },
+   "expected": {
+    "passed": false,
+    "violations": [
+     "sum_mismatch",
+     "unflatten_mismatch"
+    ]
+   }
+  },
+  {
+   "name": "qa-t26-buffer-shrank",
+   "description": "QA (T26): buffer bytes after the sequence checks must equal those before; fewer bytes after is a violation too (a buffer was freed or reallocated during the sequence).",
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "result": {
+    "latency_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "buffer_bytes_before": 4000000,
+    "buffer_bytes_after": 3999488,
+    "sum_mismatches": 0,
+    "unflatten_mismatches": 0
+   },
+   "expected": {
+    "passed": false,
+    "violations": [
+     "buffer_growth"
+    ]
+   }
+  }
+ ]
+}

@@ -19,6 +19,7 @@ syntax = "proto3";
 package sprut.v1;
 
 import "google/protobuf/timestamp.proto";
+import "sprut/v1/collective.proto";
 
 option java_multiple_files = true;
 option java_outer_classname = "RegistryProto";
@@ -230,7 +231,9 @@ message HeartbeatRequest {
   // Strictly increasing per (node_id, boot_id), starting at 1; an equal or
   // smaller value is stale and ignored.
   uint64 sequence = 3;
-  // Current attempt (S3); empty in S1.
+  // The attempt this node is part of (S2, docs/collectives.md 7): the
+  // attempt between PrepareAttempt and its end on this node; empty when none.
+  // Informative: a heartbeat never changes an attempt.
   string attempt_id = 4;
 }
 
@@ -255,7 +258,8 @@ message PollCommandsResponse {
 }
 
 // A command for the agent (03-CONTRACTS 4: every command has a request_id and
-// a digest).
+// a digest). S2 (docs/collectives.md) adds the network preflight round and
+// the attempt commands of 03-CONTRACTS 3.
 message Command {
   // Unique per command; a repeat never starts a second execution.
   string request_id = 1;
@@ -265,6 +269,13 @@ message Command {
   string digest = 2;
   oneof payload {
     ProfileTask profile_task = 3;
+    // Network preflight round (JSON form kind "network_probe").
+    NetworkProbe network_probe = 4;
+    // PrepareAttempt: the AttemptPlan (kind "attempt_plan"); digest = plan
+    // digest.
+    AttemptPlan prepare_attempt = 5;
+    StartAttempt start_attempt = 6;
+    AbortAttempt abort_attempt = 7;
   }
 }
 

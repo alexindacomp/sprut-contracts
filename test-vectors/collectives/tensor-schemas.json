@@ -1,0 +1,695 @@
+{
+ "description": "Tensor schema, flatten offsets and the trainer's first message (docs/collectives.md section 5; references tensor_schema_verdict and hello_verdict). cases: an ordered tensor list (TensorSchema.tensors in JSON form); expected: invalid with the first violated rule, or valid with offsets and element counts in list order, the total and tensor_schema_hash = object_hash({kind tensor_schema, tensors}). hello_cases: hellos[r] is the first message rank r wrote to the TCPStore (null: none within store_connect_ms); expected: ok with hello_digest, or abort with the reason code, the first differing rank and field.",
+ "cases": [
+  {
+   "name": "t21-mlp-101770",
+   "description": "The T21 schema: a 784-128-10 MLP flattens into one buffer of 101770 float32 elements.",
+   "tensors": [
+    {
+     "name": "fc1.weight",
+     "dtype": "float32",
+     "shape": [
+      128,
+      784
+     ]
+    },
+    {
+     "name": "fc1.bias",
+     "dtype": "float32",
+     "shape": [
+      128
+     ]
+    },
+    {
+     "name": "fc2.weight",
+     "dtype": "float32",
+     "shape": [
+      10,
+      128
+     ]
+    },
+    {
+     "name": "fc2.bias",
+     "dtype": "float32",
+     "shape": [
+      10
+     ]
+    }
+   ],
+   "expected": {
+    "result": "valid",
+    "tensors": [
+     {
+      "name": "fc1.weight",
+      "offset": 0,
+      "elements": 100352
+     },
+     {
+      "name": "fc1.bias",
+      "offset": 100352,
+      "elements": 128
+     },
+     {
+      "name": "fc2.weight",
+      "offset": 100480,
+      "elements": 1280
+     },
+     {
+      "name": "fc2.bias",
+      "offset": 101760,
+      "elements": 10
+     }
+    ],
+    "total_elements": 101770,
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+   }
+  },
+  {
+   "name": "small-model",
+   "description": "Three tensors, 208 elements.",
+   "tensors": [
+    {
+     "name": "layer1.weight",
+     "dtype": "float32",
+     "shape": [
+      16,
+      8
+     ]
+    },
+    {
+     "name": "layer1.bias",
+     "dtype": "float32",
+     "shape": [
+      16
+     ]
+    },
+    {
+     "name": "head.weight",
+     "dtype": "float32",
+     "shape": [
+      4,
+      16
+     ]
+    }
+   ],
+   "expected": {
+    "result": "valid",
+    "tensors": [
+     {
+      "name": "layer1.weight",
+      "offset": 0,
+      "elements": 128
+     },
+     {
+      "name": "layer1.bias",
+      "offset": 128,
+      "elements": 16
+     },
+     {
+      "name": "head.weight",
+      "offset": 144,
+      "elements": 64
+     }
+    ],
+    "total_elements": 208,
+    "tensor_schema_hash": "00e2bb0cd58b3f35c9ef8227865d1c5f8342f0882e4d1a26918e3a530381a052"
+   }
+  },
+  {
+   "name": "t25-reordered",
+   "description": "T25: the same tensors in another order: same total, other offsets, another hash.",
+   "tensors": [
+    {
+     "name": "layer1.bias",
+     "dtype": "float32",
+     "shape": [
+      16
+     ]
+    },
+    {
+     "name": "layer1.weight",
+     "dtype": "float32",
+     "shape": [
+      16,
+      8
+     ]
+    },
+    {
+     "name": "head.weight",
+     "dtype": "float32",
+     "shape": [
+      4,
+      16
+     ]
+    }
+   ],
+   "expected": {
+    "result": "valid",
+    "tensors": [
+     {
+      "name": "layer1.bias",
+      "offset": 0,
+      "elements": 16
+     },
+     {
+      "name": "layer1.weight",
+      "offset": 16,
+      "elements": 128
+     },
+     {
+      "name": "head.weight",
+      "offset": 144,
+      "elements": 64
+     }
+    ],
+    "total_elements": 208,
+    "tensor_schema_hash": "c2c2b6dfa2989ce9e291ddfe09e4602fad49d284873078b9ebd7ee131a870374"
+   }
+  },
+  {
+   "name": "t25-shape-changed",
+   "description": "T25: layer1.weight [8, 16] instead of [16, 8]: same offsets and total, another hash.",
+   "tensors": [
+    {
+     "name": "layer1.weight",
+     "dtype": "float32",
+     "shape": [
+      8,
+      16
+     ]
+    },
+    {
+     "name": "layer1.bias",
+     "dtype": "float32",
+     "shape": [
+      16
+     ]
+    },
+    {
+     "name": "head.weight",
+     "dtype": "float32",
+     "shape": [
+      4,
+      16
+     ]
+    }
+   ],
+   "expected": {
+    "result": "valid",
+    "tensors": [
+     {
+      "name": "layer1.weight",
+      "offset": 0,
+      "elements": 128
+     },
+     {
+      "name": "layer1.bias",
+      "offset": 128,
+      "elements": 16
+     },
+     {
+      "name": "head.weight",
+      "offset": 144,
+      "elements": 64
+     }
+    ],
+    "total_elements": 208,
+    "tensor_schema_hash": "c3f05275ac31b3aee777d30a4be7bcc464b6bead1ca2cd13c9aed91364d9196d"
+   }
+  },
+  {
+   "name": "scalar-as-one-element",
+   "description": "A single one-element tensor.",
+   "tensors": [
+    {
+     "name": "scale",
+     "dtype": "float32",
+     "shape": [
+      1
+     ]
+    }
+   ],
+   "expected": {
+    "result": "valid",
+    "tensors": [
+     {
+      "name": "scale",
+      "offset": 0,
+      "elements": 1
+     }
+    ],
+    "total_elements": 1,
+    "tensor_schema_hash": "d54dee988955efe7d604076d6a23f002cf3ea3464b093225e5b0dc143f06d5ec"
+   }
+  },
+  {
+   "name": "no-tensors",
+   "description": "An empty schema.",
+   "tensors": [],
+   "expected": {
+    "result": "invalid",
+    "violation": "tensor_count"
+   }
+  },
+  {
+   "name": "name-starts-with-digit",
+   "description": "A name outside name_pattern.",
+   "tensors": [
+    {
+     "name": "1fc.weight",
+     "dtype": "float32",
+     "shape": [
+      4
+     ]
+    }
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "tensor_name"
+   }
+  },
+  {
+   "name": "name-with-slash",
+   "description": "A name outside name_pattern.",
+   "tensors": [
+    {
+     "name": "fc/weight",
+     "dtype": "float32",
+     "shape": [
+      4
+     ]
+    }
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "tensor_name"
+   }
+  },
+  {
+   "name": "duplicate-name",
+   "description": "Two tensors with one name.",
+   "tensors": [
+    {
+     "name": "w",
+     "dtype": "float32",
+     "shape": [
+      4
+     ]
+    },
+    {
+     "name": "w",
+     "dtype": "float32",
+     "shape": [
+      2
+     ]
+    }
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "tensor_name_duplicate"
+   }
+  },
+  {
+   "name": "dtype-float16",
+   "description": "Only float32 in S2.",
+   "tensors": [
+    {
+     "name": "w",
+     "dtype": "float16",
+     "shape": [
+      4
+     ]
+    }
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "tensor_dtype"
+   }
+  },
+  {
+   "name": "zero-dimension",
+   "description": "A dimension of 0.",
+   "tensors": [
+    {
+     "name": "w",
+     "dtype": "float32",
+     "shape": [
+      4,
+      0
+     ]
+    }
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "tensor_shape"
+   }
+  },
+  {
+   "name": "no-dimensions",
+   "description": "A shape without dimensions.",
+   "tensors": [
+    {
+     "name": "w",
+     "dtype": "float32",
+     "shape": []
+    }
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "tensor_shape"
+   }
+  },
+  {
+   "name": "nine-dimensions",
+   "description": "More than max_dims dimensions.",
+   "tensors": [
+    {
+     "name": "w",
+     "dtype": "float32",
+     "shape": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "tensor_shape"
+   }
+  },
+  {
+   "name": "total-above-limit",
+   "description": "1001000 elements, above max_total_elements.",
+   "tensors": [
+    {
+     "name": "w",
+     "dtype": "float32",
+     "shape": [
+      1000,
+      1001
+     ]
+    }
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "tensor_total"
+   }
+  },
+  {
+   "name": "qa-total-at-limit",
+   "description": "QA: exactly max_total_elements (1 000 000, the diagnostic buffer) is allowed.",
+   "tensors": [
+    {
+     "name": "w",
+     "dtype": "float32",
+     "shape": [
+      1000,
+      1000
+     ]
+    }
+   ],
+   "expected": {
+    "result": "valid",
+    "tensors": [
+     {
+      "name": "w",
+      "offset": 0,
+      "elements": 1000000
+     }
+    ],
+    "total_elements": 1000000,
+    "tensor_schema_hash": "a951a8d33cd86e4bcbf6eda8c78d5309573ba43a440816109a3c48d54f74a57d"
+   }
+  },
+  {
+   "name": "qa-eight-dimensions",
+   "description": "QA: exactly max_dims (8) dimensions is allowed.",
+   "tensors": [
+    {
+     "name": "w",
+     "dtype": "float32",
+     "shape": [
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2
+     ]
+    }
+   ],
+   "expected": {
+    "result": "valid",
+    "tensors": [
+     {
+      "name": "w",
+      "offset": 0,
+      "elements": 16
+     }
+    ],
+    "total_elements": 16,
+    "tensor_schema_hash": "c8ebe9eeb26e58eeba042ed71355349665d11261c7622edcdbfd0623b84cbe2b"
+   }
+  }
+ ],
+ "hello_cases": [
+  {
+   "name": "three-ranks-agree",
+   "description": "Every rank's first message is equal.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    }
+   ],
+   "expected": {
+    "result": "ok",
+    "hello_digest": "022a8db2ed327c786ff7cf43bc3462d017927bff12e10da9791b389f9e216b25"
+   }
+  },
+  {
+   "name": "rank-2-missing",
+   "description": "Rank 2 wrote no first message within store_connect_ms.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    null
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "RENDEZVOUS_TIMEOUT",
+    "rank": 2,
+    "field": null
+   }
+  },
+  {
+   "name": "rank-1-other-attempt",
+   "description": "Rank 1 names another attempt.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000000",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "STALE_ATTEMPT",
+    "rank": 1,
+    "field": "attempt_id"
+   }
+  },
+  {
+   "name": "rank-1-other-run",
+   "description": "Rank 1 names another run.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000002",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "PLAN_CONFLICT",
+    "rank": 1,
+    "field": "run_id"
+   }
+  },
+  {
+   "name": "rank-1-other-plan",
+   "description": "Rank 1 prepared another plan digest.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "PLAN_CONFLICT",
+    "rank": 1,
+    "field": "plan_digest"
+   }
+  },
+  {
+   "name": "t25-rank-1-reordered-tensors",
+   "description": "T25: rank 1 built its tensors in another order; its own schema hash differs, the attempt aborts before any tensor collective.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "c2c2b6dfa2989ce9e291ddfe09e4602fad49d284873078b9ebd7ee131a870374"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "TENSOR_SCHEMA_MISMATCH",
+    "rank": 1,
+    "field": "tensor_schema_hash"
+   }
+  },
+  {
+   "name": "qa-missing-before-difference",
+   "description": "QA: rank 1 names an old attempt and rank 2's key never arrived: every key is awaited first, so the verdict is RENDEZVOUS_TIMEOUT for rank 2, not the difference of rank 1.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000000",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    null
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "RENDEZVOUS_TIMEOUT",
+    "rank": 2,
+    "field": null
+   }
+  },
+  {
+   "name": "qa-rank-by-rank",
+   "description": "QA (T25): rank 1 differs in tensor_schema_hash, rank 2 in attempt_id: ranks are compared in order, each field by field, so rank 1's TENSOR_SCHEMA_MISMATCH wins.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000000",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "TENSOR_SCHEMA_MISMATCH",
+    "rank": 1,
+    "field": "tensor_schema_hash"
+   }
+  }
+ ]
+}

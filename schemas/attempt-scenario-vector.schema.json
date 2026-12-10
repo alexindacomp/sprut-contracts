@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/attempt-scenario-vector.schema.json",
+  "title": "Attempt lifecycle scenario vectors",
+  "description": "Format of test-vectors/collectives/attempt-scenarios.json (0.10.0; docs/collectives.md section 7; reference AttemptModel). A scenario is one attempt of members on a fake monotonic clock; every event names its expected state, first reason code, the commands it queued and, for a report, the outcome.",
+  "type": "object",
+  "required": [
+    "description",
+    "scenarios"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "members",
+          "attempt_id",
+          "plan_digest",
+          "previous_attempt_ids",
+          "timeouts",
+          "events"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "minItems": 2
+          },
+          "attempt_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "plan_digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "previous_attempt_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          "timeouts": {
+            "type": "object",
+            "required": [
+              "store_connect_ms",
+              "process_group_init_ms",
+              "collective_ms",
+              "watchdog_kill_ms"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "store_connect_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "process_group_init_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "collective_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "watchdog_kill_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/event"
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "expected": {
+      "type": "object",
+      "required": [
+        "state",
+        "reason_code",
+        "queue"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "PLANNED",
+            "PREPARING",
+            "PREPARED",
+            "RUNNING",
+            "COMPLETED",
+            "ABORTING",
+            "ABORTED"
+          ]
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            }
+          ]
+        },
+        "queue": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "outcome": {
+          "enum": [
+            "recorded",
+            "duplicate",
+            "stale",
+            "invalid"
+          ]
+        }
+      }
+    },
+    "event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "enum": [
+                "start",
+                "tick"
+              ]
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "reason_code",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "abort"
+            },
+            "reason_code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "node_id",
+            "attempt_id",
+            "status",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "report"
+            },
+            "node_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "attempt_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "status": {
+              "enum": [
+                "prepared",
+                "rejected",
+                "started",
+                "failed",
+                "completed",
+                "aborted"
+              ]
+            },
+            "reason_code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            },
+            "plan_digest": {
+              "type": "string"
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

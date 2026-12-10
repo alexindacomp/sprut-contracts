@@ -1208,6 +1208,142 @@
       "cli_exit_code": 1,
       "platforms": ["windows", "linux"],
       "spec_refs": ["03-CONTRACTS 3", "03-CONTRACTS 4", "sprut-contracts docs/node-registry.md"]
+    },
+    {
+      "code": "NETWORK_PLAN_INVALID",
+      "description": {
+        "ru": "NetworkPlan worker-контейнера нарушает правила: адрес контейнерного моста или WSL VM объявлен как доступный, адрес вне частной сети, неверные порты, маршрут или не указан сетевой режим WSL2.",
+        "en": "The worker container's NetworkPlan breaks a rule: a container-bridge or WSL VM address is advertised as reachable, an address is outside the private network, or the ports, route or WSL2 networking mode are wrong or missing.",
+        "uk": "NetworkPlan worker-контейнера порушує правила: адресу контейнерного мосту або WSL VM оголошено як доступну, адреса поза приватною мережею, неправильні порти, маршрут або не вказано мережевий режим WSL2."
+      },
+      "next_action": {
+        "ru": "Исправьте сетевые настройки узла (частные префиксы LAN/VPN, интерфейс, порты, сетевой режим WSL2) и подключите узел заново; публичные интерфейсы не используются.",
+        "en": "Fix the node's network settings (private LAN/VPN prefixes, interface, ports, WSL2 networking mode) and connect the node again; public interfaces are never used.",
+        "uk": "Виправте мережеві налаштування вузла (приватні префікси LAN/VPN, інтерфейс, порти, мережевий режим WSL2) і підключіть вузол знову; публічні інтерфейси не використовуються."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["09-STAGE-2-COLLECTIVES", "CF66", "CR01", "sprut-contracts docs/collectives.md"]
+    },
+    {
+      "code": "ATTEMPT_PLAN_INVALID",
+      "description": {
+        "ru": "План попытки (AttemptPlan) нарушает правила: состав не отсортирован, ranks с пропусками, тайм-ауты или параметры нагрузки вне границ, неверная схема тензоров или точка rendezvous.",
+        "en": "The attempt plan (AttemptPlan) breaks a rule: unsorted membership, ranks with gaps, timeouts or workload parameters out of bounds, an invalid tensor schema or rendezvous endpoint.",
+        "uk": "План спроби (AttemptPlan) порушує правила: склад не відсортовано, ranks із пропусками, тайм-аути або параметри навантаження поза межами, неправильна схема тензорів або точка rendezvous."
+      },
+      "next_action": {
+        "ru": "Это ошибка координатора: попытка не запускается. Сообщите оператору.",
+        "en": "This is a coordinator error: the attempt does not start. Inform the operator.",
+        "uk": "Це помилка координатора: спроба не запускається. Повідомте оператора."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["03-CONTRACTS 2", "09-STAGE-2-COLLECTIVES", "sprut-contracts docs/collectives.md"]
+    },
+    {
+      "code": "RENDEZVOUS_TIMEOUT",
+      "description": {
+        "ru": "Группа процессов не собралась вовремя: trainer не подключился к TCPStore rank 0, не получил первые сообщения всех ranks или инициализация Gloo не уложилась в тайм-аут.",
+        "en": "The process group did not form in time: a trainer did not connect to the TCPStore of rank 0, did not get the first messages of all ranks, or the Gloo initialisation exceeded its timeout.",
+        "uk": "Група процесів не зібралася вчасно: trainer не підключився до TCPStore rank 0, не отримав перших повідомлень усіх ranks або ініціалізація Gloo не вклалася в тайм-аут."
+      },
+      "next_action": {
+        "ru": "Проверьте сеть LAN/VPN и порты между узлами; координатор может начать новую попытку.",
+        "en": "Check the LAN/VPN and the ports between the nodes; the coordinator may start a new attempt.",
+        "uk": "Перевірте мережу LAN/VPN і порти між вузлами; координатор може почати нову спробу."
+      },
+      "retryable": true,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["02-ARCHITECTURE 3", "03-CONTRACTS 4", "09-STAGE-2-COLLECTIVES", "sprut-contracts docs/collectives.md"]
+    },
+    {
+      "code": "TENSOR_SCHEMA_MISMATCH",
+      "description": {
+        "ru": "Схема тензоров (порядок, имена, типы или формы) у одного из ranks отличается от плана или от других ranks; попытка отклонена до первого tensor all-reduce.",
+        "en": "The tensor schema (order, names, dtypes or shapes) of a rank differs from the plan or from the other ranks; the attempt is refused before the first tensor all-reduce.",
+        "uk": "Схема тензорів (порядок, імена, типи або форми) одного з ranks відрізняється від плану або від інших ranks; спробу відхилено до першого tensor all-reduce."
+      },
+      "next_action": {
+        "ru": "Убедитесь, что на всех узлах запущен одинаковый одобренный образ worker; сообщите оператору.",
+        "en": "Make sure every node runs the same approved worker image; inform the operator.",
+        "uk": "Переконайтеся, що на всіх вузлах запущено однаковий схвалений образ worker; повідомте оператора."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["03-CONTRACTS 5", "09-STAGE-2-COLLECTIVES T25", "sprut-contracts docs/collectives.md"]
+    },
+    {
+      "code": "COLLECTIVE_SEQUENCE_MISMATCH",
+      "description": {
+        "ru": "Последовательность коллективных операций разошлась между ranks: другой номер операции, её вид, тип данных или размер.",
+        "en": "The sequence of collective operations diverged between ranks: another operation number, kind, data type or size.",
+        "uk": "Послідовність колективних операцій розійшлася між ranks: інший номер операції, її вид, тип даних або розмір."
+      },
+      "next_action": {
+        "ru": "Попытка прервана. Сообщите оператору: это ошибка программы trainer.",
+        "en": "The attempt is aborted. Inform the operator: this is a trainer program error.",
+        "uk": "Спробу перервано. Повідомте оператора: це помилка програми trainer."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["03-CONTRACTS 5", "09-STAGE-2-COLLECTIVES T26", "sprut-contracts docs/collectives.md"]
+    },
+    {
+      "code": "TRAINER_FAILED",
+      "description": {
+        "ru": "Процесс trainer попытки неожиданно завершился или сообщил ошибку, не описанную другим кодом.",
+        "en": "The attempt's trainer process exited unexpectedly or reported an error that no other code describes.",
+        "uk": "Процес trainer спроби неочікувано завершився або повідомив про помилку, яку не описує інший код."
+      },
+      "next_action": {
+        "ru": "Проверьте журнал worker на узле; координатор может начать новую попытку.",
+        "en": "Check the worker log on the node; the coordinator may start a new attempt.",
+        "uk": "Перевірте журнал worker на вузлі; координатор може почати нову спробу."
+      },
+      "retryable": true,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["09-STAGE-2-COLLECTIVES T23", "sprut-contracts docs/collectives.md"]
+    },
+    {
+      "code": "ATTEMPT_TIMEOUT",
+      "description": {
+        "ru": "Участники попытки не ответили координатору вовремя: подготовка или выполнение попытки превысили срок.",
+        "en": "The members of the attempt did not answer the coordinator in time: preparing or running the attempt exceeded its deadline.",
+        "uk": "Учасники спроби не відповіли координатору вчасно: підготовка або виконання спроби перевищили строк."
+      },
+      "next_action": {
+        "ru": "Проверьте нагрузку и журнал worker на узлах; координатор может начать новую попытку.",
+        "en": "Check the load and the worker logs on the nodes; the coordinator may start a new attempt.",
+        "uk": "Перевірте навантаження та журнали worker на вузлах; координатор може почати нову спробу."
+      },
+      "retryable": true,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["03-CONTRACTS 4", "sprut-contracts docs/collectives.md"]
+    },
+    {
+      "code": "NETWORK_PROBE_INVALID",
+      "description": {
+        "ru": "Агент отклонил команду сетевой проверки: её сроки, участники или цели не соответствуют контракту или собственному сетевому плану узла.",
+        "en": "The agent refused a network probe command: its timings, members or targets do not match the contract or the node's own network plan.",
+        "uk": "Агент відхилив команду мережевої перевірки: її строки, учасники або цілі не відповідають контракту чи власному мережевому плану вузла."
+      },
+      "next_action": {
+        "ru": "Сравните версии координатора и worker и сетевые планы участников; координатор должен начать новый раунд проверки.",
+        "en": "Compare the coordinator and worker versions and the members' network plans; the coordinator must start a new probe round.",
+        "uk": "Порівняйте версії координатора та worker і мережеві плани учасників; координатор має почати новий раунд перевірки."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["09-STAGE-2-COLLECTIVES", "CF66", "sprut-contracts docs/collectives.md"]
     }
   ]
 }

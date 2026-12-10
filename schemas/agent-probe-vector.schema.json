@@ -1,0 +1,285 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/agent-probe-vector.schema.json",
+  "title": "Agent NetworkProbe vectors",
+  "description": "Format of test-vectors/collectives/agent-probe-actions.json (0.10.0 review round 1: CR-1, SEC-2, SEC-4; docs/collectives.md section 4; references agent_probe_verdict and agent_probe_actions): the agent's own NetworkPlan, a sequence of delivered NetworkProbe and attempt commands and clock ticks, and per event the agent's action and its open probe responders.",
+  "type": "object",
+  "required": [
+    "description",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "own_plan",
+          "events",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "own_plan": {
+            "type": "object"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/event"
+            },
+            "minItems": 1
+          },
+          "expected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/output"
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "target": {
+      "type": "object",
+      "required": [
+        "node_id",
+        "purpose",
+        "ip",
+        "port"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "ip": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "probe": {
+      "type": "object",
+      "required": [
+        "kind",
+        "round_id",
+        "members",
+        "targets",
+        "probe_timeout_ms",
+        "probe_window_ms",
+        "listen_ms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "network_probe"
+        },
+        "round_id": {
+          "type": "string"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/target"
+          }
+        },
+        "probe_timeout_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "probe_window_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "listen_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "probe"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "probe"
+            },
+            "probe": {
+              "$ref": "#/$defs/probe"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "command"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "attempt_command"
+            },
+            "command": {
+              "enum": [
+                "prepare_attempt",
+                "start_attempt",
+                "abort_attempt"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "tick"
+            }
+          }
+        }
+      ]
+    },
+    "responders": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "round_id",
+            "until_ms",
+            "listen"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "round_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "until_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "listen": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "output": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "responders"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "listen",
+                "close",
+                "none"
+              ]
+            },
+            "responders": {
+              "$ref": "#/$defs/responders"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "reason_code",
+            "violation",
+            "responders"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "const": "refuse"
+            },
+            "reason_code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            },
+            "violation": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+            },
+            "responders": {
+              "$ref": "#/$defs/responders"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

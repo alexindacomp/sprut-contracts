@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/collective-check-vector.schema.json",
+  "title": "Status table, operation sequence and smoke result test vectors",
+  "description": "Format of test-vectors/collectives/collective-checks.json (0.10.0; docs/collectives.md section 6; references status_table_verdict, smoke_operations, smoke_result_verdict). wall_clock_us: from the start of the status collective of the first measured repetition to the end of the last measured all_reduce, on the trainer's monotonic clock (never below the sum of samples_us). buffer_bytes_before / buffer_bytes_after: bytes of the communication buffers the trainer holds immediately before the first sequence-check operation and immediately after the last one (T26: equal). rss_bytes_before / rss_bytes_after: the trainer's resident set size at the same two moments (informative, not checked).",
+  "type": "object",
+  "required": [
+    "description",
+    "status_cases",
+    "sequence_cases",
+    "smoke_result_cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "rows",
+          "expected_count",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "minItems": 2
+          },
+          "expected_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "ok"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "reason_code",
+                  "rank",
+                  "field"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "abort"
+                  },
+                  "reason_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+                  },
+                  "rank": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    ]
+                  },
+                  "field": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "sequence_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "smoke",
+          "schema_total",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "smoke": {
+            "$ref": "#/$defs/smoke"
+          },
+          "schema_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expected": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "seq",
+                    "op",
+                    "guards"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "seq": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "op": {
+                      "const": "status_count"
+                    },
+                    "guards": {
+                      "$ref": "#/$defs/guard"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "seq",
+                    "op",
+                    "dtype",
+                    "elements"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "seq": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "op": {
+                      "const": "all_reduce_sum"
+                    },
+                    "dtype": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                    },
+                    "elements": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              ]
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "smoke_result_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "smoke",
+          "result",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "smoke": {
+            "$ref": "#/$defs/smoke"
+          },
+          "result": {
+            "type": "object",
+            "required": [
+              "latency_elements",
+              "tensor_ops",
+              "final_seq",
+              "buffer_bytes_before",
+              "buffer_bytes_after",
+              "sum_mismatches",
+              "unflatten_mismatches"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "latency_elements": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "tensor_ops": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "final_seq": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "buffer_bytes_before": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "buffer_bytes_after": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sum_mismatches": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unflatten_mismatches": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "passed",
+              "violations"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "passed": {
+                "type": "boolean"
+              },
+              "violations": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                }
+              }
+            }
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "smoke": {
+      "type": "object",
+      "required": [
+        "buffer_elements",
+        "warmup_iterations",
+        "measured_iterations",
+        "sequence_check_ops",
+        "sequence_check_elements"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "buffer_elements": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
+        },
+        "warmup_iterations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "measured_iterations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence_check_ops": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence_check_elements": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "guard": {
+      "type": "object",
+      "required": [
+        "op",
+        "dtype",
+        "elements"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "dtype": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "elements": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

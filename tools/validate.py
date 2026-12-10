@@ -46,7 +46,16 @@ Checks:
     node_registry machine onto node_status, the mTLS identity rule over
     test-only certificates (a minimal DER reader), the registry scenarios on a
     fake monotonic clock (RegistryModel), agent command deduplication,
-    profile statistics, freshness and device selection.
+    profile statistics, freshness and device selection;
+  * (0.10.0) the collective transport of S2 (docs/collectives.md): the
+    parameters of registry/collectives.json against 03-CONTRACTS 4 and
+    09-STAGE-2-COLLECTIVES, collective.proto and the new Command members, the
+    bounds of both protos in one view (every message still fits 1 MiB), the
+    machines network_plan and attempt, and references with vectors for the
+    static NetworkPlan rules, the network preflight round, the AttemptPlan,
+    the tensor schema and first message, the status table and operation
+    sequence, the smoke result, the latency series, the coordinator's
+    attempt model and the agent's attempt actions.
 
 Exits 0 when everything passes, 1 otherwise. Every failure is printed as
 "FAIL <file>: <message>".
@@ -56,6 +65,7 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import ipaddress
 import json
 import math
 import re
@@ -165,6 +175,10 @@ CONTRACT_REASON_CODES_0_4 = ["ELEVATION_DECLINED", "ELEVATION_GRANT_INVALID", "E
 # sprut-contracts 0.6.0 (issue #12 item 2): conflicting OS packages on a Linux host, not FOREIGN_RESOURCE.
 CONTRACT_REASON_CODES_0_6 = ["CONFLICTING_PACKAGES"]
 CONTRACT_REASON_CODES_0_8 = ["LEASE_EXPIRED", "BENCHMARK_FAILED", "REQUEST_ID_CONFLICT"]
+# sprut-contracts 0.10.0 (#22, docs/collectives.md): the S2 collective transport.
+CONTRACT_REASON_CODES_0_10 = ["NETWORK_PLAN_INVALID", "ATTEMPT_PLAN_INVALID", "RENDEZVOUS_TIMEOUT",
+                              "TENSOR_SCHEMA_MISMATCH", "COLLECTIVE_SEQUENCE_MISMATCH", "TRAINER_FAILED",
+                              "ATTEMPT_TIMEOUT", "NETWORK_PROBE_INVALID"]
 RAW_INVISIBLE = re.compile("[\u0000-\u001f\u007f-\u009f​-‏ -‮⁦-⁩﻿]")
 # Plan and ownership rules that --self-test switches off to prove the vectors notice.
 RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_replaced": True,
@@ -516,6 +530,33 @@ SPEC_MACHINES = {
                       ("OFFLINE", "READY", "REGISTERED"), ("REJECTED", "READY", "REGISTERED")],
         "required_terminal": {"OFFLINE", "REJECTED"},
         "client_view": "node_status",
+    },
+    # 0.10.0 (sprut-contracts#22, 09-STAGE-2-COLLECTIVES T24, T28): a NetworkPlan is accepted only by a
+    # network preflight round from the other members' containers.
+    "network_plan": {
+        "states": {"PROPOSED", "VERIFYING", "ACCEPTED", "UNREACHABLE", "REJECTED", "SUPERSEDED"},
+        "required_edges": [("PROPOSED", "REJECTED"), ("PROPOSED", "VERIFYING"), ("VERIFYING", "ACCEPTED"),
+                           ("VERIFYING", "UNREACHABLE"), ("UNREACHABLE", "VERIFYING"), ("ACCEPTED", "VERIFYING"),
+                           ("ACCEPTED", "SUPERSEDED"), ("VERIFYING", "SUPERSEDED")],
+        "preds_equal": {"ACCEPTED": {"VERIFYING"}, "UNREACHABLE": {"VERIFYING"}, "REJECTED": {"PROPOSED"}},
+        "preds_subset": {"VERIFYING": {"PROPOSED", "ACCEPTED", "UNREACHABLE"}},
+        "succ_subset": {"terminal": set()},
+        "must_pass": [("PROPOSED", "ACCEPTED", "VERIFYING")],
+        "required_terminal": {"REJECTED", "SUPERSEDED"},
+        "state_reason_codes": {"UNREACHABLE": "PEER_UNREACHABLE"},
+    },
+    # 0.10.0: one attempt at the coordinator; a retry is a new attempt (09 acceptance, 03-CONTRACTS 5).
+    "attempt": {
+        "states": {"PLANNED", "PREPARING", "PREPARED", "RUNNING", "COMPLETED", "ABORTING", "ABORTED"},
+        "required_edges": [("PLANNED", "PREPARING"), ("PREPARING", "PREPARED"), ("PREPARED", "RUNNING"),
+                           ("RUNNING", "COMPLETED"), ("PREPARING", "ABORTING"), ("PREPARED", "ABORTING"),
+                           ("RUNNING", "ABORTING"), ("ABORTING", "ABORTED")],
+        "preds_equal": {"PREPARED": {"PREPARING"}, "RUNNING": {"PREPARED"}, "COMPLETED": {"RUNNING"},
+                        "ABORTING": {"PREPARING", "PREPARED", "RUNNING"}, "ABORTED": {"ABORTING", "PLANNED"}},
+        "preds_subset": {},
+        "succ_subset": {"terminal": set()},
+        "must_pass": [("PLANNED", "RUNNING", "PREPARED"), ("PLANNED", "COMPLETED", "RUNNING")],
+        "required_terminal": {"COMPLETED", "ABORTED"},
     },
     "wsl_availability": {
         "states": {"WSL2_READY", "WSL_OUTDATED", "WSL_MISSING", "VIRTUALIZATION_DISABLED",
@@ -1346,7 +1387,8 @@ def check_reason_codes(ctx: dict, report: Report) -> dict:
                           ("sprut-contracts 0.4.0", CONTRACT_REASON_CODES_0_4),
                           ("sprut-contracts 0.5.0", SPEC_WARNING_CODES),
                           ("sprut-contracts 0.6.0", CONTRACT_REASON_CODES_0_6),
-                          ("sprut-contracts 0.8.0", CONTRACT_REASON_CODES_0_8)):
+                          ("sprut-contracts 0.8.0", CONTRACT_REASON_CODES_0_8),
+                          ("sprut-contracts 0.10.0", CONTRACT_REASON_CODES_0_10)):
         for rc in codes:
             if rc not in by_code:
                 report.error(name, f"{rc} from {source} is missing")
@@ -4159,7 +4201,7 @@ def field_limit_verdict(reg: dict, msgs: dict, enums: dict, field: str, value: d
     msg, _, name = field.partition(".")
     spec = {f: (t, rep) for f, t, rep in msgs.get(msg, [])}
     if name not in spec:
-        raise ValueError(f"{field} is not a field of {P_REGISTRY_PROTO}")
+        raise ValueError(f"{field} is not a field of {P_REGISTRY_PROTO} or {P_COLLECTIVE_PROTO}")
     ftype, repeated = spec[name]
     b, prof, lim = reg["bounds"], reg["profiling"], bound_of(reg, field)
     ints = ("uint32", "uint64")
@@ -4178,7 +4220,7 @@ def field_limit_verdict(reg: dict, msgs: dict, enums: dict, field: str, value: d
         if "max_code_points" in lim and RULE_SWITCHES["string_code_points_checked"]:
             ok = ok and len(s) <= lim["max_code_points"]
         ok = ok and pattern_matches(b["text_pattern"], s)
-        if name in b["formats"]:
+        if name in b["formats"] and not (s == "" and lim.get("empty_allowed")):  # 0.10.0: no attempt
             ok = ok and pattern_matches(b["formats"][name], s)
     elif "integer" in value:
         if ftype not in ints or repeated:
@@ -4205,7 +4247,8 @@ def field_limit_verdict(reg: dict, msgs: dict, enums: dict, field: str, value: d
     elif "enum" in value:
         if ftype not in enums or value["enum"] not in enums[ftype]:
             raise ValueError("enum value is not a member of the field's enum")
-        ok = not value["enum"].endswith("_UNSPECIFIED") or not RULE_SWITCHES["enum_unspecified_rejected"]
+        ok = (not value["enum"].endswith("_UNSPECIFIED") or not RULE_SWITCHES["enum_unspecified_rejected"]
+              or bool(lim.get("unspecified_allowed")))  # 0.10.0: NetworkPlan.wsl_networking_mode on Linux
     else:
         raise ValueError("unknown value descriptor")
     return "valid" if ok else "invalid"
@@ -4710,7 +4753,10 @@ def _check_registry_bounds(reg: dict, ctx: dict, report: Report) -> None:
     profiling parameters, and the worst case of every request and response fits max_message_bytes."""
     name = P_NODE_REGISTRY
     proto = ctx.get("proto", {}).get(P_REGISTRY_PROTO, "")
-    msgs, enums = proto_messages(proto), proto_enums(proto)
+    # 0.10.0: registry.proto and collective.proto are one package (Command carries the S2 commands); the bounds
+    # of both registries form one view.
+    msgs, enums = proto_set(ctx)
+    reg = registry_view(ctx) or reg
     b, prof = reg["bounds"], reg["profiling"]
     seen = set()
     for x in b["fields"]:
@@ -4720,7 +4766,7 @@ def _check_registry_bounds(reg: dict, ctx: dict, report: Report) -> None:
         msg, _, fname = x["field"].partition(".")
         f = {n: (t, rep) for n, t, rep in msgs.get(msg, [])}.get(fname)
         if f is None:
-            report.error(name, f"bounds.fields: {x['field']} is not a field of {P_REGISTRY_PROTO}")
+            report.error(name, f"bounds.fields: {x['field']} is not a field of {P_REGISTRY_PROTO} or {P_COLLECTIVE_PROTO}")
             continue
         if ("max_items" in x) != f[1]:
             report.error(name, f"bounds.fields: {x['field']}: max_items is required for repeated fields and only for them")
@@ -4759,7 +4805,9 @@ def _check_registry_bounds(reg: dict, ctx: dict, report: Report) -> None:
     if b["max_safe_integer"] != 2 ** 53 - 1:
         report.error(name, "bounds.max_safe_integer must be 2^53-1 (docs/canonical-json.md)")
     max_bytes = reg["limits"]["max_message_bytes"]
-    for rpc, req, resp in proto_rpcs(proto).get("NodeRegistryService", []):
+    rpcs = proto_rpcs(proto).get("NodeRegistryService", []) + proto_rpcs(
+        ctx.get("proto", {}).get(P_COLLECTIVE_PROTO, "")).get("CollectiveService", [])
+    for rpc, req, resp in rpcs:
         for m in (req, resp):
             try:
                 size = worst_case_bytes(reg, msgs, enums, m, list_context=m == "ListNodesResponse")
@@ -4893,8 +4941,8 @@ def _check_request_limit_vectors(reg: dict, ctx: dict, report: Report) -> None:
         return
     if not validate_against(vec, "schemas/request-limit-vector.schema.json", P_REQUEST_LIMIT_VECTORS, ctx, report):
         return
-    proto = ctx.get("proto", {}).get(P_REGISTRY_PROTO, "")
-    msgs, enums = proto_messages(proto), proto_enums(proto)
+    msgs, enums = proto_set(ctx)
+    view = registry_view(ctx) or reg
     names, covered = set(), set()
     for i, case in enumerate(vec["cases"]):
         where = f"{P_REQUEST_LIMIT_VECTORS}: cases[{i}] {case['name']}"
@@ -4902,7 +4950,7 @@ def _check_request_limit_vectors(reg: dict, ctx: dict, report: Report) -> None:
             report.error(where, "duplicate case name")
         names.add(case["name"])
         try:
-            got = field_limit_verdict(reg, msgs, enums, case["field"], case["value"], case.get("context"))
+            got = field_limit_verdict(view, msgs, enums, case["field"], case["value"], case.get("context"))
         except ValueError as exc:
             report.error(where, str(exc))
             continue
@@ -4993,6 +5041,1306 @@ def check_node_registry(ctx: dict, report: Report) -> None:
     _check_profile_vectors(reg, ctx, report)
 
 
+# --------------------------------------------------------------------------
+# Collective transport (0.10.0, sprut-contracts#22; docs/collectives.md; 09-STAGE-2-COLLECTIVES, 02-ARCHITECTURE 3-4,
+# 03-CONTRACTS 2-5, CF66, CR01, Q14)
+# --------------------------------------------------------------------------
+
+# Values fixed by the specification (the registry must keep them).
+SPEC_COLLECTIVE_LIMITS = {"prepare_deadline_ms": 120000}                       # 03-CONTRACTS 4: prepare up to 120 s
+SPEC_COLLECTIVE_TIMEOUT_MAX = {"collective_ms": 60000, "watchdog_kill_ms": 90000}  # 03-CONTRACTS 4
+SPEC_SMOKE_BUFFERS = [1, 128, 101770, 1000000]                                  # 09 work item 3
+SPEC_SMOKE_MIN = {"measured_iterations": 100, "sequence_check_ops": 1000}       # 09 item 5, T26
+SPEC_PRIVATE_PREFIXES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]  # CF66
+SPEC_PURPOSES = ["control", "tcpstore", "gloo"]
+SPEC_PROBED_PURPOSES = ["tcpstore", "gloo"]
+SPEC_NETWORK_VIOLATIONS = ["schema_version", "backend_mismatch", "wsl_mode_missing", "wsl_mode_not_applicable",
+                           "interface_format", "prefix_invalid", "prefix_not_private", "endpoint_missing",
+                           "endpoint_duplicate", "address_kind_invalid", "address_format", "advertised_not_host",
+                           "address_not_private", "address_outside_prefixes", "gloo_bind_not_advertised",
+                           "bind_not_private", "port_out_of_range", "port_conflict", "route_invalid"]
+# 0.10.0 review round 1 (SEC-2): the agent's checks of a delivered NetworkProbe, in order.
+SPEC_PROBE_VIOLATIONS = ["probe_timing", "probe_members", "probe_targets", "probe_target_address", "probe_target_port"]
+SPEC_ATTEMPT_VIOLATIONS = ["schema_version", "workload", "identity", "attempt_reused", "attempt_number_not_increasing",
+                           "world_size", "members_not_sorted", "ranks_invalid", "selected_device", "not_a_member",
+                           "preflight_not_passed", "network_plan_not_accepted", "network_plan_mismatch",
+                           "endpoint_conflict", "rendezvous_mismatch", "rendezvous_not_allowed", "tensor_schema",
+                           "tensor_schema_hash", "timeouts", "smoke"]
+# Who applies each AttemptPlan rule (review round 1, SEC-2): rules that need other nodes' records are the
+# coordinator's only; not_a_member is the agent's only; the rest both.
+SPEC_ATTEMPT_COORDINATOR_ONLY = {"preflight_not_passed", "network_plan_not_accepted", "endpoint_conflict",
+                                 "rendezvous_mismatch"}
+SPEC_ATTEMPT_AGENT_ONLY = {"not_a_member"}
+SPEC_TENSOR_VIOLATIONS = ["tensor_count", "tensor_name", "tensor_name_duplicate", "tensor_dtype", "tensor_shape",
+                          "tensor_total"]
+SPEC_HELLO_CHECKS = [("attempt_id", "STALE_ATTEMPT"), ("run_id", "PLAN_CONFLICT"), ("plan_digest", "PLAN_CONFLICT"),
+                     ("tensor_schema_hash", "TENSOR_SCHEMA_MISMATCH")]
+SPEC_STATUS_FIELDS = ["present", "seq", "op_kind", "dtype", "element_count", "status", "count"]
+SPEC_COLLECTIVE_RPCS = {"ReportNetworkPlan", "ReportNetworkProbe", "ReportAttempt"}
+SPEC_COMMAND_MEMBERS = {("network_probe", "NetworkProbe"), ("prepare_attempt", "AttemptPlan"),
+                        ("start_attempt", "StartAttempt"), ("abort_attempt", "AbortAttempt")}
+SPEC_ATTEMPT_SCENARIOS = {"two-ranks-complete", "three-ranks-complete", "prepare-rejected", "prepare-digest-mismatch",
+                          "t25-schema-mismatch-before-start", "t23-rank-killed-during-collective", "prepare-deadline",
+                          "start-deadline", "abort-deadline", "stale-previous-attempt", "plan-superseded-before-prepare",
+                          "lease-lost-while-running", "duplicate-and-invalid-reports"}
+SPEC_AGENT_ACTIONS = {"prepare", "reject_invalid", "reject_conflict", "ignore", "launch", "fail_unknown", "abort",
+                      "confirm", "fail"}
+P_COLLECTIVES = "registry/collectives.json"
+P_COLLECTIVE_PROTO = "proto/sprut/v1/collective.proto"
+D_COLLECTIVE_VECTORS = "test-vectors/collectives/"
+P_NETWORK_PLAN_VECTORS = D_COLLECTIVE_VECTORS + "network-plans.json"
+P_PREFLIGHT_VECTORS = D_COLLECTIVE_VECTORS + "network-preflight.json"
+P_ATTEMPT_PLAN_VECTORS = D_COLLECTIVE_VECTORS + "attempt-plans.json"
+P_TENSOR_VECTORS = D_COLLECTIVE_VECTORS + "tensor-schemas.json"
+P_CHECK_VECTORS = D_COLLECTIVE_VECTORS + "collective-checks.json"
+P_LATENCY_VECTORS = D_COLLECTIVE_VECTORS + "latency-reports.json"
+P_ATTEMPT_SCENARIOS = D_COLLECTIVE_VECTORS + "attempt-scenarios.json"
+P_AGENT_ATTEMPT_VECTORS = D_COLLECTIVE_VECTORS + "agent-attempt-actions.json"
+P_AGENT_PROBE_VECTORS = D_COLLECTIVE_VECTORS + "agent-probe-actions.json"
+P_COLLECTIVE_LIMIT_VECTORS = D_COLLECTIVE_VECTORS + "request-limits.json"
+P_ATTEMPT_PLAN_HASH_VECTOR = "test-vectors/canonical-json/object-hash-attempt-plan.json"
+P_NETWORK_PLAN_HASH_VECTOR = "test-vectors/canonical-json/object-hash-network-plan.json"
+UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+# Rules that --self-test switches off (0.10.0).
+RULE_SWITCHES.update({"advertised_kind_checked": True, "gloo_bind_checked": True, "wsl_mode_required": True,
+                      "address_class_checked": True, "preflight_both_ends": True, "missing_report_fails": True,
+                      "attempt_id_never_reused": True, "members_sorted_checked": True, "ranks_contiguous": True,
+                      "rendezvous_from_rank0": True, "tensor_order_hashed": True, "status_present_checked": True,
+                      "stale_after_abort": True, "abort_deadline_applied": True, "agent_single_trainer": True,
+                      "wire_source_required": True, "buffer_growth_checked": True, "hello_compared": True,
+                      # review round 1
+                      "bind_class_checked": True, "probe_timing_checked": True, "probe_targets_checked": True,
+                      "responders_closed_on_attempt": True, "rendezvous_allowed_checked": True,
+                      "probe_rejection_counted": True,
+                      # review round 2 (CR-12, CR-13)
+                      "round_eligibility_checked": True, "round_size_checked": True})
+_RULE_SWITCHES_DEFAULT.update({k: True for k in RULE_SWITCHES if k not in _RULE_SWITCHES_DEFAULT})
+
+
+def registry_view(ctx: dict):
+    """0.10.0: node-registry.json with the bounds of collectives.json added - one view of the bounds of every field
+    of registry.proto and collective.proto (format keys apply by field name in both files)."""
+    reg = ctx["files"].get(P_NODE_REGISTRY)
+    coll = ctx["files"].get(P_COLLECTIVES)
+    if reg is None:
+        return None
+    view = copy.deepcopy(reg)
+    if isinstance(coll, dict) and isinstance(coll.get("bounds"), dict):
+        view["bounds"]["fields"] = view["bounds"]["fields"] + coll["bounds"].get("fields", [])
+        for k, v in coll["bounds"].get("formats", {}).items():
+            view["bounds"]["formats"].setdefault(k, v)
+    return view
+
+
+def proto_set(ctx: dict):
+    """Messages and enums of registry.proto and collective.proto together (one package)."""
+    msgs, enums = {}, {}
+    for path in (P_REGISTRY_PROTO, P_COLLECTIVE_PROTO):
+        text = ctx.get("proto", {}).get(path, "")
+        msgs.update(proto_messages(text))
+        enums.update(proto_enums(text))
+    return msgs, enums
+
+
+def object_hash(value: dict, kind: str) -> str:
+    return sha256_hex(canonicalize(object_hash_input(value, kind)))
+
+
+def canonical_ip(text):
+    """The address when text is its canonical form (IPv4 dotted decimal, IPv6 RFC 5952), else None."""
+    if not isinstance(text, str) or "%" in text:
+        return None
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    return ip if str(ip) == text else None
+
+
+def canonical_prefix(text):
+    if not isinstance(text, str) or "%" in text or "/" not in text:
+        return None
+    try:
+        net = ipaddress.ip_network(text, strict=True)
+    except ValueError:
+        return None
+    return net if str(net) == text else None
+
+
+def address_class(coll: dict, ip) -> str:
+    for c in coll["network"]["address_classes"]:
+        for p in c["prefixes"]:
+            net = ipaddress.ip_network(p)
+            if net.version == ip.version and ip in net:
+                return c["class"]
+    return "public"
+
+
+def _inside(ip_or_net, prefixes) -> bool:
+    for p in prefixes:
+        if p.version != ip_or_net.version:
+            continue
+        if isinstance(ip_or_net, (ipaddress.IPv4Network, ipaddress.IPv6Network)):
+            if ip_or_net.subnet_of(p):
+                return True
+        elif ip_or_net in p:
+            return True
+    return False
+
+
+def _private_ranges(coll: dict) -> list:
+    return [ipaddress.ip_network(p) for c in coll["network"]["address_classes"] if c["class"] == "private"
+            for p in c["prefixes"]]
+
+
+def network_plan_verdict(coll: dict, plan: dict, context: dict) -> dict:
+    """Reference of the static NetworkPlan rules (docs/collectives.md 3): the state after ReportNetworkPlan,
+    PROPOSED with plan_hash or REJECTED with the first violated rule of network.violations."""
+    net = coll["network"]
+    reasons = {v["violation"]: v["reason_code"] for v in net["violations"]}
+    backend = next((b for b in net["backends"] if b["backend"] == plan["backend"]), None)
+    kinds = backend["address_kinds"] if backend else []
+    eps = plan["endpoints"]
+    by = {p: [e for e in eps if e["purpose"] == p] for p in net["purposes"]}
+    prefixes = [canonical_prefix(p) for p in plan["allowed_prefixes"]]
+    good_prefixes = [p for p in prefixes if p is not None]
+    one = {p: (by[p][0] if len(by[p]) == 1 else None) for p in net["purposes"]}
+    probed = [one[p] for p in net["probed_purposes"] if one[p] is not None]
+    gloo, store, control = one.get("gloo"), one.get("tcpstore"), one.get("control")
+
+    def kind_bad(e):
+        adv, bind = e["advertised"]["kind"], e["bind"]["kind"]
+        if adv == "unspecified" or adv not in kinds:
+            return True
+        if e["purpose"] == "control":
+            return bind != "unspecified"
+        return bind == "unspecified" or bind not in kinds
+
+    def format_bad(e):
+        if canonical_ip(e["advertised"]["ip"]) is None:
+            return True
+        if e["purpose"] == "control":
+            return e["bind"]["ip"] != ""
+        return canonical_ip(e["bind"]["ip"]) is None
+
+    def not_private(e):
+        if not RULE_SWITCHES["address_class_checked"]:
+            return False
+        return address_class(coll, canonical_ip(e["advertised"]["ip"])) != "private"
+
+    def bind_bad(e):
+        ip = canonical_ip(e["bind"]["ip"])
+        return address_class(coll, ip) != "private" or not _inside(ip, good_prefixes)
+
+    def ports_bad():
+        lo = net["min_port"]
+        if not (1 <= control["port"] <= 65535) or control["port_range_first"] or control["port_range_last"]:
+            return True
+        if not (lo <= store["port"] <= 65535) or store["port_range_first"] or store["port_range_last"]:
+            return True
+        return not (lo <= gloo["port_range_first"] <= gloo["port"] <= gloo["port_range_last"] <= 65535)
+
+    def routes_bad():
+        routes = plan["routes"]
+        if sorted(r["prefix"] for r in routes) != sorted(plan["allowed_prefixes"]):
+            return True
+        for r in routes:
+            if r["interface"] != plan["gloo_interface"]:
+                return True
+            if r["gateway"] != "":
+                gw, pre = canonical_ip(r["gateway"]), canonical_prefix(r["prefix"])
+                if gw is None or pre is None or gw.version != pre.version:
+                    return True
+        return False
+
+    rules = [
+        ("schema_version", lambda: plan["schema_version"] != 1),
+        ("backend_mismatch", lambda: backend is None or backend["capabilities_backend"] != context["engine_backend"]),
+        ("wsl_mode_missing", lambda: RULE_SWITCHES["wsl_mode_required"] and plan["backend"] == "engine_wsl2"
+         and plan["wsl_networking_mode"] == "unspecified"),
+        ("wsl_mode_not_applicable", lambda: plan["wsl_networking_mode"] != "unspecified"
+         and plan["wsl_networking_mode"] not in backend["wsl_networking_modes"]),
+        ("interface_format", lambda: not pattern_matches(net["interface_pattern"], plan["gloo_interface"])),
+        ("prefix_invalid", lambda: not prefixes or None in prefixes or len(set(plan["allowed_prefixes"])) != len(prefixes)),
+        ("prefix_not_private", lambda: any(not _inside(p, _private_ranges(coll)) for p in good_prefixes)),
+        ("endpoint_missing", lambda: any(not by[p] for p in net["purposes"])),
+        ("endpoint_duplicate", lambda: len(eps) != len(net["purposes"])),
+        ("address_kind_invalid", lambda: any(kind_bad(e) for e in eps)),
+        ("address_format", lambda: any(format_bad(e) for e in eps)),
+        ("advertised_not_host", lambda: RULE_SWITCHES["advertised_kind_checked"]
+         and any(e["advertised"]["kind"] != "host" for e in probed)),
+        ("address_not_private", lambda: any(not_private(e) for e in probed)),
+        ("address_outside_prefixes", lambda: any(not _inside(canonical_ip(e["advertised"]["ip"]), good_prefixes)
+                                                 for e in probed)),
+        ("gloo_bind_not_advertised", lambda: RULE_SWITCHES["gloo_bind_checked"]
+         and (gloo["bind"]["kind"] != "host" or gloo["bind"]["ip"] != gloo["advertised"]["ip"])),
+        ("bind_not_private", lambda: RULE_SWITCHES["bind_class_checked"] and any(bind_bad(e) for e in probed)),
+        ("port_out_of_range", ports_bad),
+        ("port_conflict", lambda: gloo["port_range_first"] <= store["port"] <= gloo["port_range_last"]),
+        ("route_invalid", routes_bad),
+    ]
+    for violation, failed in rules:
+        if failed():
+            return {"state": "REJECTED", "reason_code": reasons[violation], "violation": violation}
+    return {"state": "PROPOSED", "plan_hash": object_hash(plan, "network_plan")}
+
+
+def preflight_round_verdict(coll: dict, members: list, reports: dict, refused: dict | None = None) -> dict:
+    """Reference of one network preflight round (docs/collectives.md 4). reports: node_id -> its results, or None
+    when it sent none by the round deadline. refused (review round 1): node_id -> the reason_code of a member
+    that refused the NetworkProbe (its results are empty; its paths count as "refused_command"). A path a->b
+    counts as verified only when a reported it reachable; a node's plan is ACCEPTED when every path from and to
+    it is verified."""
+    purposes = coll["network"]["probed_purposes"]
+    outcomes = coll["network"]["probe_outcomes"]
+    refused = refused or {}
+    too_many = RULE_SWITCHES["round_size_checked"] and len(members) > coll["limits"]["max_world_size"]
+    if members != sorted(set(members)) or len(members) < 2 or too_many:
+        return {"result": "invalid_round"}  # review round 2 (CR-13): 2..max_world_size sorted, unique members
+    for reporter in sorted(refused):
+        if (reporter not in members or reports.get(reporter) != []
+                or refused[reporter] not in coll["network"]["probe_rejection_reason_codes"]):
+            return {"result": "invalid_report", "node_id": reporter}
+    for reporter in sorted(reports):
+        results = reports[reporter]
+        if results is None or reporter in refused:
+            continue
+        expected = {(b, p) for b in members if b != reporter for p in purposes}
+        got = [(r["to_node_id"], r["purpose"]) for r in results]
+        if (reporter not in members or len(got) != len(set(got)) or set(got) != expected
+                or any(r["outcome"] not in outcomes for r in results)):
+            return {"result": "invalid_report", "node_id": reporter}
+    failed = []
+    for a in members:
+        results = reports.get(a)
+        if results is None and not RULE_SWITCHES["missing_report_fails"]:
+            continue
+        for b in members:
+            for p in purposes if b != a else ():
+                if results is None:
+                    outcome = "no_report"
+                elif a in refused:
+                    if not RULE_SWITCHES["probe_rejection_counted"]:
+                        continue
+                    outcome = "refused_command"
+                else:
+                    outcome = next(r["outcome"] for r in results if (r["to_node_id"], r["purpose"]) == (b, p))
+                if outcome != "reachable":
+                    failed.append([a, b, p, outcome])
+    bad = {f[1] for f in failed} | ({f[0] for f in failed} if RULE_SWITCHES["preflight_both_ends"] else set())
+    return {"result": "failed" if failed else "passed", "reason_code": "PEER_UNREACHABLE" if failed else None,
+            "plans": {n: ("UNREACHABLE" if n in bad else "ACCEPTED") for n in members},
+            "failed_paths": sorted(failed)}
+
+
+def agent_probe_verdict(coll: dict, own_plan: dict, probe: dict, scope: str = "agent") -> dict:
+    """Reference of the agent's checks of a delivered NetworkProbe (docs/collectives.md 4; review round 1 SEC-2):
+    accept, or refuse with the first failed rule of network.probe_violations. own_plan is the agent's own
+    current NetworkPlan (PROPOSED or later). scope coordinator (review round 2, CR-12): the same rules as the
+    coordinator applies them to the command it would send (preflight_round_eligibility)."""
+    net, lim = coll["network"], coll["limits"]
+    reasons = {v["violation"]: v["reason_code"] for v in net["probe_violations"]}
+    applies = {v["violation"] for v in net["probe_violations"] if scope in v.get("checked_by", [])}
+    me = own_plan["node_id"]
+    members, targets = probe["members"], probe["targets"]
+    prefixes = [canonical_prefix(x) for x in own_plan["allowed_prefixes"]]
+    prefixes = [x for x in prefixes if x is not None]
+    expected = {(n, pp) for n in members if n != me for pp in net["probed_purposes"]}
+    got = [(t["node_id"], t["purpose"]) for t in targets]
+
+    def address_bad(t):
+        ip = canonical_ip(t["ip"])
+        return ip is None or address_class(coll, ip) != "private" or not _inside(ip, prefixes)
+
+    rules = [
+        ("probe_timing", lambda: RULE_SWITCHES["probe_timing_checked"]
+         and (probe["probe_timeout_ms"], probe["probe_window_ms"], probe["listen_ms"])
+         != (lim["probe_timeout_ms"], lim["probe_window_ms"], lim["probe_listen_ms"])),
+        ("probe_members", lambda: not 2 <= len(members) <= lim["max_world_size"] or members != sorted(set(members))
+         or me not in members or not all(pattern_matches(UUID_PATTERN, m) for m in members)),
+        ("probe_targets", lambda: RULE_SWITCHES["probe_targets_checked"]
+         and (len(got) != len(set(got)) or set(got) != expected)),
+        ("probe_target_address", lambda: RULE_SWITCHES["probe_targets_checked"] and any(address_bad(t) for t in targets)),
+        ("probe_target_port", lambda: RULE_SWITCHES["probe_targets_checked"]
+         and any(not net["min_port"] <= t["port"] <= 65535 for t in targets)),
+    ]
+    for violation, failed in rules:
+        if violation in applies and failed():
+            return {"result": "refuse", "reason_code": reasons[violation], "violation": violation}
+    return {"result": "accept"}
+
+
+def round_probe_command(coll: dict, plans: dict, members: list, receiver: str, round_id: str) -> dict:
+    """The NetworkProbe the coordinator queues for one member (docs/collectives.md 4): every other member's
+    advertised tcpstore and gloo endpoint, the registry timings."""
+    lim = coll["limits"]
+    targets = []
+    for m in members:
+        if m == receiver:
+            continue
+        eps = {e["purpose"]: e for e in plans[m]["endpoints"]}
+        targets += [{"node_id": m, "purpose": pp, "ip": eps[pp]["advertised"]["ip"], "port": eps[pp]["port"]}
+                    for pp in coll["network"]["probed_purposes"] if pp in eps]
+    return {"kind": "network_probe", "round_id": round_id, "members": list(members), "targets": targets,
+            "probe_timeout_ms": lim["probe_timeout_ms"], "probe_window_ms": lim["probe_window_ms"],
+            "listen_ms": lim["probe_listen_ms"]}
+
+
+def preflight_round_eligibility(coll: dict, plans: list) -> dict:
+    """Reference of the coordinator's round eligibility (docs/collectives.md 4; review round 2, CR-12): a set of
+    members may form a preflight round only when every member would accept the NetworkProbe built for it - the
+    rules of network.probe_violations that name the coordinator, applied to each member's own plan (every other
+    member's advertised tcpstore and gloo inside its allowed_prefixes, ports in range, 2..max_world_size
+    members). Otherwise the first member (by node_id) whose command would be refused and the rule."""
+    members = sorted(pl["node_id"] for pl in plans)
+    by = {pl["node_id"]: pl for pl in plans}
+    if not RULE_SWITCHES["round_eligibility_checked"]:
+        return {"result": "eligible"}
+    for n in sorted(by):
+        probe = round_probe_command(coll, by, members, n, "00000000-0000-4000-8000-000000000000")
+        v = agent_probe_verdict(coll, by[n], probe, scope="coordinator")
+        if v["result"] != "accept":
+            return {"result": "ineligible", "node_id": n, "violation": v["violation"]}
+    return {"result": "eligible"}
+
+
+def agent_probe_actions(coll: dict, own_plan: dict, events: list) -> list:
+    """Reference of the agent's probe responders (docs/collectives.md 4; review round 1 CR-1, SEC-4). Events:
+    probe (a delivered NetworkProbe), attempt_command (prepare_attempt, start_attempt or abort_attempt delivered),
+    tick. Responders listen on exactly the own tcpstore and gloo bind address and port from delivery until
+    listen_ms later; any later NetworkProbe (valid or not) and any attempt command close them first, so a new
+    round or the rank 0 TCPStore never meets an old responder. Output per event: the action and the open
+    responders (round_id, until_ms, listen) or null."""
+    eps = {e["purpose"]: e for e in own_plan["endpoints"]}
+    listen = [[eps[pp]["bind"]["ip"], eps[pp]["port"]] for pp in coll["network"]["probed_purposes"]]
+    open_ = None
+    out = []
+    for e in events:
+        at = e["at_ms"]
+        if open_ is not None and at >= open_["until_ms"]:
+            open_ = None
+        kind = e["event"]
+        if kind == "probe":
+            open_ = None
+            verdict = agent_probe_verdict(coll, own_plan, e["probe"])
+            if verdict["result"] == "accept":
+                open_ = {"round_id": e["probe"]["round_id"], "until_ms": at + e["probe"]["listen_ms"], "listen": listen}
+                o = {"action": "listen"}
+            else:
+                o = {"action": "refuse", "reason_code": verdict["reason_code"], "violation": verdict["violation"]}
+        elif kind == "attempt_command":
+            had = open_ is not None
+            if RULE_SWITCHES["responders_closed_on_attempt"]:
+                open_ = None
+            o = {"action": "close" if had else "none"}
+        elif kind == "tick":
+            o = {"action": "none"}
+        else:
+            raise ValueError(f"unknown event {kind}")
+        o["responders"] = None if open_ is None else dict(open_, listen=[list(x) for x in open_["listen"]])
+        out.append(o)
+    return out
+
+
+def tensor_schema_verdict(coll: dict, tensors: list) -> dict:
+    """Reference of the tensor schema rules and of flatten (docs/collectives.md 5): offsets and total in elements,
+    in list order; tensor_schema_hash = object_hash of {kind tensor_schema, tensors}."""
+    ts = coll["tensor_schema"]
+    dtypes = {d["dtype"] for d in ts["dtypes"]}
+    names = [t["name"] for t in tensors]
+    sizes = [math.prod(t["shape"]) for t in tensors]
+    rules = [
+        ("tensor_count", lambda: not 1 <= len(tensors) <= ts["max_tensors"]),
+        ("tensor_name", lambda: any(not pattern_matches(ts["name_pattern"], n) for n in names)),
+        ("tensor_name_duplicate", lambda: len(set(names)) != len(names)),
+        ("tensor_dtype", lambda: any(t["dtype"] not in dtypes for t in tensors)),
+        ("tensor_shape", lambda: any(not 1 <= len(t["shape"]) <= ts["max_dims"] or any(d < 1 for d in t["shape"])
+                                     for t in tensors)),
+        ("tensor_total", lambda: sum(sizes) > ts["max_total_elements"]),
+    ]
+    for violation, failed in rules:
+        if failed():
+            return {"result": "invalid", "violation": violation}
+    order = tensors if RULE_SWITCHES["tensor_order_hashed"] else sorted(tensors, key=lambda t: t["name"])
+    out, offset = [], 0
+    for t, n in zip(tensors, sizes):
+        out.append({"name": t["name"], "offset": offset, "elements": n})
+        offset += n
+    schema = {"kind": "tensor_schema", "tensors": [{"name": t["name"], "dtype": t["dtype"], "shape": t["shape"]}
+                                                   for t in order]}
+    return {"result": "valid", "tensors": out, "total_elements": offset,
+            "tensor_schema_hash": object_hash(schema, "tensor_schema")}
+
+
+def hello_verdict(coll: dict, hellos: list) -> dict:
+    """Reference of the first-message comparison (docs/collectives.md 5.2): hellos[r] is rank r's first message
+    read from the TCPStore, or None when it did not arrive within store_connect_ms. Every rank computes the same
+    verdict over all hellos."""
+    st = coll["store"]
+    for r, h in enumerate(hellos):
+        if h is None:
+            return {"result": "abort", "reason_code": st["missing_hello_reason_code"], "rank": r, "field": None}
+    ref = hellos[0]
+    for r, h in enumerate(hellos):
+        for check in st["hello_checks"] if RULE_SWITCHES["hello_compared"] else ():
+            if h[check["field"]] != ref[check["field"]]:
+                return {"result": "abort", "reason_code": check["reason_code"], "rank": r, "field": check["field"]}
+    return {"result": "ok", "hello_digest": object_hash(ref, "trainer_hello")}
+
+
+def status_table_verdict(coll: dict, rows: list, expected_count: int) -> dict:
+    """Reference of the status/count collective (docs/collectives.md 6.2): rows is the int64 table after
+    all_reduce(SUM), row r filled by rank r. Every rank computes the same verdict."""
+    st = coll["status_table"]
+    f = {name: i for i, name in enumerate(st["fields"])}
+    mismatch = st["mismatch_reason_code"]
+    for r, row in enumerate(rows):
+        if row[f["present"]] != 1 and RULE_SWITCHES["status_present_checked"]:
+            return {"result": "abort", "reason_code": mismatch, "rank": r, "field": "present"}
+    for r, row in enumerate(rows):
+        for name in ("seq", "op_kind", "dtype", "element_count"):
+            if row[f[name]] != rows[0][f[name]]:
+                return {"result": "abort", "reason_code": mismatch, "rank": r, "field": name}
+    statuses = {s["code"]: s["reason_code"] for s in st["statuses"]}
+    error = next(s["reason_code"] for s in st["statuses"] if s["name"] == "error")
+    for r, row in enumerate(rows):
+        code = row[f["status"]]
+        if code != 0:
+            return {"result": "abort", "reason_code": statuses.get(code) or error, "rank": r, "field": "status"}
+    if sum(row[f["count"]] for row in rows) != expected_count:
+        return {"result": "abort", "reason_code": st["count_reason_code"], "rank": None, "field": "count"}
+    return {"result": "ok"}
+
+
+def smoke_operations(smoke: dict, schema_total: int) -> list:
+    """Reference of the S2 operation sequence (docs/collectives.md 6.1): every tensor all_reduce is preceded by the
+    status/count collective that names it; one final status collective guards nothing."""
+    ops, seq = [], 0
+
+    def tensor(n):
+        nonlocal seq
+        ops.append({"seq": seq + 1, "op": "status_count",
+                    "guards": {"op": "all_reduce_sum", "dtype": "float32", "elements": n}})
+        ops.append({"seq": seq + 2, "op": "all_reduce_sum", "dtype": "float32", "elements": n})
+        seq += 2
+
+    tensor(schema_total)
+    for n in smoke["buffer_elements"]:
+        for _ in range(smoke["warmup_iterations"] + smoke["measured_iterations"]):
+            tensor(n)
+    for _ in range(smoke["sequence_check_ops"]):
+        tensor(smoke["sequence_check_elements"])
+    ops.append({"seq": seq + 1, "op": "status_count", "guards": {"op": "none", "dtype": "none", "elements": 0}})
+    return ops
+
+
+def smoke_counts(smoke: dict) -> tuple:
+    tensor_ops = 1 + len(smoke["buffer_elements"]) * (smoke["warmup_iterations"] + smoke["measured_iterations"]) \
+        + smoke["sequence_check_ops"]
+    return tensor_ops, 2 * tensor_ops + 1
+
+
+def smoke_result_verdict(coll: dict, smoke: dict, result: dict) -> dict:
+    """Reference of the acceptance of one rank's SmokeResult (T20, T21, T26)."""
+    tensor_ops, final_seq = smoke_counts(smoke)
+    checks = {"tensor_ops": result["tensor_ops"] != tensor_ops, "final_seq": result["final_seq"] != final_seq,
+              "latencies": result["latency_elements"] != smoke["buffer_elements"],
+              "buffer_growth": RULE_SWITCHES["buffer_growth_checked"]
+              and result["buffer_bytes_after"] != result["buffer_bytes_before"],
+              "sum_mismatch": result["sum_mismatches"] != 0, "unflatten_mismatch": result["unflatten_mismatches"] != 0}
+    violations = [v for v in coll["smoke"]["smoke_result_violations"] if checks[v]]
+    return {"passed": not violations, "violations": violations}
+
+
+def latency_verdict(coll: dict, smoke: dict, lat: dict) -> dict:
+    """Reference of one CollectiveLatency (docs/collectives.md 8): payload_bytes = elements x 4, the sample count,
+    nearest-rank median and p95, wall clock not below the sum of samples, and a wire counter only with its source."""
+    samples = lat["samples_us"]
+    s = sorted(samples)
+    median = nearest_rank(s, 50) if s else None
+    p95 = nearest_rank(s, 95) if s else None
+    wire = lat.get("wire")
+    sources = coll["smoke"]["wire_counter_sources"]
+    checks = {"payload_bytes": lat["payload_bytes"] != lat["elements"] * 4,
+              "warmup": lat["warmup_iterations"] != smoke["warmup_iterations"],
+              "sample_count": len(samples) != smoke["measured_iterations"],
+              "statistics": (lat["median_us"], lat["p95_us"]) != (median, p95),
+              "wall_clock": lat["wall_clock_us"] < sum(samples),
+              "wire_source": RULE_SWITCHES["wire_source_required"] and wire is not None
+              and (wire["source"] not in sources or wire["interface"] == "")}
+    for v in coll["smoke"]["latency_violations"]:
+        if checks[v]:
+            return {"result": "invalid", "violation": v}
+    return {"result": "valid", "median_us": median, "p95_us": p95}
+
+
+def attempt_plan_verdict(coll: dict, reg: dict, plan: dict, context: dict | None, agent: dict | None = None) -> dict:
+    """Reference of the AttemptPlan rules (docs/collectives.md 5): the first violated rule of attempt_violations,
+    or valid with the derived values. With agent (review round 1, SEC-2: node_id, plan_hash and allowed_prefixes
+    of the receiving node's current NetworkPlan, previous_attempts it knows) only the rules whose checked_by
+    names the agent apply, against the agent's own data."""
+    scope = "agent" if agent is not None else "coordinator"
+    reasons = {v["violation"]: v["reason_code"] for v in coll["attempt_violations"]}
+    applies = {v["violation"] for v in coll["attempt_violations"] if scope in v.get("checked_by", [])}
+    members = plan["members"]
+    ids = [m["node_id"] for m in members]
+    context = context or {}
+    prev = agent["previous_attempts"] if agent is not None else context["previous_attempts"]
+    rnd = context.get("preflight_round")
+    plans = context.get("network_plans", {})
+    ws = plan["world_size"]
+    smoke, tmo = plan["smoke"], plan["timeouts"]
+    schema = tensor_schema_verdict(coll, plan["tensor_schema"]["tensors"])
+    total = schema.get("total_elements")
+
+    def uuid(s):
+        return pattern_matches(UUID_PATTERN, s)
+
+    def endpoints_conflict():
+        seen = []
+        for n in ids:
+            p = plans.get(n, {})
+            seen += [tuple(p[k]) for k in ("tcpstore", "gloo") if k in p]
+        return len(seen) != len(set(seen))
+
+    def rendezvous_bad():
+        rank0 = next((m["node_id"] for m in members if m["rank"] == 0), None)
+        if not RULE_SWITCHES["rendezvous_from_rank0"]:
+            rank0 = ids[0]
+        want = plans.get(rank0, {}).get("tcpstore")
+        return want is None or [plan["rendezvous_ip"], plan["rendezvous_port"]] != list(want)
+
+    def plan_mismatch():
+        if agent is not None:
+            return any(m["network_plan_hash"] != agent["plan_hash"] for m in members if m["node_id"] == agent["node_id"])
+        return any(m["network_plan_hash"] != plans[m["node_id"]]["plan_hash"] for m in members)
+
+    def rendezvous_not_allowed():
+        if not RULE_SWITCHES["rendezvous_allowed_checked"]:
+            return False
+        ip = canonical_ip(plan["rendezvous_ip"])
+        if ip is None or address_class(coll, ip) != "private":
+            return True
+        if not coll["network"]["min_port"] <= plan["rendezvous_port"] <= 65535:
+            return True
+        lists = [agent["allowed_prefixes"]] if agent is not None else [plans[n]["allowed_prefixes"] for n in ids]
+        return any(not _inside(ip, [x for x in map(canonical_prefix, ps) if x is not None]) for ps in lists)
+
+    def smoke_bad():
+        sizes = smoke["buffer_elements"]
+        sm = coll["smoke"]
+        if not sizes or sizes != sorted(set(sizes)) or not all(1 <= n <= sm["max_buffer_elements"] for n in sizes):
+            return True
+        if total not in sizes or smoke["sequence_check_elements"] not in sizes:
+            return True
+        return any(not sm[k]["min"] <= smoke[k] <= sm[k]["max"]
+                   for k in ("warmup_iterations", "measured_iterations", "sequence_check_ops"))
+
+    rules = [
+        ("schema_version", lambda: plan["schema_version"] != 1),
+        ("workload", lambda: plan["workload"] != "collective_smoke"),
+        ("identity", lambda: not (uuid(plan["run_id"]) and uuid(plan["attempt_id"]) and uuid(plan["preflight_round_id"]))
+         or plan["attempt_number"] < 1 or plan["plan_version"] < 1),
+        ("attempt_reused", lambda: RULE_SWITCHES["attempt_id_never_reused"]
+         and plan["attempt_id"] in [a["attempt_id"] for a in prev]),
+        ("attempt_number_not_increasing", lambda: plan["attempt_number"] <= max([a["attempt_number"] for a in prev] or [0])),
+        ("world_size", lambda: not 2 <= ws <= coll["limits"]["max_world_size"] or ws != len(members)),
+        ("members_not_sorted", lambda: RULE_SWITCHES["members_sorted_checked"] and ids != sorted(set(ids))),
+        ("ranks_invalid", lambda: RULE_SWITCHES["ranks_contiguous"] and sorted(m["rank"] for m in members) != list(range(ws))),
+        ("selected_device", lambda: any(m["selected_device"] != "cpu" for m in members)),
+        ("not_a_member", lambda: agent["node_id"] not in ids),
+        ("preflight_not_passed", lambda: rnd is None or rnd["round_id"] != plan["preflight_round_id"]
+         or rnd["result"] != "passed" or rnd["members"] != sorted(ids)),
+        ("network_plan_not_accepted", lambda: any(plans.get(n, {}).get("state") != "ACCEPTED" for n in ids)),
+        ("network_plan_mismatch", plan_mismatch),
+        ("endpoint_conflict", endpoints_conflict),
+        ("rendezvous_mismatch", rendezvous_bad),
+        ("rendezvous_not_allowed", rendezvous_not_allowed),
+        ("tensor_schema", lambda: schema["result"] != "valid"),
+        ("tensor_schema_hash", lambda: plan["tensor_schema_hash"] != schema["tensor_schema_hash"]),
+        ("timeouts", lambda: any(not coll["timeouts"][k]["min"] <= tmo[k] <= coll["timeouts"][k]["max"]
+                                 for k in coll["timeouts"])),
+        ("smoke", smoke_bad),
+    ]
+    for violation, failed in rules:
+        if violation in applies and failed():
+            return {"result": "invalid", "reason_code": reasons[violation], "violation": violation}
+    tensor_ops, final_seq = smoke_counts(smoke)
+    lim = reg["limits"]
+    return {"result": "valid", "plan_digest": object_hash(plan, "attempt_plan"),
+            "store_prefix": coll["store"]["prefix"].replace("{attempt_id}", plan["attempt_id"]),
+            "tensor_ops": tensor_ops, "final_seq": final_seq,
+            "start_deadline_ms": tmo["store_connect_ms"] + tmo["process_group_init_ms"]
+            + lim["command_poll_deadline_ms"] + lim["rpc_deadline_ms"]}
+
+
+def agent_attempt_actions(coll: dict, events: list) -> list:
+    """Reference of the agent side of the attempt commands (docs/collectives.md 7), after the request_id/digest
+    deduplication of docs/node-registry.md 6. One action per event."""
+    known: dict = {}
+    out = []
+    for e in events:
+        a = known.get(e["attempt_id"])
+        active = [k for k, v in known.items() if v["state"] in ("prepared", "running")]
+        kind = e["event"]
+        if kind == "prepare":
+            if a is not None:
+                out.append("ignore" if a["digest"] == e["digest"] else "reject_conflict")
+            elif active and RULE_SWITCHES["agent_single_trainer"]:
+                out.append("reject_conflict")
+                known[e["attempt_id"]] = {"digest": e["digest"], "state": "ended"}
+            elif not e["plan_valid"]:
+                out.append("reject_invalid")
+                known[e["attempt_id"]] = {"digest": e["digest"], "state": "ended"}
+            else:
+                out.append("prepare")
+                known[e["attempt_id"]] = {"digest": e["digest"], "state": "prepared"}
+        elif kind == "start":
+            if a is None:
+                out.append("fail_unknown")
+            elif a["state"] == "prepared":
+                out.append("launch")
+                a["state"] = "running"
+            else:
+                out.append("ignore")
+        elif kind == "abort":
+            if a is not None and a["state"] in ("prepared", "running"):
+                out.append("abort")
+                a["state"] = "ended"
+            else:
+                out.append("confirm")
+                if a is None:
+                    known[e["attempt_id"]] = {"digest": None, "state": "ended"}
+        elif kind == "failure":
+            if a is not None and a["state"] == "running":
+                out.append("fail")
+                a["state"] = "ended"
+            else:
+                out.append("ignore")
+        else:
+            raise ValueError(f"unknown event {kind}")
+    return out
+
+
+class AttemptModel:
+    """Reference model of one attempt at the coordinator on a fake monotonic clock (docs/collectives.md 7;
+    machine attempt). Timers are applied before each event."""
+
+    def __init__(self, coll: dict, reg: dict, sc: dict, pairs: set):
+        self.coll, self.reg, self.pairs = coll, reg, pairs
+        self.members = sc["members"]
+        self.attempt_id, self.digest = sc["attempt_id"], sc["plan_digest"]
+        self.previous = set(sc.get("previous_attempt_ids", []))
+        self.tmo = sc["timeouts"]
+        self.state, self.reason, self.deadline = "PLANNED", None, None
+        self.recorded = {n: set() for n in self.members}
+        self.queue: list = []
+        self.errors: list = []
+
+    def _move(self, to, at, deadline_ms=None):
+        if (self.state, to) not in self.pairs:
+            self.errors.append(f"model moved {self.state}->{to}, which is not a transition of attempt")
+        self.state = to
+        self.deadline = None if deadline_ms is None else at + deadline_ms
+
+    def _queue_all(self, cmd):
+        self.queue += [[n, cmd] for n in self.members]
+
+    def _abort(self, reason, at):
+        self.reason = self.reason or reason
+        lim = self.reg["limits"]
+        self._move("ABORTING", at, self.tmo["watchdog_kill_ms"] + lim["command_poll_deadline_ms"] + lim["rpc_deadline_ms"])
+        self._queue_all("abort_attempt")
+
+    def _timers(self, at):
+        while self.deadline is not None and at >= self.deadline:
+            fired = self.deadline
+            if self.state == "PREPARING":
+                self._abort("ATTEMPT_TIMEOUT", fired)
+            elif self.state == "PREPARED":
+                self._abort("RENDEZVOUS_TIMEOUT", fired)
+            elif self.state == "RUNNING":
+                self._abort("ATTEMPT_TIMEOUT", fired)
+            elif self.state == "ABORTING":
+                if not RULE_SWITCHES["abort_deadline_applied"]:
+                    self.deadline = None
+                    break
+                self._move("ABORTED", fired)
+
+    def apply(self, ev: dict) -> dict:
+        at = ev["at_ms"]
+        self.queue = []
+        self._timers(at)
+        out = {}
+        kind = ev["event"]
+        if kind == "start":
+            if self.state == "PLANNED":
+                self._move("PREPARING", at, self.coll["limits"]["prepare_deadline_ms"])
+                self._queue_all("prepare_attempt")
+        elif kind == "abort":
+            if self.state == "PLANNED":
+                self.reason = ev["reason_code"]
+                self._move("ABORTED", at)
+            elif self.state in ("PREPARING", "PREPARED", "RUNNING"):
+                self._abort(ev["reason_code"], at)
+        elif kind == "report":
+            out["outcome"] = self._report(ev, at)
+        elif kind != "tick":
+            raise ValueError(f"unknown event {kind}")
+        out.update({"state": self.state, "reason_code": self.reason, "queue": sorted(self.queue)})
+        return out
+
+    def _report(self, ev, at) -> str:
+        node, status = ev["node_id"], ev["status"]
+        if node not in self.members:
+            return "invalid"
+        if ev["attempt_id"] != self.attempt_id:
+            return "stale" if ev["attempt_id"] in self.previous else "invalid"
+        if status in ("rejected", "failed") and not ev.get("reason_code"):
+            return "invalid"
+        if status in self.recorded[node]:
+            return "duplicate"
+        st = self.state
+        if st in ("COMPLETED", "ABORTED"):
+            return "stale"
+        if st == "ABORTING":
+            if status != "aborted":
+                return "stale" if RULE_SWITCHES["stale_after_abort"] else self._record(node, status)
+            self._record(node, status)
+            if all("aborted" in r for r in self.recorded.values()):
+                self._move("ABORTED", at)
+            return "recorded"
+        allowed = {"PREPARING": ("prepared", "rejected", "failed"), "PREPARED": ("started", "failed"),
+                   "RUNNING": ("completed", "failed")}.get(st, ())
+        if status not in allowed:
+            return "invalid"
+        self._record(node, status)
+        if status in ("rejected", "failed"):
+            self._abort(ev["reason_code"], at)
+        elif status == "prepared" and ev.get("plan_digest") != self.digest:
+            self._abort("PLAN_CONFLICT", at)
+        else:
+            nxt = {"prepared": "PREPARED", "started": "RUNNING", "completed": "COMPLETED"}[status]
+            if all(status in r for r in self.recorded.values()):
+                if nxt == "PREPARED":
+                    t = self.tmo
+                    lim = self.reg["limits"]
+                    self._move(nxt, at, t["store_connect_ms"] + t["process_group_init_ms"]
+                               + lim["command_poll_deadline_ms"] + lim["rpc_deadline_ms"])
+                    self._queue_all("start_attempt")
+                elif nxt == "RUNNING":
+                    self._move(nxt, at, self.coll["limits"]["run_deadline_ms"])
+                else:
+                    self._move(nxt, at)
+        return "recorded"
+
+    def _record(self, node, status) -> str:
+        self.recorded[node].add(status)
+        return "recorded"
+
+
+# --- Checks ---
+
+def _cases(ctx: dict, path: str, schema: str, report: Report, key: str = "cases"):
+    vec = ctx["files"].get(path)
+    if vec is None:
+        report.error(path, "missing")
+        return None
+    if not validate_against(vec, f"schemas/{schema}.schema.json", path, ctx, report):
+        return None
+    names = [c["name"] for c in vec[key]]
+    for n in sorted({n for n in names if names.count(n) > 1}):
+        report.error(path, f"duplicate case name {n}")
+    return vec
+
+
+def _expect(path: str, case: dict, got, report: Report, key: str = "expected") -> None:
+    if got != case[key]:
+        report.error(f"{path}: {case['name']}", f"expected {json.dumps(case[key])}, the rule gives {json.dumps(got)}")
+    else:
+        report.ok()
+
+
+def _check_collective_params(coll: dict, ctx: dict, report: Report) -> None:
+    name = P_COLLECTIVES
+    rcs = ctx.get("reason_codes", {})
+    reg = ctx["files"].get(P_NODE_REGISTRY, {})
+    lim, tmo, sm, net = coll["limits"], coll["timeouts"], coll["smoke"], coll["network"]
+    for k, v in SPEC_COLLECTIVE_LIMITS.items():
+        if lim[k] != v:
+            report.error(name, f"limits.{k} must be {v} (03-CONTRACTS 4), found {lim[k]}")
+    if lim["max_world_size"] < 3:
+        report.error(name, "limits.max_world_size must allow three ranks (T22)")
+    rl = reg.get("limits", {})
+    if lim["probe_listen_ms"] < lim["probe_window_ms"] + rl.get("command_poll_deadline_ms", 0) + rl.get("rpc_deadline_ms", 0):
+        report.error(name, "limits.probe_listen_ms must cover probe_window_ms + command_poll_deadline_ms + rpc_deadline_ms "
+                           "(the last member may receive the round one long-poll later)")
+    if lim["probe_round_deadline_ms"] != lim["probe_listen_ms"] + rl.get("rpc_deadline_ms", 0):
+        report.error(name, "limits.probe_round_deadline_ms must be probe_listen_ms + rpc_deadline_ms")
+    if not lim["probe_timeout_ms"] <= lim["probe_retry_interval_ms"] * 2 <= lim["probe_window_ms"]:
+        report.error(name, "probe_timeout_ms, probe_retry_interval_ms and probe_window_ms are inconsistent")
+    if not net["min_port"] <= lim["default_tcpstore_port"] <= 65535:
+        report.error(name, "limits.default_tcpstore_port must be an unprivileged port")
+    for k, v in SPEC_COLLECTIVE_TIMEOUT_MAX.items():
+        if tmo[k]["max"] != v:
+            report.error(name, f"timeouts.{k}.max must be {v} (03-CONTRACTS 4), found {tmo[k]['max']}")
+    if tmo["collective_ms"]["default"] != 60000:
+        report.error(name, "timeouts.collective_ms.default must be 60000 (03-CONTRACTS 4: 60 s for the MVP LAN)")
+    for k, t in list(tmo.items()) + [(k, sm[k]) for k in ("warmup_iterations", "measured_iterations", "sequence_check_ops")]:
+        if not 1 <= t["min"] <= t["default"] <= t["max"]:
+            report.error(name, f"{k}: min <= default <= max is required")
+    if sm["default_buffer_elements"] != SPEC_SMOKE_BUFFERS or sm["dtype"] != "float32":
+        report.error(name, f"smoke.default_buffer_elements must be {SPEC_SMOKE_BUFFERS} float32 (09 item 3)")
+    if sm["max_buffer_elements"] != max(SPEC_SMOKE_BUFFERS):
+        report.error(name, "smoke.max_buffer_elements must be the diagnostic buffer size 1000000")
+    for k, v in SPEC_SMOKE_MIN.items():
+        if sm[k]["min"] != v:
+            report.error(name, f"smoke.{k}.min must be {v} (09 item 5, T26), found {sm[k]['min']}")
+    if sm["default_sequence_check_elements"] not in SPEC_SMOKE_BUFFERS:
+        report.error(name, "smoke.default_sequence_check_elements must be one of the default buffers")
+    ts = coll["tensor_schema"]
+    if [d["dtype"] for d in ts["dtypes"]] != ["float32"] or ts["max_total_elements"] != sm["max_buffer_elements"]:
+        report.error(name, "tensor_schema: float32 only in S2, max_total_elements = smoke.max_buffer_elements")
+    if ts["violations"] != SPEC_TENSOR_VIOLATIONS:
+        report.error(name, f"tensor_schema.violations must be {SPEC_TENSOR_VIOLATIONS} in this order")
+    st = coll["store"]
+    if [(c["field"], c["reason_code"]) for c in st["hello_checks"]] != SPEC_HELLO_CHECKS:
+        report.error(name, f"store.hello_checks must be {SPEC_HELLO_CHECKS} in this order")
+    if "{attempt_id}" not in st["prefix"] or "{rank}" not in st["hello_key"]:
+        report.error(name, "store.prefix must contain {attempt_id} (a new prefix per attempt) and hello_key {rank}")
+    tab = coll["status_table"]
+    if tab["fields"] != SPEC_STATUS_FIELDS or (tab["dtype"], tab["reduce"]) != ("int64", "sum"):
+        report.error(name, f"status_table must be an int64 SUM table with fields {SPEC_STATUS_FIELDS}")
+    codes = [s["code"] for s in tab["statuses"]]
+    if codes[:1] != [0] or tab["statuses"][0]["reason_code"] is not None or len(set(codes)) != len(codes):
+        report.error(name, "status_table.statuses: code 0 is ok without a reason code; codes are unique")
+    if net["purposes"] != SPEC_PURPOSES or net["probed_purposes"] != SPEC_PROBED_PURPOSES:
+        report.error(name, f"network.purposes must be {SPEC_PURPOSES}, probed {SPEC_PROBED_PURPOSES}")
+    private = next((c["prefixes"] for c in net["address_classes"] if c["class"] == "private"), None)
+    if private != SPEC_PRIVATE_PREFIXES or net["address_classes"][-1]["class"] != "private":
+        report.error(name, f"the address class private must be last and exactly {SPEC_PRIVATE_PREFIXES} (CF66)")
+    if net["min_port"] != 1024:
+        report.error(name, "network.min_port must be 1024 (no privileged ports)")
+    modes = {b["backend"]: b["wsl_networking_modes"] for b in net["backends"]}
+    if modes != {"engine_linux": ["unspecified"], "engine_wsl2": ["nat", "mirrored"]}:
+        report.error(name, "engine_linux has no WSL2 mode; engine_wsl2 needs nat or mirrored and has no default (Q14)")
+    if "wsl_vm" in next((b["address_kinds"] for b in net["backends"] if b["backend"] == "engine_linux"), []):
+        report.error(name, "engine_linux has no wsl_vm addresses")
+    for label, got, want in (("network.violations", [v["violation"] for v in net["violations"]], SPEC_NETWORK_VIOLATIONS),
+                             ("attempt_violations", [v["violation"] for v in coll["attempt_violations"]], SPEC_ATTEMPT_VIOLATIONS)):
+        if got != want:
+            report.error(name, f"{label} must be {want} in this order")
+    if any(v.get("checked_by") != ["coordinator", "agent"] for v in net["probe_violations"]):
+        report.error(name, "every network.probe_violations rule is checked_by coordinator (round eligibility) and agent")
+    if [v["violation"] for v in net["probe_violations"]] != SPEC_PROBE_VIOLATIONS:
+        report.error(name, f"network.probe_violations must be {SPEC_PROBE_VIOLATIONS} in this order")
+    if {v["reason_code"] for v in net["probe_violations"]} != {"NETWORK_PROBE_INVALID"} \
+            or "NETWORK_PROBE_INVALID" not in net["probe_rejection_reason_codes"]:
+        report.error(name, "every NetworkProbe check refuses with NETWORK_PROBE_INVALID")
+    for v in coll["attempt_violations"]:
+        want = (["agent"] if v["violation"] in SPEC_ATTEMPT_AGENT_ONLY else ["coordinator"]
+                if v["violation"] in SPEC_ATTEMPT_COORDINATOR_ONLY else ["coordinator", "agent"])
+        if v.get("checked_by") != want:
+            report.error(name, f"attempt_violations {v['violation']}: checked_by must be {want}")
+    used = [v["reason_code"] for v in net["violations"] + coll["attempt_violations"] + net["probe_violations"]]
+    used += net["probe_rejection_reason_codes"]
+    used += [c["reason_code"] for c in st["hello_checks"]] + [st["missing_hello_reason_code"]]
+    used += [s["reason_code"] for s in tab["statuses"] if s["reason_code"]] + [tab["mismatch_reason_code"], tab["count_reason_code"]]
+    used += [f["reason_code"] for f in coll["failures"]]
+    for rc in sorted(set(used)):
+        if rc not in rcs:
+            report.error(name, f"unknown reason code {rc}")
+    if {v["reason_code"] for v in net["violations"]} - {"VERSION_MISMATCH"} != {"NETWORK_PLAN_INVALID"}:
+        report.error(name, "every static NetworkPlan violation except schema_version is NETWORK_PLAN_INVALID")
+    rpcs = {r["name"]: r for r in coll["rpcs"]}
+    if set(rpcs) != SPEC_COLLECTIVE_RPCS or len(rpcs) != len(coll["rpcs"]):
+        report.error(name, f"rpcs must be exactly {sorted(SPEC_COLLECTIVE_RPCS)}")
+    for r in rpcs.values():
+        if (r["caller"], r["deadline"], r["retry"]) != ("node", "rpc_deadline_ms", "idempotent"):
+            report.error(name, f"rpc {r['name']}: caller node, deadline rpc_deadline_ms, retry idempotent")
+    b = coll["bounds"]
+    nb = reg.get("bounds", {})
+    for k, v in b["formats"].items():
+        if k in nb.get("formats", {}):
+            report.error(name, f"bounds.formats.{k} is already defined in {P_NODE_REGISTRY}")
+    for k in ("run_id", "attempt_id", "round_id", "preflight_round_id", "to_node_id"):
+        if b["formats"].get(k) != UUID_PATTERN:
+            report.error(name, f"bounds.formats.{k} must be the canonical lowercase UUID")
+    item = {x["field"]: x.get("max_items") for x in b["fields"]}
+    want = {"NetworkPlan.endpoints": len(net["purposes"]), "NetworkProbe.members": lim["max_world_size"],
+            "NetworkProbe.targets": (lim["max_world_size"] - 1) * len(net["probed_purposes"]),
+            "ReportNetworkProbeRequest.results": (lim["max_world_size"] - 1) * len(net["probed_purposes"]),
+            "AttemptPlan.members": lim["max_world_size"], "TensorSchema.tensors": ts["max_tensors"],
+            "TensorSpec.shape": ts["max_dims"], "SmokeResult.latencies": item.get("CollectiveSmoke.buffer_elements"),
+            "CollectiveLatency.samples_us": sm["measured_iterations"]["max"],
+            "NetworkPlan.routes": item.get("NetworkPlan.allowed_prefixes")}
+    for field, value in want.items():
+        if item.get(field) != value:
+            report.error(name, f"bounds.fields: {field} max_items must be {value}, found {item.get(field)}")
+    if (item.get("CollectiveSmoke.buffer_elements") or 0) < len(SPEC_SMOKE_BUFFERS):
+        report.error(name, "bounds.fields: CollectiveSmoke.buffer_elements must hold the default buffers")
+    special = {(x["field"], k) for x in b["fields"] for k in ("unspecified_allowed", "empty_allowed") if x.get(k)}
+    if special != {("NetworkPlan.wsl_networking_mode", "unspecified_allowed"), ("HeartbeatRequest.attempt_id", "empty_allowed")}:
+        report.error(name, "only NetworkPlan.wsl_networking_mode may be UNSPECIFIED (Linux) and only "
+                           "HeartbeatRequest.attempt_id may be empty (no attempt)")
+    report.ok()
+
+
+def _check_collective_proto(coll: dict, ctx: dict, report: Report) -> None:
+    text = ctx.get("proto", {}).get(P_COLLECTIVE_PROTO)
+    if text is None:
+        report.error(P_COLLECTIVE_PROTO, "missing")
+        return
+    for line in proto_unparsed_lines(text):
+        report.error(P_COLLECTIVE_PROTO, f"a message line that is not a plain field (map fields are not supported): {line}")
+    rpcs = [r[0] for r in proto_rpcs(text).get("CollectiveService", [])]
+    if sorted(rpcs) != sorted(r["name"] for r in coll["rpcs"]):
+        report.error(P_COLLECTIVE_PROTO, f"the RPCs of CollectiveService {sorted(rpcs)} differ from {P_COLLECTIVES} rpcs")
+    own = proto_messages(text)
+    for msg, fields in own.items():
+        for fname, ftype, _ in fields:
+            if (fname.endswith("reason_code") or fname == "state") and ftype != "string":
+                report.error(P_COLLECTIVE_PROTO, f"{msg}.{fname} must be a string (registry value)")
+    msgs, enums = proto_set(ctx)
+    command = {(f, t) for f, t, _ in msgs.get("Command", [])}
+    for member in sorted(SPEC_COMMAND_MEMBERS - command):
+        report.error(P_REGISTRY_PROTO, f"Command needs the oneof member {member[1]} {member[0]} (03-CONTRACTS 3)")
+    if "import \"sprut/v1/collective.proto\"" not in ctx.get("proto", {}).get(P_REGISTRY_PROTO, ""):
+        report.error(P_REGISTRY_PROTO, "registry.proto must import sprut/v1/collective.proto for the Command members")
+    want_enum = {"NetworkBackend": ["engine_linux", "engine_wsl2"], "WslNetworkingMode": ["nat", "mirrored"],
+                 "AddressKind": ["host", "container_bridge", "wsl_vm"], "EndpointPurpose": SPEC_PURPOSES,
+                 "ProbeOutcome": coll["network"]["probe_outcomes"]}
+    for enum, values in want_enum.items():
+        prefix = re.sub(r"(?<!^)(?=[A-Z])", "_", enum).upper() + "_"
+        got = [v[len(prefix):].lower() for v in enums.get(enum, []) if v != prefix + "UNSPECIFIED"]
+        if got != values:
+            report.error(P_COLLECTIVE_PROTO, f"enum {enum} must have the values {values} (JSON form), found {got}")
+    for path, kind, msg in ((P_ATTEMPT_PLAN_HASH_VECTOR, "attempt_plan", "AttemptPlan"),
+                            (P_NETWORK_PLAN_HASH_VECTOR, "network_plan", "NetworkPlan")):
+        vec = ctx["files"].get(path)
+        if vec is None or vec.get("expected_kind") != kind:
+            report.error(path, f"the {msg} digest vector (expected_kind {kind}) is missing")
+            continue
+        fields = sorted(f for f, _, _ in msgs.get(msg, []))
+        if sorted(k for k in vec["input"] if k != "kind") != fields:
+            report.error(path, f"the JSON form must have kind and exactly the {msg} fields {fields}")
+    report.ok()
+
+
+def _check_network_plan_vectors(coll: dict, ctx: dict, report: Report) -> None:
+    vec = _cases(ctx, P_NETWORK_PLAN_VECTORS, "network-plan-vector", report)
+    if vec is None:
+        return
+    seen, classes, proposed = set(), set(), set()
+    wildcard_bind = False
+    for case in vec["cases"]:
+        got = network_plan_verdict(coll, case["plan"], case["context"])
+        _expect(P_NETWORK_PLAN_VECTORS, case, got, report)
+        if got != case["expected"]:
+            continue
+        p = case["plan"]
+        if got["state"] == "PROPOSED":
+            proposed.add((p["backend"], p["wsl_networking_mode"]))
+            continue
+        seen.add(got["violation"])
+        if got["violation"] == "bind_not_private":
+            wildcard_bind |= any(e["bind"]["ip"] in ("0.0.0.0", "::") for e in p["endpoints"])
+        if got["violation"] == "address_not_private":
+            for e in p["endpoints"]:
+                ip = canonical_ip(e["advertised"]["ip"])
+                if e["purpose"] in SPEC_PROBED_PURPOSES and ip is not None:
+                    classes.add(address_class(coll, ip))
+        if got["violation"] == "advertised_not_host":
+            classes |= {"kind:" + e["advertised"]["kind"] for e in p["endpoints"] if e["purpose"] in SPEC_PROBED_PURPOSES}
+    for v in SPEC_NETWORK_VIOLATIONS:
+        if v not in seen:
+            report.error(P_NETWORK_PLAN_VECTORS, f"no rejected case for violation {v}")
+    if not wildcard_bind:
+        report.error(P_NETWORK_PLAN_VECTORS, "no rejected case with a wildcard tcpstore bind (SEC-1)")
+    for c in ["public", "loopback", "link_local", "unspecified", "multicast", "kind:container_bridge", "kind:wsl_vm"]:
+        if c not in classes:
+            report.error(P_NETWORK_PLAN_VECTORS, f"no rejected case advertising a {c} address")
+    for need in (("engine_linux", "unspecified"), ("engine_wsl2", "mirrored")):
+        if need not in proposed:
+            report.error(P_NETWORK_PLAN_VECTORS, f"no PROPOSED case for {need[0]} with WSL2 mode {need[1]}")
+
+
+def _check_preflight_vectors(coll: dict, ctx: dict, report: Report) -> None:
+    vec = _cases(ctx, P_PREFLIGHT_VECTORS, "network-preflight-vector", report)
+    if vec is None:
+        return
+    kinds = set()
+    for case in vec["cases"]:
+        try:
+            got = preflight_round_verdict(coll, case["members"], {r["node_id"]: r["results"] for r in case["reports"]},
+                                          {r["node_id"]: r["reason_code"] for r in case["reports"] if "reason_code" in r})
+        except ValueError as exc:
+            report.error(f"{P_PREFLIGHT_VECTORS}: {case['name']}", str(exc))
+            continue
+        _expect(P_PREFLIGHT_VECTORS, case, got, report)
+        if got == case["expected"]:
+            kinds.add(got["result"] + f":{len(case['members'])}")
+            kinds.add(got["result"])
+            kinds |= {f[3] for f in got.get("failed_paths", [])}
+            if got["result"] == "failed" and set(got["plans"].values()) == {"UNREACHABLE", "ACCEPTED"}:
+                kinds.add("partial")
+    for need in ("passed:2", "passed:3", "failed:2", "failed:3", "invalid_report:2", "refused", "timeout", "no_route",
+                 "wrong_peer", "no_report", "partial", "refused_command", "invalid_round"):
+        if need not in kinds:
+            report.error(P_PREFLIGHT_VECTORS, f"no case covering {need}")
+    if not any(c["expected"] == {"result": "invalid_round"} and len(c["members"]) > coll["limits"]["max_world_size"]
+               for c in vec["cases"]):
+        report.error(P_PREFLIGHT_VECTORS, "no case with more than max_world_size members (CR-13)")
+    seen = set()
+    for case in vec["eligibility_cases"]:
+        got = preflight_round_eligibility(coll, case["plans"])
+        _expect(P_PREFLIGHT_VECTORS, case, got, report)
+        if got == case["expected"]:
+            seen.add(got["result"] + (":" + got["violation"] if "violation" in got else ""))
+    for need in ("eligible", "ineligible:probe_target_address", "ineligible:probe_members"):
+        if need not in seen:
+            report.error(P_PREFLIGHT_VECTORS, f"no eligibility case covering {need}")
+
+
+def _check_tensor_vectors(coll: dict, ctx: dict, report: Report) -> None:
+    vec = _cases(ctx, P_TENSOR_VECTORS, "tensor-schema-vector", report)
+    if vec is None:
+        return
+    seen, valid = set(), []
+    for case in vec["cases"]:
+        got = tensor_schema_verdict(coll, case["tensors"])
+        _expect(P_TENSOR_VECTORS, case, got, report)
+        if got == case["expected"]:
+            if got["result"] == "valid":
+                valid.append((case["tensors"], got["tensor_schema_hash"]))
+            else:
+                seen.add(got["violation"])
+    for v in SPEC_TENSOR_VIOLATIONS:
+        if v not in seen:
+            report.error(P_TENSOR_VECTORS, f"no invalid case for {v}")
+    key = lambda t: json.dumps(t, sort_keys=True)
+    reorder = any(sorted(map(key, a)) == sorted(map(key, b)) and a != b and ha != hb
+                  for a, ha in valid for b, hb in valid)
+    reshape = any([t["name"] for t in a] == [t["name"] for t in b] and a != b and ha != hb
+                  and [t["dtype"] for t in a] == [t["dtype"] for t in b] for a, ha in valid for b, hb in valid)
+    if not reorder:
+        report.error(P_TENSOR_VECTORS, "no pair of valid cases with reordered tensors and different hashes (T25)")
+    if not reshape:
+        report.error(P_TENSOR_VECTORS, "no pair of valid cases with a changed shape and different hashes (T25)")
+    reasons = set()
+    for case in vec["hello_cases"]:
+        got = hello_verdict(coll, case["hellos"])
+        _expect(P_TENSOR_VECTORS, case, got, report)
+        if got == case["expected"]:
+            reasons.add(got.get("reason_code"))
+    for need in (None, "RENDEZVOUS_TIMEOUT", "STALE_ATTEMPT", "PLAN_CONFLICT", "TENSOR_SCHEMA_MISMATCH"):
+        if need not in reasons:
+            report.error(P_TENSOR_VECTORS, f"no hello case giving {need or 'ok'}")
+
+
+def _check_collective_check_vectors(coll: dict, ctx: dict, report: Report) -> None:
+    vec = _cases(ctx, P_CHECK_VECTORS, "collective-check-vector", report, key="status_cases")
+    if vec is None:
+        return
+    seen = set()
+    for case in vec["status_cases"]:
+        got = status_table_verdict(coll, case["rows"], case["expected_count"])
+        _expect(P_CHECK_VECTORS, case, got, report)
+        if got == case["expected"]:
+            seen.add((got.get("reason_code"), got.get("field")))
+    for need in ((None, None), ("COLLECTIVE_SEQUENCE_MISMATCH", "present"), ("COLLECTIVE_SEQUENCE_MISMATCH", "seq"),
+                 ("COLLECTIVE_SEQUENCE_MISMATCH", "element_count"), ("NONFINITE_GRADIENT", "status"),
+                 ("MEMORY_BUDGET", "status"), ("TRAINER_FAILED", "status"), ("COUNT_MISMATCH", "count")):
+        if need not in seen:
+            report.error(P_CHECK_VECTORS, f"no status table case giving {need}")
+    for case in vec["sequence_cases"]:
+        got = smoke_operations(case["smoke"], case["schema_total"])
+        _expect(P_CHECK_VECTORS, case, got, report)
+    if not vec["sequence_cases"]:
+        report.error(P_CHECK_VECTORS, "no sequence case")
+    seen = set()
+    for case in vec["smoke_result_cases"]:
+        got = smoke_result_verdict(coll, case["smoke"], case["result"])
+        _expect(P_CHECK_VECTORS, case, got, report)
+        if got == case["expected"]:
+            seen |= set(got["violations"]) | ({"passed"} if got["passed"] else set())
+    for need in ["passed"] + coll["smoke"]["smoke_result_violations"]:
+        if need not in seen:
+            report.error(P_CHECK_VECTORS, f"no smoke result case covering {need}")
+
+
+def _check_latency_vectors(coll: dict, ctx: dict, report: Report) -> None:
+    vec = _cases(ctx, P_LATENCY_VECTORS, "latency-report-vector", report)
+    if vec is None:
+        return
+    seen = set()
+    for case in vec["cases"]:
+        got = latency_verdict(coll, case["smoke"], case["latency"])
+        _expect(P_LATENCY_VECTORS, case, got, report)
+        if got == case["expected"]:
+            seen.add(got.get("violation", "valid:wire" if "wire" in case["latency"] else "valid"))
+    for need in ["valid", "valid:wire"] + coll["smoke"]["latency_violations"]:
+        if need not in seen:
+            report.error(P_LATENCY_VECTORS, f"no latency case covering {need}")
+    for case in vec["aggregate_cases"]:
+        got = {"median_us": max(r["median_us"] for r in case["ranks"]), "p95_us": max(r["p95_us"] for r in case["ranks"])}
+        _expect(P_LATENCY_VECTORS, case, got, report)
+
+
+def _check_attempt_plan_vectors(coll: dict, ctx: dict, report: Report) -> None:
+    vec = _cases(ctx, P_ATTEMPT_PLAN_VECTORS, "attempt-plan-vector", report)
+    reg = ctx["files"].get(P_NODE_REGISTRY)
+    if vec is None or reg is None:
+        return
+    seen = set()
+    for case in vec["cases"]:
+        got = attempt_plan_verdict(coll, reg, case["plan"], case["context"])
+        _expect(P_ATTEMPT_PLAN_VECTORS, case, got, report)
+        if got == case["expected"]:
+            seen.add(got.get("violation") or f"valid:{case['plan']['world_size']}")
+    for need in [v for v in SPEC_ATTEMPT_VIOLATIONS if v not in SPEC_ATTEMPT_AGENT_ONLY] + ["valid:2", "valid:3"]:
+        if need not in seen:
+            report.error(P_ATTEMPT_PLAN_VECTORS, f"no case covering {need}")
+    seen = set()
+    for case in vec["agent_cases"]:
+        got = attempt_plan_verdict(coll, reg, case["plan"], None, case["agent"])
+        _expect(P_ATTEMPT_PLAN_VECTORS, case, got, report)
+        if got == case["expected"]:
+            seen.add(got.get("violation") or "valid")
+    for need in ["valid", "not_a_member", "network_plan_mismatch", "rendezvous_not_allowed", "attempt_reused"]:
+        if need not in seen:
+            report.error(P_ATTEMPT_PLAN_VECTORS, f"no agent case covering {need}")
+    hv = ctx["files"].get(P_ATTEMPT_PLAN_HASH_VECTOR)
+    if hv is not None and not any(c["expected"].get("plan_digest") == hv["sha256"] for c in vec["cases"]):
+        report.error(P_ATTEMPT_PLAN_VECTORS, f"no valid case whose plan is the input of {P_ATTEMPT_PLAN_HASH_VECTOR}")
+
+
+def _check_attempt_scenarios(coll: dict, ctx: dict, report: Report) -> None:
+    vec = _cases(ctx, P_ATTEMPT_SCENARIOS, "attempt-scenario-vector", report, key="scenarios")
+    reg = ctx["files"].get(P_NODE_REGISTRY)
+    machine = ctx.get("machines", {}).get("attempt")
+    if vec is None or reg is None or machine is None:
+        if machine is None:
+            report.error(P_ATTEMPT_SCENARIOS, "the attempt machine is missing")
+        return
+    for missing in sorted(SPEC_ATTEMPT_SCENARIOS - {s["name"] for s in vec["scenarios"]}):
+        report.error(P_ATTEMPT_SCENARIOS, f"required scenario {missing} is missing")
+    for s in vec["scenarios"]:
+        model = AttemptModel(coll, reg, s, machine["pairs"])
+        last = 0
+        for i, ev in enumerate(s["events"]):
+            where = f"{P_ATTEMPT_SCENARIOS}: {s['name']} events[{i}] {ev['event']}"
+            if ev["at_ms"] < last:
+                report.error(where, "at_ms goes back (the fake clock is monotonic)")
+            last = ev["at_ms"]
+            got = model.apply(ev)
+            if got != ev["expected"]:
+                report.error(where, f"expected {json.dumps(ev['expected'])}, the model gives {json.dumps(got)}")
+                break
+            report.ok()
+        for e in model.errors:
+            report.error(f"{P_ATTEMPT_SCENARIOS}: {s['name']}", e)
+
+
+def _check_agent_attempt_vectors(coll: dict, ctx: dict, report: Report) -> None:
+    vec = _cases(ctx, P_AGENT_ATTEMPT_VECTORS, "agent-attempt-vector", report)
+    if vec is None:
+        return
+    seen = set()
+    for case in vec["cases"]:
+        got = agent_attempt_actions(coll, case["events"])
+        _expect(P_AGENT_ATTEMPT_VECTORS, case, got, report, key="expected_actions")
+        seen |= set(got)
+    for a in sorted(SPEC_AGENT_ACTIONS - seen):
+        report.error(P_AGENT_ATTEMPT_VECTORS, f"no case with the action {a}")
+
+
+def _check_agent_probe_vectors(coll: dict, ctx: dict, report: Report) -> None:
+    vec = _cases(ctx, P_AGENT_PROBE_VECTORS, "agent-probe-vector", report)
+    if vec is None:
+        return
+    seen = set()
+    for case in vec["cases"]:
+        got = agent_probe_actions(coll, case["own_plan"], case["events"])
+        _expect(P_AGENT_PROBE_VECTORS, case, got, report)
+        if got != case["expected"]:
+            continue
+        for i, (e, o) in enumerate(zip(case["events"], got)):
+            seen.add(o.get("violation") or o["action"])
+            if e["event"] == "probe" and o["action"] == "listen" and i > 0 and got[i - 1]["responders"] is not None:
+                seen.add("replaced")
+            if e["event"] == "tick" and o["responders"] is None:
+                seen.add("expired")
+    for need in SPEC_PROBE_VIOLATIONS + ["listen", "close", "replaced", "expired"]:
+        if need not in seen:
+            report.error(P_AGENT_PROBE_VECTORS, f"no case covering {need}")
+
+
+def _check_collective_limit_vectors(coll: dict, ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_COLLECTIVE_LIMIT_VECTORS)
+    view = registry_view(ctx)
+    if vec is None or view is None:
+        report.error(P_COLLECTIVE_LIMIT_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/request-limit-vector.schema.json", P_COLLECTIVE_LIMIT_VECTORS, ctx, report):
+        return
+    msgs, enums = proto_set(ctx)
+    covered, names = set(), set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"{P_COLLECTIVE_LIMIT_VECTORS}: cases[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(where, "duplicate case name")
+        names.add(case["name"])
+        try:
+            got = field_limit_verdict(view, msgs, enums, case["field"], case["value"], case.get("context"))
+        except ValueError as exc:
+            report.error(where, str(exc))
+            continue
+        if got != case["expected"]:
+            report.error(where, f"expected {case['expected']}, the rule gives {got}")
+            continue
+        kind = next(iter(case["value"]))
+        covered |= {(case["field"], kind, got), (case["field"].partition(".")[2], kind, got)}
+        report.ok()
+    needs = []
+    for x in coll["bounds"]["fields"]:
+        if "max_items" in x or "max_bytes" in x:
+            needs += [(x["field"], "items" if "max_items" in x else "string", v) for v in ("valid", "invalid")]
+        if x.get("unspecified_allowed"):
+            needs.append((x["field"], "enum", "valid"))
+        if x.get("empty_allowed"):
+            needs.append((x["field"], "string", "valid"))
+    needs += [(f, "string", "invalid") for f in coll["bounds"]["formats"]]
+    needs += [("NetworkPlan.backend", "enum", "invalid"), ("AttemptPlan.workload", "enum", "invalid")]
+    for need in needs:
+        if need not in covered:
+            report.error(P_COLLECTIVE_LIMIT_VECTORS, f"no {need[2]} case for {need[0]} ({need[1]})")
+
+
+def check_collectives(ctx: dict, report: Report) -> None:
+    coll = ctx["files"].get(P_COLLECTIVES)
+    if coll is None:
+        report.error(P_COLLECTIVES, "missing")
+        return
+    if not validate_against(coll, "schemas/collectives.schema.json", P_COLLECTIVES, ctx, report):
+        return
+    before = len(report.errors)
+    _check_collective_params(coll, ctx, report)
+    _check_collective_proto(coll, ctx, report)
+    if len(report.errors) > before:
+        return  # the references below read these parameters; fix them first
+    _check_network_plan_vectors(coll, ctx, report)
+    _check_preflight_vectors(coll, ctx, report)
+    _check_tensor_vectors(coll, ctx, report)
+    _check_collective_check_vectors(coll, ctx, report)
+    _check_latency_vectors(coll, ctx, report)
+    _check_attempt_plan_vectors(coll, ctx, report)
+    _check_attempt_scenarios(coll, ctx, report)
+    _check_agent_attempt_vectors(coll, ctx, report)
+    _check_agent_probe_vectors(coll, ctx, report)
+    _check_collective_limit_vectors(coll, ctx, report)
+
+
 def run_checks(ctx: dict, report: Report) -> None:
     check_version(ctx, report)
     check_schemas(ctx, report)
@@ -5027,6 +6375,7 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_cli_outputs(ctx, report)
     check_journal_read(ctx, report)
     check_node_registry(ctx, report)
+    check_collectives(ctx, report)
 
 
 # --------------------------------------------------------------------------
@@ -7530,6 +8879,408 @@ SELF_TEST_MUTATIONS = [
     ("#19 qa: in a ListNodes response a bound without list_nodes_max_items read as 0",
      _reference_wrapped("field_limit_verdict", _list_context_missing_bound_zero), "all"),
 ]
+
+
+# 0.10.0 (sprut-contracts#22): the collective transport. Each mutation breaks one rule of docs/collectives.md.
+def _coll_set(path, value):
+    def apply(ctx):
+        node = ctx["files"][P_COLLECTIVES]
+        for k in path[:-1]:
+            node = node[k]
+        node[path[-1]] = value
+    return apply
+
+
+def _coll_edit(fn):
+    def apply(ctx):
+        fn(ctx["files"][P_COLLECTIVES])
+    return apply
+
+
+def _coll_bound(field, key, value):
+    def apply(ctx):
+        b = ctx["files"][P_COLLECTIVES]["bounds"]
+        if value is None:
+            b["fields"] = [x for x in b["fields"] if x["field"] != field]
+        else:
+            next(x for x in b["fields"] if x["field"] == field)[key] = value
+    return apply
+
+
+def _collective_proto_edit(old, new):
+    def apply(ctx):
+        assert old in ctx["proto"][P_COLLECTIVE_PROTO]
+        ctx["proto"][P_COLLECTIVE_PROTO] = ctx["proto"][P_COLLECTIVE_PROTO].replace(old, new, 1)
+    return apply
+
+
+def _collective_cases_dropped(path, key, drop):
+    def apply(ctx):
+        vec = ctx["files"][path]
+        vec[key] = [c for c in vec[key] if not drop(c)]
+    return apply
+
+
+def _wsl2_default_mode(coll):
+    next(b for b in coll["network"]["backends"] if b["backend"] == "engine_wsl2")["wsl_networking_modes"].append("unspecified")
+
+
+def _public_range_private(coll):
+    next(c for c in coll["network"]["address_classes"] if c["class"] == "private")["prefixes"].append("8.8.8.0/24")
+
+
+def _network_violations_swapped(coll):
+    v = coll["network"]["violations"]
+    v[11], v[12] = v[12], v[11]
+
+
+SELF_TEST_MUTATIONS += [
+    ("#22: collective timeout of 120 s allowed", _coll_set(["timeouts", "collective_ms", "max"], 120000), "all"),
+    ("#22: watchdog kill 120 s after detection allowed", _coll_set(["timeouts", "watchdog_kill_ms", "max"], 120000), "all"),
+    ("#22: prepare deadline of 300 s", _coll_set(["limits", "prepare_deadline_ms"], 300000), "all"),
+    ("#22: smoke without the 1 000 000 element buffer", _coll_set(["smoke", "default_buffer_elements"], [1, 128, 101770]), "all"),
+    ("#22: 50 measured repetitions accepted", _coll_set(["smoke", "measured_iterations", "min"], 50), "all"),
+    ("#22: T22 impossible (world size 2 at most)", _coll_set(["limits", "max_world_size"], 2), "all"),
+    ("#22: probe responders closed before the last member can probe", _coll_set(["limits", "probe_listen_ms"], 30000), "all"),
+    ("#22: a public range counted as private (CF66)", _coll_edit(_public_range_private), "all"),
+    ("#22: a default WSL2 networking mode (Q14 decided silently)", _coll_edit(_wsl2_default_mode), "all"),
+    ("#22: static NetworkPlan rules reordered", _coll_edit(_network_violations_swapped), "all"),
+    ("#22: TCPStore prefix shared by all attempts", _coll_set(["store", "prefix"], "sprut/"), "all"),
+    ("#22: first message without the tensor schema hash", _coll_edit(lambda c: c["store"]["hello_checks"].pop()), "all"),
+    ("#22: status table without the present column",
+     _coll_set(["status_table", "fields"], ["seq", "op_kind", "dtype", "element_count", "status", "count"]), "all"),
+    ("#22: ReportAttempt missing from the RPC table", _coll_edit(lambda c: c["rpcs"].pop()), "all"),
+    ("#22: Command without PrepareAttempt", _proto_edit("    AttemptPlan prepare_attempt = 5;\n", ""), "all"),
+    ("#22: an AttemptPlan field not in the digest form",
+     _collective_proto_edit("  string preflight_round_id = 15;\n", "  string preflight_round_id = 15;\n  uint32 priority = 16;\n"), "all"),
+    ("#22: a reason code typed as an enum",
+     _collective_proto_edit("  string reason_code = 3;\n}", "  AttemptWorkload reason_code = 3;\n}"), "all"),
+    ("#22: a map field in collective.proto",
+     _collective_proto_edit("  uint32 listen_ms = 6;\n", "  uint32 listen_ms = 6;\n  map<string, string> notes = 7;\n"), "all"),
+    ("#22: an RPC of CollectiveService missing from the registry",
+     _collective_proto_edit("  rpc ReportAttempt(", "  rpc GetAttempt(GetAttemptRequest) returns (GetAttemptResponse);\n  rpc ReportAttempt("), "all"),
+    ("#22: tensors unbounded", _coll_bound("TensorSchema.tensors", "max_items", None), "all"),
+    ("#22: samples bound above the measured maximum", _coll_bound("CollectiveLatency.samples_us", "max_items", 100000), "all"),
+    ("#22: a 1 MiB tensor name, PollCommands above 1 MiB", _coll_bound("TensorSpec.name", "max_bytes", 1048576), "all"),
+    ("#22: an empty attempt_id refused in heartbeats", _coll_bound("HeartbeatRequest.attempt_id", None, None), "all"),
+    ("#22: UNSPECIFIED refused as the Linux WSL2 mode", _coll_bound("NetworkPlan.wsl_networking_mode", None, None), "all"),
+    ("#22: NETWORK_PLAN_INVALID removed", _drop_reason_code("NETWORK_PLAN_INVALID"), "all"),
+    ("#22: TENSOR_SCHEMA_MISMATCH removed", _drop_reason_code("TENSOR_SCHEMA_MISMATCH"), "all"),
+    ("#22: PROPOSED->ACCEPTED without a preflight round", _add_edge("network_plan", "PROPOSED", "ACCEPTED")[1], "machines"),
+    ("#22: REJECTED->VERIFYING (a rejected plan probed again)", _add_edge("network_plan", "REJECTED", "VERIFYING")[1], "machines"),
+    ("#22: ABORTED->PREPARING (a retry reuses the attempt_id)", _add_edge("attempt", "ABORTED", "PREPARING")[1], "machines"),
+    ("#22: PREPARING->RUNNING (start before every member prepared)", _add_edge("attempt", "PREPARING", "RUNNING")[1], "machines"),
+    ("#22: RUNNING->ABORTING removed", _without_edge("attempt", "RUNNING", "ABORTING"), "machines"),
+    ("#22: a container-bridge or WSL VM address advertised", _switch_off("advertised_kind_checked"), "all"),
+    ("#22: Gloo behind a forwarded port", _switch_off("gloo_bind_checked"), "all"),
+    ("#22: WSL2 plan without a networking mode accepted", _switch_off("wsl_mode_required"), "all"),
+    ("#22: public, loopback or link-local addresses accepted", _switch_off("address_class_checked"), "all"),
+    ("#22: only the target end of a failed path is unreachable", _switch_off("preflight_both_ends"), "all"),
+    ("#22: a missing probe report is not a failure", _switch_off("missing_report_fails"), "all"),
+    ("#22: a retry reuses the attempt_id", _switch_off("attempt_id_never_reused"), "all"),
+    ("#22: unsorted membership accepted", _switch_off("members_sorted_checked"), "all"),
+    ("#22: rank gaps accepted", _switch_off("ranks_contiguous"), "all"),
+    ("#22: rendezvous on the first member, not rank 0", _switch_off("rendezvous_from_rank0"), "all"),
+    ("#22 T25: tensor order not part of the schema hash", _switch_off("tensor_order_hashed"), "all"),
+    ("#22 T25: first messages not compared", _switch_off("hello_compared"), "all"),
+    ("#22: a doubled or missing status row not detected", _switch_off("status_present_checked"), "all"),
+    ("#22: a late message after abort changes the attempt", _switch_off("stale_after_abort"), "all"),
+    ("#22: an unconfirmed abort never ends", _switch_off("abort_deadline_applied"), "all"),
+    ("#22: a second attempt prepared next to an active one", _switch_off("agent_single_trainer"), "all"),
+    ("#22: wire bytes without a counter source", _switch_off("wire_source_required"), "all"),
+    ("#22 T26: buffer growth not detected", _switch_off("buffer_growth_checked"), "all"),
+    ("#22: no T23 scenario", _collective_cases_dropped(P_ATTEMPT_SCENARIOS, "scenarios",
+                                                        lambda s: s["name"] == "t23-rank-killed-during-collective"), "all"),
+    ("#22 T28: no preflight case with a closed port",
+     _collective_cases_dropped(P_PREFLIGHT_VECTORS, "cases",
+                               lambda c: any(f[3] == "refused" for f in c["expected"].get("failed_paths", []))), "all"),
+    ("#22: no network plan case advertising a WSL VM address",
+     _collective_cases_dropped(P_NETWORK_PLAN_VECTORS, "cases",
+                               lambda c: any(e["advertised"]["kind"] == "wsl_vm" for e in c["plan"]["endpoints"])), "all"),
+    ("#22 r1 SEC-1: a wildcard or public TCPStore bind accepted", _switch_off("bind_class_checked"), "all"),
+    ("#22 r1 SEC-2: probe timings from the coordinator not checked", _switch_off("probe_timing_checked"), "all"),
+    ("#22 r1 SEC-2: probe targets not checked (port-scan primitive)", _switch_off("probe_targets_checked"), "all"),
+    ("#22 r1 CR-1: probe responders kept across PrepareAttempt", _switch_off("responders_closed_on_attempt"), "all"),
+    ("#22 r1 SEC-2: rendezvous address not checked", _switch_off("rendezvous_allowed_checked"), "all"),
+    ("#22 r1: a refused NetworkProbe does not fail the round", _switch_off("probe_rejection_counted"), "all"),
+    ("#22 r1: NETWORK_PROBE_INVALID removed", _drop_reason_code("NETWORK_PROBE_INVALID"), "all"),
+    ("#22 r1: probe checks reordered",
+     _coll_edit(lambda c: c["network"]["probe_violations"].reverse()), "all"),
+    ("#22 r1: not_a_member applied by the coordinator",
+     _coll_edit(lambda c: next(v for v in c["attempt_violations"] if v["violation"] == "not_a_member")
+                .update({"checked_by": ["coordinator", "agent"]})), "all"),
+    ("#22 r1: no agent probe case closing responders on an attempt command",
+     _collective_cases_dropped(P_AGENT_PROBE_VECTORS, "cases",
+                               lambda c: any(o["action"] == "close" for o in c["expected"])), "all"),
+    ("#22 r2 CR-12: a round with an incompatible member is queued", _switch_off("round_eligibility_checked"), "all"),
+    ("#22 r2 CR-13: a round above max_world_size accepted", _switch_off("round_size_checked"), "all"),
+    ("#22 r2 CR-12: a probe rule the coordinator does not apply",
+     _coll_edit(lambda c: c["network"]["probe_violations"][3].update({"checked_by": ["agent"]})), "all"),
+    ("#22: no three-rank attempt plan (T22)",
+     _collective_cases_dropped(P_ATTEMPT_PLAN_VECTORS, "cases",
+                               lambda c: c["plan"]["world_size"] == 3 and c["expected"]["result"] == "valid"), "all"),
+]
+_REFERENCE_DEFAULTS.update({name: globals()[name] for name in (
+    "network_plan_verdict", "preflight_round_verdict", "attempt_plan_verdict", "tensor_schema_verdict",
+    "status_table_verdict", "latency_verdict", "agent_probe_verdict", "agent_probe_actions",
+    "preflight_round_eligibility")})
+
+
+# 0.10.0 qa (sprut-contracts#22): boundaries and check orders of docs/collectives.md that a consumer (Python agent
+# and trainer, Go coordinator) could get wrong while passing the developer's vectors. Each mutation models one such
+# consumer bug; the qa-* vector cases are what detects it.
+def _with_coll(edit):
+    """The reference reading a copy of registry/collectives.json changed by edit (a consumer with another bound)."""
+    def wrap(reference):
+        def mutated(coll, *args, **kwargs):
+            c = copy.deepcopy(coll)
+            edit(c)
+            return reference(c, *args, **kwargs)
+        return mutated
+    return wrap
+
+
+def _with_helper(name, helper):
+    """The reference calling another module-level helper (canonical_ip, nearest_rank) during its own call only."""
+    def wrap(reference):
+        def mutated(*args, **kwargs):
+            saved = globals()[name]
+            globals()[name] = helper
+            try:
+                return reference(*args, **kwargs)
+            finally:
+                globals()[name] = saved
+        return mutated
+    return wrap
+
+
+def _ip_parsed_lowercase(text):
+    """Consumer bug: an address is 'canonical' when it parses and is lowercase (uncompressed IPv6 slips through)."""
+    if not isinstance(text, str) or "%" in text or text != text.lower():
+        return None
+    try:
+        return ipaddress.ip_address(text)
+    except ValueError:
+        return None
+
+
+def _ip_zone_allowed(text):
+    """Consumer bug: str(ip_address(text)) == text without refusing a zone (Python keeps '%zone' in both)."""
+    if not isinstance(text, str):
+        return None
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    return ip if str(ip) == text else None
+
+
+_NEAREST_RANK = nearest_rank
+
+
+def _rank_floor_index(sorted_samples, percent):
+    return sorted_samples[max(len(sorted_samples) * percent // 100 - 1, 0)]
+
+
+def _median_mean_of_middle(sorted_samples, percent):
+    n = len(sorted_samples)
+    if percent == 50 and n % 2 == 0:
+        return (sorted_samples[n // 2 - 1] + sorted_samples[n // 2]) / 2
+    return _NEAREST_RANK(sorted_samples, percent)
+
+
+def _wall_clock_strictly_above(reference):
+    def mutated(coll, smoke, lat):
+        got = reference(coll, smoke, lat)
+        if got["result"] == "valid" and lat["wall_clock_us"] == sum(lat["samples_us"]):
+            return {"result": "invalid", "violation": "wall_clock"}
+        return got
+    return mutated
+
+
+def _private_172_too_wide(coll):
+    """Consumer bug: 172.16.0.0/12 written as 172.0.0.0/10 (172.0-172.63): 172.32.0.0/16 counts as private, while
+    the existing prefix-wider-than-private case (172.0.0.0/8) is still refused."""
+    for c in coll["network"]["address_classes"]:
+        if c["class"] == "private":
+            c["prefixes"] = ["172.0.0.0/10" if p == "172.16.0.0/12" else p for p in c["prefixes"]]
+
+
+def _non_member_report_ignored(reference):
+    def mutated(coll, members, reports, refused=None):
+        return reference(coll, members, {n: r for n, r in reports.items() if n in members},
+                         {n: r for n, r in (refused or {}).items() if n in members})
+    return mutated
+
+
+def _timeouts_edited(change):
+    def edit(coll):
+        for t in coll["timeouts"].values():
+            change(t)
+    return edit
+
+
+def _status_column_ignored(column):
+    def wrap(reference):
+        def mutated(coll, rows, expected_count):
+            i = coll["status_table"]["fields"].index(column)
+            return reference(coll, [row[:i] + [rows[0][i]] + row[i + 1:] for row in rows], expected_count)
+        return mutated
+    return wrap
+
+
+def _status_lowest_code_first(reference):
+    def mutated(coll, rows, expected_count):
+        got = reference(coll, rows, expected_count)
+        if got.get("field") != "status":
+            return got
+        i = coll["status_table"]["fields"].index("status")
+        r = min((row[i], k) for k, row in enumerate(rows) if row[i] != 0)[1]
+        return reference(coll, [row if k == r else row[:i] + [0] + row[i + 1:] for k, row in enumerate(rows)],
+                         expected_count)
+    return mutated
+
+
+def _status_before_drift(reference):
+    def mutated(coll, rows, expected_count):
+        f = coll["status_table"]["fields"]
+        same = [f.index(x) for x in ("seq", "op_kind", "dtype", "element_count")]
+        masked = [[rows[0][k] if k in same else x for k, x in enumerate(row)] for row in rows]
+        got = reference(coll, masked, expected_count)
+        return got if got.get("field") == "status" else reference(coll, rows, expected_count)
+    return mutated
+
+
+def _status_positive_only(reference):
+    def mutated(coll, rows, expected_count):
+        i = coll["status_table"]["fields"].index("status")
+        return reference(coll, [row[:i] + [max(row[i], 0)] + row[i + 1:] for row in rows], expected_count)
+    return mutated
+
+
+def _buffer_growth_only(reference):
+    def mutated(coll, smoke, result):
+        if result["buffer_bytes_after"] < result["buffer_bytes_before"]:
+            result = dict(result, buffer_bytes_after=result["buffer_bytes_before"])
+        return reference(coll, smoke, result)
+    return mutated
+
+
+def _hello_single_pass(reference):
+    def mutated(coll, hellos):
+        st = coll["store"]
+        if hellos and hellos[0] is not None:
+            for r, h in enumerate(hellos):
+                if h is None:
+                    return {"result": "abort", "reason_code": st["missing_hello_reason_code"], "rank": r, "field": None}
+                for check in st["hello_checks"]:
+                    if h[check["field"]] != hellos[0][check["field"]]:
+                        return {"result": "abort", "reason_code": check["reason_code"], "rank": r,
+                                "field": check["field"]}
+        return reference(coll, hellos)
+    return mutated
+
+
+def _hello_field_major(reference):
+    def mutated(coll, hellos):
+        if all(h is not None for h in hellos):
+            for check in coll["store"]["hello_checks"]:
+                for r, h in enumerate(hellos):
+                    if h[check["field"]] != hellos[0][check["field"]]:
+                        return {"result": "abort", "reason_code": check["reason_code"], "rank": r,
+                                "field": check["field"]}
+        return reference(coll, hellos)
+    return mutated
+
+
+class _AttemptPreparedDeadlineFromStart(AttemptModel):
+    """Consumer bug: the PREPARED deadline counted from the attempt start instead of entering PREPARED."""
+
+    def _move(self, to, at, deadline_ms=None):
+        super()._move(to, at, deadline_ms)
+        if to == "PREPARING":
+            self._started_at = at
+        if to == "PREPARED" and deadline_ms is not None:
+            self.deadline = self._started_at + deadline_ms
+
+
+class _AttemptAbortRestarted(AttemptModel):
+    """Consumer bug: an abort cause while ABORTING queues AbortAttempt again and restarts the abort deadline."""
+
+    def apply(self, ev):
+        if ev["event"] == "abort" and self.state == "ABORTING" and (self.deadline is None or ev["at_ms"] < self.deadline):
+            lim = self.reg["limits"]
+            self.deadline = ev["at_ms"] + self.tmo["watchdog_kill_ms"] + lim["command_poll_deadline_ms"] + lim["rpc_deadline_ms"]
+            self.queue = [[n, "abort_attempt"] for n in self.members]
+            return {"state": self.state, "reason_code": self.reason, "queue": sorted(self.queue)}
+        return super().apply(ev)
+
+
+def _members_bound(delta):
+    return lambda c: c["limits"].update(max_world_size=c["limits"]["max_world_size"] + delta)
+
+
+SELF_TEST_MUTATIONS += [
+    ("#22 qa: NetworkPlan ports above min_port only (1024 refused)",
+     _reference_wrapped("network_plan_verdict", _with_coll(lambda c: c["network"].update(min_port=1025))), "all"),
+    ("#22 qa: NetworkPlan port 1023 accepted",
+     _reference_wrapped("network_plan_verdict", _with_coll(lambda c: c["network"].update(min_port=1023))), "all"),
+    ("#22 qa: uncompressed IPv6 text accepted as canonical",
+     _reference_wrapped("network_plan_verdict", _with_helper("canonical_ip", _ip_parsed_lowercase)), "all"),
+    ("#22 qa: IPv6 address with a zone accepted as canonical",
+     _reference_wrapped("network_plan_verdict", _with_helper("canonical_ip", _ip_zone_allowed)), "all"),
+    ("#22 qa: a 172 range wider than 172.16.0.0/12 treated as private",
+     _reference_wrapped("network_plan_verdict", _with_coll(_private_172_too_wide)), "all"),
+    ("#22 qa: a round of exactly max_world_size members refused",
+     _reference_wrapped("agent_probe_verdict", _with_coll(_members_bound(-1))), "all"),
+    ("#22 qa: a probe report from a non-member ignored",
+     _reference_wrapped("preflight_round_verdict", _non_member_report_ignored), "all"),
+    ("#22 qa T23: watchdog_kill_ms of exactly 90 s refused",
+     _reference_wrapped("attempt_plan_verdict", _with_coll(
+         lambda c: c["timeouts"]["watchdog_kill_ms"].update(max=c["timeouts"]["watchdog_kill_ms"]["max"] - 1))), "all"),
+    ("#22 qa: attempt timeouts at their min refused",
+     _reference_wrapped("attempt_plan_verdict", _with_coll(_timeouts_edited(lambda t: t.update(min=t["min"] + 1)))), "all"),
+    ("#22 qa: any positive attempt timeout accepted",
+     _reference_wrapped("attempt_plan_verdict", _with_coll(_timeouts_edited(lambda t: t.update(min=1)))), "all"),
+    ("#22 qa: attempt timeouts compared in whole seconds (90001 ms accepted)",
+     _reference_wrapped("attempt_plan_verdict", _with_coll(_timeouts_edited(lambda t: t.update(max=t["max"] + 999)))), "all"),
+    ("#22 qa T22: an attempt of exactly max_world_size members refused",
+     _reference_wrapped("attempt_plan_verdict", _with_coll(_members_bound(-1))), "all"),
+    ("#22 qa: an attempt of max_world_size + 1 members accepted",
+     _reference_wrapped("attempt_plan_verdict", _with_coll(_members_bound(1))), "all"),
+    ("#22 qa: tensor total of exactly max_total_elements refused",
+     _reference_wrapped("tensor_schema_verdict", _with_coll(
+         lambda c: c["tensor_schema"].update(max_total_elements=c["tensor_schema"]["max_total_elements"] - 1))), "all"),
+    ("#22 qa: a tensor of exactly max_dims dimensions refused",
+     _reference_wrapped("tensor_schema_verdict", _with_coll(
+         lambda c: c["tensor_schema"].update(max_dims=c["tensor_schema"]["max_dims"] - 1))), "all"),
+    ("#22 qa T25: a first-message difference reported before a missing key",
+     _reference_wrapped("hello_verdict", _hello_single_pass), "all"),
+    ("#22 qa T25: first messages compared field-major instead of rank by rank",
+     _reference_wrapped("hello_verdict", _hello_field_major), "all"),
+    ("#22 qa: the dtype column of the status table not compared",
+     _reference_wrapped("status_table_verdict", _status_column_ignored("dtype")), "all"),
+    ("#22 qa: the smallest status code wins instead of the first failing rank",
+     _reference_wrapped("status_table_verdict", _status_lowest_code_first), "all"),
+    ("#22 qa: status checked before sequence drift",
+     _reference_wrapped("status_table_verdict", _status_before_drift), "all"),
+    ("#22 qa: a negative status code taken as ok",
+     _reference_wrapped("status_table_verdict", _status_positive_only), "all"),
+    ("#22 qa T26: shrinking buffer bytes not detected",
+     _reference_wrapped("smoke_result_verdict", _buffer_growth_only), "all"),
+    ("#22 qa: median of an even series as the mean of the two middle samples",
+     _reference_wrapped("latency_verdict", _with_helper("nearest_rank", _median_mean_of_middle)), "all"),
+    ("#22 qa: nearest rank with a floor instead of a ceil index",
+     _reference_wrapped("latency_verdict", _with_helper("nearest_rank", _rank_floor_index)), "all"),
+    ("#22 qa: wall clock equal to the sum of samples refused",
+     _reference_wrapped("latency_verdict", _wall_clock_strictly_above), "all"),
+    ("#22 qa: the PREPARED deadline counted from the attempt start",
+     _reference_set("AttemptModel", _AttemptPreparedDeadlineFromStart), "all"),
+    ("#22 qa: an abort cause while ABORTING re-queues AbortAttempt and extends the deadline",
+     _reference_set("AttemptModel", _AttemptAbortRestarted), "all"),
+]
+_REFERENCE_DEFAULTS.update({name: globals()[name] for name in (
+    "hello_verdict", "smoke_result_verdict", "AttemptModel")})
 
 
 _PREDICATES_DEFAULT = dict(PREDICATES)

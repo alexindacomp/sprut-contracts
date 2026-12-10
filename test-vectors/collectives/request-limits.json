@@ -1,0 +1,442 @@
+{
+ "description": "Bounds of collective.proto messages and of HeartbeatRequest.attempt_id (docs/collectives.md section 2; registry/collectives.json bounds merged with registry/node-registry.json bounds; schemas/request-limit-vector.schema.json; reference field_limit_verdict). invalid: the coordinator answers INVALID_ARGUMENT, and an agent never hashes or runs such an AttemptPlan or NetworkProbe. Strings are written with JSON escapes so that invisible characters stay visible.",
+ "cases": [
+  {
+   "name": "networkplan-endpoints-at-limit",
+   "field": "NetworkPlan.endpoints",
+   "value": {
+    "items": 3
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "networkplan-endpoints-above-limit",
+   "field": "NetworkPlan.endpoints",
+   "value": {
+    "items": 4
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "networkplan-allowed-prefixes-at-limit",
+   "field": "NetworkPlan.allowed_prefixes",
+   "value": {
+    "items": 16
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "networkplan-allowed-prefixes-above-limit",
+   "field": "NetworkPlan.allowed_prefixes",
+   "value": {
+    "items": 17
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "networkplan-routes-at-limit",
+   "field": "NetworkPlan.routes",
+   "value": {
+    "items": 16
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "networkplan-routes-above-limit",
+   "field": "NetworkPlan.routes",
+   "value": {
+    "items": 17
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "networkprobe-members-at-limit",
+   "field": "NetworkProbe.members",
+   "value": {
+    "items": 16
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "networkprobe-members-above-limit",
+   "field": "NetworkProbe.members",
+   "value": {
+    "items": 17
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "networkprobe-targets-at-limit",
+   "field": "NetworkProbe.targets",
+   "value": {
+    "items": 30
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "networkprobe-targets-above-limit",
+   "field": "NetworkProbe.targets",
+   "value": {
+    "items": 31
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "reportnetworkproberequest-results-at-limit",
+   "field": "ReportNetworkProbeRequest.results",
+   "value": {
+    "items": 30
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "reportnetworkproberequest-results-above-limit",
+   "field": "ReportNetworkProbeRequest.results",
+   "value": {
+    "items": 31
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "attemptplan-members-at-limit",
+   "field": "AttemptPlan.members",
+   "value": {
+    "items": 16
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "attemptplan-members-above-limit",
+   "field": "AttemptPlan.members",
+   "value": {
+    "items": 17
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "tensorschema-tensors-at-limit",
+   "field": "TensorSchema.tensors",
+   "value": {
+    "items": 1024
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "tensorschema-tensors-above-limit",
+   "field": "TensorSchema.tensors",
+   "value": {
+    "items": 1025
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "tensorspec-shape-at-limit",
+   "field": "TensorSpec.shape",
+   "value": {
+    "items": 8
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "tensorspec-shape-above-limit",
+   "field": "TensorSpec.shape",
+   "value": {
+    "items": 9
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "collectivesmoke-buffer-elements-at-limit",
+   "field": "CollectiveSmoke.buffer_elements",
+   "value": {
+    "items": 8
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "collectivesmoke-buffer-elements-above-limit",
+   "field": "CollectiveSmoke.buffer_elements",
+   "value": {
+    "items": 9
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "smokeresult-latencies-at-limit",
+   "field": "SmokeResult.latencies",
+   "value": {
+    "items": 8
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "smokeresult-latencies-above-limit",
+   "field": "SmokeResult.latencies",
+   "value": {
+    "items": 9
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "collectivelatency-samples-us-at-limit",
+   "field": "CollectiveLatency.samples_us",
+   "value": {
+    "items": 1000
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "collectivelatency-samples-us-above-limit",
+   "field": "CollectiveLatency.samples_us",
+   "value": {
+    "items": 1001
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "tensorspec-name-at-limit",
+   "field": "TensorSpec.name",
+   "value": {
+    "string": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "tensorspec-name-above-limit",
+   "field": "TensorSpec.name",
+   "value": {
+    "string": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "tensorspec-dtype-at-limit",
+   "field": "TensorSpec.dtype",
+   "value": {
+    "string": "aaaaaaaaaaaaaaaa"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "tensorspec-dtype-above-limit",
+   "field": "TensorSpec.dtype",
+   "value": {
+    "string": "aaaaaaaaaaaaaaaaa"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "reportattemptrequest-detail-at-limit",
+   "field": "ReportAttemptRequest.detail",
+   "value": {
+    "string": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "reportattemptrequest-detail-above-limit",
+   "field": "ReportAttemptRequest.detail",
+   "value": {
+    "string": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "reportattemptrequest-detail-cyrillic-at-limit",
+   "field": "ReportAttemptRequest.detail",
+   "value": {
+    "string": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя"
+   },
+   "expected": "valid",
+   "note": "256 code points, 512 bytes"
+  },
+  {
+   "name": "reportattemptrequest-detail-cyrillic-above-limit",
+   "field": "ReportAttemptRequest.detail",
+   "value": {
+    "string": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя"
+   },
+   "expected": "invalid",
+   "note": "257 code points"
+  },
+  {
+   "name": "detail-control-character",
+   "field": "ReportAttemptRequest.detail",
+   "value": {
+    "string": "timeout\u0007"
+   },
+   "expected": "invalid",
+   "note": "text_pattern"
+  },
+  {
+   "name": "wsl-mode-unspecified-on-linux",
+   "field": "NetworkPlan.wsl_networking_mode",
+   "value": {
+    "enum": "WSL_NETWORKING_MODE_UNSPECIFIED"
+   },
+   "expected": "valid",
+   "note": "absent for engine_linux; the static rules require nat or mirrored for engine_wsl2"
+  },
+  {
+   "name": "wsl-mode-mirrored",
+   "field": "NetworkPlan.wsl_networking_mode",
+   "value": {
+    "enum": "WSL_NETWORKING_MODE_MIRRORED"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "heartbeat-without-attempt",
+   "field": "HeartbeatRequest.attempt_id",
+   "value": {
+    "string": ""
+   },
+   "expected": "valid",
+   "note": "no current attempt"
+  },
+  {
+   "name": "heartbeat-attempt-uuid",
+   "field": "HeartbeatRequest.attempt_id",
+   "value": {
+    "string": "a1000000-0000-4000-8000-000000000001"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "heartbeat-attempt-not-uuid",
+   "field": "HeartbeatRequest.attempt_id",
+   "value": {
+    "string": "attempt-1"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "backend-unspecified",
+   "field": "NetworkPlan.backend",
+   "value": {
+    "enum": "NETWORK_BACKEND_UNSPECIFIED"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "workload-unspecified",
+   "field": "AttemptPlan.workload",
+   "value": {
+    "enum": "ATTEMPT_WORKLOAD_UNSPECIFIED"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "probe-outcome-unspecified",
+   "field": "ProbeResult.outcome",
+   "value": {
+    "enum": "PROBE_OUTCOME_UNSPECIFIED"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "report-status-unspecified",
+   "field": "ReportAttemptRequest.status",
+   "value": {
+    "enum": "ATTEMPT_REPORT_STATUS_UNSPECIFIED"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "run-id-uppercase",
+   "field": "AttemptPlan.run_id",
+   "value": {
+    "string": "A1000000-0000-4000-8000-000000000001"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "run-id-empty",
+   "field": "StartAttempt.run_id",
+   "value": {
+    "string": ""
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "attempt-id-valid",
+   "field": "AbortAttempt.attempt_id",
+   "value": {
+    "string": "a1000000-0000-4000-8000-000000000001"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "attempt-id-not-uuid",
+   "field": "ReportAttemptRequest.attempt_id",
+   "value": {
+    "string": "1"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "round-id-not-uuid",
+   "field": "NetworkProbe.round_id",
+   "value": {
+    "string": "round-1"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "preflight-round-id-empty",
+   "field": "AttemptPlan.preflight_round_id",
+   "value": {
+    "string": ""
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "to-node-id-uppercase",
+   "field": "ProbeResult.to_node_id",
+   "value": {
+    "string": "B2222222-2222-4222-8222-222222222222"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "plan-hash-short",
+   "field": "ReportNetworkPlanResponse.plan_hash",
+   "value": {
+    "string": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "network-plan-hash-uppercase",
+   "field": "AttemptMember.network_plan_hash",
+   "value": {
+    "string": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "tensor-schema-hash-valid",
+   "field": "AttemptPlan.tensor_schema_hash",
+   "value": {
+    "string": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "tensor-schema-hash-empty",
+   "field": "AttemptPlan.tensor_schema_hash",
+   "value": {
+    "string": ""
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "plan-digest-with-prefix",
+   "field": "StartAttempt.plan_digest",
+   "value": {
+    "string": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "expected": "invalid"
+  }
+ ]
+}

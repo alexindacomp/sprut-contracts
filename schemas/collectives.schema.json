@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/collectives.schema.json",
+  "title": "Sprut collective transport parameters (S2)",
+  "description": "Format of registry/collectives.json (0.10.0, sprut-contracts#22; docs/collectives.md): limits and bounded timeouts of the S2 collective transport (03-CONTRACTS 4, 09-STAGE-2-COLLECTIVES), the collective smoke parameters, the tensor schema rules, the TCPStore keys and first-message checks, the status table, the static NetworkPlan rules with the address classes and the probe line protocol, the AttemptPlan rules, the failure -> reason code table, the deadline and retry class of every RPC of CollectiveService and the bounds of collective.proto. Durations are milliseconds.",
+  "type": "object",
+  "required": ["schema_version", "spec_refs", "limits", "timeouts", "smoke", "tensor_schema", "store", "status_table", "network", "attempt_violations", "failures", "rpcs", "bounds"],
+  "additionalProperties": false,
+  "$defs": {
+    "range": {
+      "type": "object",
+      "required": ["min", "max", "default"],
+      "additionalProperties": false,
+      "properties": {"min": {"type": "integer", "minimum": 1}, "max": {"type": "integer", "minimum": 1}, "default": {"type": "integer", "minimum": 1}}
+    },
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+    "reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+    "violation": {
+      "type": "object",
+      "required": ["violation", "reason_code", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "violation": {"$ref": "#/$defs/name"},
+        "reason_code": {"$ref": "#/$defs/reason_code"},
+        "description": {"type": "string", "minLength": 1},
+        "checked_by": {"description": "attempt_violations and network.probe_violations only (0.10.0 review rounds 1-2): who applies the rule - the coordinator before it sends the plan or queues a preflight round (round eligibility), the agent on PrepareAttempt or NetworkProbe delivery, or both.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["coordinator", "agent"]}}
+      }
+    },
+    "names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+    "code": {
+      "type": "object",
+      "required": ["name", "code"],
+      "additionalProperties": false,
+      "properties": {"name": {"$ref": "#/$defs/name"}, "code": {"type": "integer", "minimum": 0}}
+    }
+  },
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "spec_refs": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "limits": {
+      "type": "object",
+      "required": ["max_world_size", "prepare_deadline_ms", "run_deadline_ms", "probe_timeout_ms", "probe_retry_interval_ms", "probe_window_ms", "probe_listen_ms", "probe_round_deadline_ms", "trainer_stall_grace_ms", "default_tcpstore_port"],
+      "additionalProperties": false,
+      "properties": {
+        "max_world_size": {"description": "Largest number of ranks (members) of a round or attempt.", "type": "integer", "minimum": 2},
+        "prepare_deadline_ms": {"description": "Coordinator: every member reports PREPARED within this time after PREPARING began, else ATTEMPT_TIMEOUT.", "type": "integer", "minimum": 1},
+        "run_deadline_ms": {"description": "Coordinator: every member reports COMPLETED within this time after RUNNING began, else ATTEMPT_TIMEOUT.", "type": "integer", "minimum": 1},
+        "probe_timeout_ms": {"description": "One probe (connect, request line, reply line).", "type": "integer", "minimum": 1},
+        "probe_retry_interval_ms": {"description": "A failed probe of a target is repeated after this pause while the window lasts.", "type": "integer", "minimum": 1},
+        "probe_window_ms": {"description": "Probes of a target repeat until it answers or this window after delivery ends.", "type": "integer", "minimum": 1},
+        "probe_listen_ms": {"description": "The probe responders stay open this long after delivery (covers the window of a member that received the round one long-poll later).", "type": "integer", "minimum": 1},
+        "probe_round_deadline_ms": {"description": "Coordinator: the round is evaluated at this time after the commands were queued; a member without a report counts as no_report.", "type": "integer", "minimum": 1},
+        "trainer_stall_grace_ms": {"description": "The agent detects COLLECTIVE_TIMEOUT itself when its trainer completed no operation for collective_ms plus this grace.", "type": "integer", "minimum": 1},
+        "default_tcpstore_port": {"description": "TCPStore port when the node owner sets none (PyTorch's default MASTER_PORT).", "type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "timeouts": {
+      "type": "object",
+      "required": ["store_connect_ms", "process_group_init_ms", "collective_ms", "watchdog_kill_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "store_connect_ms": {"$ref": "#/$defs/range"},
+        "process_group_init_ms": {"$ref": "#/$defs/range"},
+        "collective_ms": {"$ref": "#/$defs/range"},
+        "watchdog_kill_ms": {"$ref": "#/$defs/range"}
+      }
+    },
+    "smoke": {
+      "type": "object",
+      "required": ["dtype", "default_buffer_elements", "max_buffer_elements", "default_sequence_check_elements", "warmup_iterations", "measured_iterations", "sequence_check_ops", "smoke_result_violations", "latency_violations", "wire_counter_sources"],
+      "additionalProperties": false,
+      "properties": {
+        "dtype": {"const": "float32"},
+        "default_buffer_elements": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+        "max_buffer_elements": {"type": "integer", "minimum": 1},
+        "default_sequence_check_elements": {"type": "integer", "minimum": 1},
+        "warmup_iterations": {"$ref": "#/$defs/range"},
+        "measured_iterations": {"$ref": "#/$defs/range"},
+        "sequence_check_ops": {"$ref": "#/$defs/range"},
+        "smoke_result_violations": {"$ref": "#/$defs/names"},
+        "latency_violations": {"$ref": "#/$defs/names"},
+        "wire_counter_sources": {"$ref": "#/$defs/names"}
+      }
+    },
+    "tensor_schema": {
+      "type": "object",
+      "required": ["dtypes", "name_pattern", "max_tensors", "max_dims", "max_total_elements", "violations"],
+      "additionalProperties": false,
+      "properties": {
+        "dtypes": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["dtype", "bytes"], "additionalProperties": false, "properties": {"dtype": {"type": "string", "minLength": 1}, "bytes": {"type": "integer", "minimum": 1}}}},
+        "name_pattern": {"type": "string", "minLength": 1},
+        "max_tensors": {"type": "integer", "minimum": 1},
+        "max_dims": {"type": "integer", "minimum": 1},
+        "max_total_elements": {"type": "integer", "minimum": 1},
+        "violations": {"$ref": "#/$defs/names"}
+      }
+    },
+    "store": {
+      "type": "object",
+      "required": ["prefix", "hello_key", "hello_checks", "missing_hello_reason_code"],
+      "additionalProperties": false,
+      "properties": {
+        "prefix": {"description": "TCPStore key prefix of an attempt; {attempt_id} is replaced.", "type": "string", "minLength": 1},
+        "hello_key": {"description": "Key (below the prefix) of rank {rank}'s first message.", "type": "string", "minLength": 1},
+        "hello_checks": {"description": "Fields of the first message compared in this order and the reason code of a difference.", "type": "array", "minItems": 1, "items": {"type": "object", "required": ["field", "reason_code"], "additionalProperties": false, "properties": {"field": {"$ref": "#/$defs/name"}, "reason_code": {"$ref": "#/$defs/reason_code"}}}},
+        "missing_hello_reason_code": {"$ref": "#/$defs/reason_code"}
+      }
+    },
+    "status_table": {
+      "type": "object",
+      "required": ["dtype", "reduce", "fields", "op_kinds", "dtypes", "statuses", "mismatch_reason_code", "count_reason_code"],
+      "additionalProperties": false,
+      "properties": {
+        "dtype": {"const": "int64"},
+        "reduce": {"const": "sum"},
+        "fields": {"$ref": "#/$defs/names"},
+        "op_kinds": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/code"}},
+        "dtypes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/code"}},
+        "statuses": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["name", "code", "reason_code"], "additionalProperties": false, "properties": {"name": {"$ref": "#/$defs/name"}, "code": {"type": "integer", "minimum": 0}, "reason_code": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/reason_code"}]}}}},
+        "mismatch_reason_code": {"$ref": "#/$defs/reason_code"},
+        "count_reason_code": {"$ref": "#/$defs/reason_code"}
+      }
+    },
+    "network": {
+      "type": "object",
+      "required": ["backends", "purposes", "probed_purposes", "min_port", "interface_pattern", "address_classes", "probe_outcomes", "probe_protocol", "probe_violations", "probe_rejection_reason_codes", "violations"],
+      "additionalProperties": false,
+      "properties": {
+        "backends": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["backend", "capabilities_backend", "wsl_networking_modes", "address_kinds"], "additionalProperties": false, "properties": {"backend": {"$ref": "#/$defs/name"}, "capabilities_backend": {"$ref": "#/$defs/name"}, "wsl_networking_modes": {"$ref": "#/$defs/names"}, "address_kinds": {"$ref": "#/$defs/names"}}}},
+        "purposes": {"$ref": "#/$defs/names"},
+        "probed_purposes": {"$ref": "#/$defs/names"},
+        "min_port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "interface_pattern": {"type": "string", "minLength": 1},
+        "address_classes": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["class", "prefixes"], "additionalProperties": false, "properties": {"class": {"$ref": "#/$defs/name"}, "prefixes": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}}}},
+        "probe_outcomes": {"$ref": "#/$defs/names"},
+        "probe_protocol": {
+          "type": "object",
+          "required": ["version", "encoding", "request", "reply", "max_line_bytes"],
+          "additionalProperties": false,
+          "properties": {"version": {"type": "integer", "const": 1}, "encoding": {"const": "ascii"}, "request": {"type": "string", "minLength": 1}, "reply": {"type": "string", "minLength": 1}, "max_line_bytes": {"type": "integer", "minimum": 1}}
+        },
+        "probe_violations": {"description": "Ordered checks the agent applies to a delivered NetworkProbe before it listens or probes; the first failure refuses the command (ReportNetworkProbeRequest.reason_code, no results).", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/violation"}},
+        "probe_rejection_reason_codes": {"description": "The reason codes an agent may put in ReportNetworkProbeRequest.reason_code when it refuses a NetworkProbe.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/reason_code"}},
+        "violations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/violation"}}
+      }
+    },
+    "attempt_violations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/violation"}},
+    "failures": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["detected", "reason_code", "description"], "additionalProperties": false, "properties": {"detected": {"$ref": "#/$defs/name"}, "reason_code": {"$ref": "#/$defs/reason_code"}, "description": {"type": "string", "minLength": 1}}}},
+    "rpcs": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["name", "caller", "deadline", "retry"], "additionalProperties": false, "properties": {"name": {"type": "string", "pattern": "^[A-Z][A-Za-z]*$"}, "caller": {"enum": ["node", "operator"]}, "deadline": {"type": "string", "minLength": 1}, "retry": {"enum": ["never", "safe", "idempotent"]}}}},
+    "bounds": {
+      "type": "object",
+      "required": ["formats", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "formats": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^\\^.*\\$$"}},
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "properties": {
+              "field": {"type": "string", "pattern": "^[A-Z][A-Za-z0-9]*[.][a-z][a-z0-9_]*$"},
+              "max_items": {"type": "integer", "minimum": 1},
+              "max_bytes": {"type": "integer", "minimum": 1},
+              "max_code_points": {"type": "integer", "minimum": 1},
+              "unspecified_allowed": {"description": "UNSPECIFIED is a valid value of this enum field (it means absent).", "const": true},
+              "empty_allowed": {"description": "An empty string is valid although the field has a format.", "const": true}
+            }
+          }
+        }
+      }
+    }
+  }
+}

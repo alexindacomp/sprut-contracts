@@ -1,0 +1,482 @@
+// Collective transport of stage S2 (09-STAGE-2-COLLECTIVES): the NetworkPlan of
+// a worker container, the network preflight between worker containers, the
+// AttemptPlan with its tensor schema and timeouts, and the attempt reports of
+// the agent, including the latency of the collective smoke.
+//
+// Normative rules: docs/collectives.md. Numeric limits, timeouts and their
+// bounds, the static NetworkPlan rules, the probe line protocol, the status
+// table and the deadline/retry class of each RPC: registry/collectives.json.
+// Machines: `network_plan` and `attempt` in registry/state-machines.json.
+// The conventions of common.proto and the transport rules of
+// docs/node-registry.md 2-3 (mTLS identity, errors, deadlines, retries,
+// bounds, 1 MiB per message) apply unchanged: reason codes and state names
+// are strings from the registries; an empty string means "none".
+//
+// JSON form (digest input, docs/collectives.md 2): kind plus every field by
+// its Protobuf name; enums as their lowercase names without the type prefix
+// (WSL_NETWORKING_MODE_NAT -> "nat", UNSPECIFIED -> "unspecified"); repeated
+// fields as arrays in order; a nested message always as an object with all
+// its fields (an absent message is written like an empty one); defaults
+// included.
+syntax = "proto3";
+
+package sprut.v1;
+
+option java_multiple_files = true;
+option java_outer_classname = "CollectiveProto";
+option java_package = "io.github.alexindacomp.sprut.contracts.v1";
+
+// RPCs of the agent (role node, docs/node-registry.md 2). The carrier of the
+// node_id is NetworkPlan.node_id in ReportNetworkPlan and node_id in the
+// other requests; it must equal the certificate's node_id. Each RPC needs a
+// live registration of the node_id and boot_id (else LEASE_EXPIRED).
+service CollectiveService {
+  // The NetworkPlan of the caller's worker container; the static rules give
+  // PROPOSED or REJECTED (machine network_plan). Idempotent per plan_hash.
+  rpc ReportNetworkPlan(ReportNetworkPlanRequest) returns (ReportNetworkPlanResponse);
+  // Results of a NetworkProbe command (network preflight round).
+  rpc ReportNetworkProbe(ReportNetworkProbeRequest) returns (ReportNetworkProbeResponse);
+  // Answer to PrepareAttempt/StartAttempt/AbortAttempt and the attempt's
+  // outcome on this node (machine attempt). Deduplicated by
+  // (node_id, attempt_id, status).
+  rpc ReportAttempt(ReportAttemptRequest) returns (ReportAttemptResponse);
+}
+
+// Where the worker's Docker Engine runs. JSON form: "engine_linux",
+// "engine_wsl2". NodeCapabilities.engine.backend "docker_engine" maps to
+// ENGINE_LINUX, "docker_engine_wsl2" to ENGINE_WSL2.
+enum NetworkBackend {
+  NETWORK_BACKEND_UNSPECIFIED = 0;
+  // Docker Engine on Linux.
+  NETWORK_BACKEND_ENGINE_LINUX = 1;
+  // Docker Engine in the Sprut WSL2 distribution on Windows.
+  NETWORK_BACKEND_ENGINE_WSL2 = 2;
+}
+
+// Effective WSL2 networking mode of the Sprut distribution (CR01
+// networkingMode). JSON form: "unspecified", "nat", "mirrored". Required and
+// explicit (NAT or MIRRORED) for ENGINE_WSL2, UNSPECIFIED for ENGINE_LINUX.
+// There is no default: which mode a Windows node uses is owner question Q14.
+enum WslNetworkingMode {
+  WSL_NETWORKING_MODE_UNSPECIFIED = 0;
+  // NAT with port forwarding from the Windows host into the WSL VM.
+  WSL_NETWORKING_MODE_NAT = 1;
+  // Mirrored: the WSL VM shares the Windows host's interfaces.
+  WSL_NETWORKING_MODE_MIRRORED = 2;
+}
+
+// Kind of an address. The kinds are distinct and never substituted for one
+// another. JSON form: "host", "container_bridge", "wsl_vm".
+enum AddressKind {
+  ADDRESS_KIND_UNSPECIFIED = 0;
+  // An address of an interface of the physical host (LAN or VPN interface),
+  // also seen inside a worker that shares the host's network namespace or a
+  // mirrored WSL2 VM.
+  ADDRESS_KIND_HOST = 1;
+  // An address on a Docker bridge network; never reachable from another PC.
+  ADDRESS_KIND_CONTAINER_BRIDGE = 2;
+  // The WSL2 VM's own address behind the Windows NAT; never reachable from
+  // another PC.
+  ADDRESS_KIND_WSL_VM = 3;
+}
+
+// What an endpoint is for. JSON form: "control", "tcpstore", "gloo".
+enum EndpointPurpose {
+  ENDPOINT_PURPOSE_UNSPECIFIED = 0;
+  // The coordinator endpoint the agent dials (outbound mTLS); recorded for
+  // the networking profile, never probed by peers.
+  ENDPOINT_PURPOSE_CONTROL = 1;
+  // The TCPStore listener this node offers when it is rank 0 (rendezvous).
+  ENDPOINT_PURPOSE_TCPSTORE = 2;
+  // The Gloo listeners of the trainer (GLOO_SOCKET_IFNAME).
+  ENDPOINT_PURPOSE_GLOO = 3;
+}
+
+// An IP address and its kind.
+message NetworkAddress {
+  AddressKind kind = 1;
+  // Canonical text: IPv4 dotted decimal, IPv6 RFC 5952 (lowercase,
+  // compressed), no zone id.
+  string ip = 2;
+}
+
+// One endpoint of a worker container (docs/collectives.md 3).
+message NetworkEndpoint {
+  EndpointPurpose purpose = 1;
+  // The address peers dial (CONTROL: the coordinator address the agent
+  // dials). For TCPSTORE and GLOO always of kind HOST and inside the private
+  // boundary.
+  NetworkAddress advertised = 2;
+  // The exact address the listener binds inside the worker, never a
+  // wildcard: for TCPSTORE and GLOO of the address class private and inside
+  // allowed_prefixes; for GLOO equal to the advertised address (Gloo
+  // announces the address it binds). Empty (UNSPECIFIED, "") for CONTROL.
+  NetworkAddress bind = 3;
+  // CONTROL: coordinator port; TCPSTORE: the TCPStore port; GLOO: the probe
+  // port (a free port inside the range that the probe responder binds).
+  uint32 port = 4;
+  // GLOO only: the port range the Gloo listeners use (the worker network
+  // namespace's ephemeral range); 0 for other purposes.
+  uint32 port_range_first = 5;
+  uint32 port_range_last = 6;
+}
+
+// The route the worker uses towards one allowed prefix, as `ip route get`
+// shows it in the worker's network namespace.
+message NetworkRoute {
+  // Exactly one of NetworkPlan.allowed_prefixes.
+  string prefix = 1;
+  // Outgoing interface; must be NetworkPlan.gloo_interface.
+  string interface = 2;
+  // Next hop; empty when the prefix is on-link.
+  string gateway = 3;
+}
+
+// NetworkPlan of one worker container (03-CONTRACTS 2; CF66; S2 work). The
+// JSON form with kind "network_plan" gives plan_hash (object_hash).
+message NetworkPlan {
+  // Major version of this structure; 1. Another value: REJECTED with
+  // VERSION_MISMATCH.
+  uint32 schema_version = 1;
+  string node_id = 2;
+  string boot_id = 3;
+  NetworkBackend backend = 4;
+  // Required (NAT or MIRRORED) for ENGINE_WSL2; UNSPECIFIED for ENGINE_LINUX.
+  // No default (Q14).
+  WslNetworkingMode wsl_networking_mode = 5;
+  // Interface in the worker's network namespace that carries the peer
+  // traffic: the value of GLOO_SOCKET_IFNAME.
+  string gloo_interface = 6;
+  // Exactly one CONTROL, one TCPSTORE and one GLOO endpoint.
+  repeated NetworkEndpoint endpoints = 7;
+  // Private-network boundary: CIDR prefixes inside the address class
+  // private (registry network.address_classes, class "private").
+  repeated string allowed_prefixes = 8;
+  // One route per allowed prefix.
+  repeated NetworkRoute routes = 9;
+}
+
+message ReportNetworkPlanRequest {
+  NetworkPlan plan = 1;
+}
+
+message ReportNetworkPlanResponse {
+  // network_plan state after the call: PROPOSED, REJECTED, or the unchanged
+  // state of a repeat with the same plan_hash.
+  string state = 1;
+  // Reason of REJECTED (NETWORK_PLAN_INVALID or VERSION_MISMATCH).
+  string reason_code = 2;
+  // The violated rule of REJECTED (registry network.violations); empty
+  // otherwise.
+  string violation = 3;
+  // object_hash of the plan's JSON form.
+  string plan_hash = 4;
+}
+
+// One path the agent probes from its container (docs/collectives.md 4).
+message ProbeTarget {
+  string node_id = 1;
+  // TCPSTORE or GLOO.
+  EndpointPurpose purpose = 2;
+  // The target's advertised address and port (GLOO: its probe port).
+  string ip = 3;
+  uint32 port = 4;
+}
+
+// Command: run one network preflight round. The agent first applies
+// network.probe_violations (refusing the command on the first failure),
+// then opens its probe responders on exactly its own TCPSTORE and GLOO
+// bind addresses and ports until listen_ms after delivery, a later
+// NetworkProbe or any attempt command (whichever comes first), probes every
+// target from inside its container and reports.
+// JSON form kind "network_probe".
+message NetworkProbe {
+  string round_id = 1;
+  // node_ids of the round, sorted, including the receiver.
+  repeated string members = 2;
+  // Every TCPSTORE and GLOO endpoint of every other member.
+  repeated ProbeTarget targets = 3;
+  // Bounded probe timeout of one connect + reply (limits.probe_timeout_ms).
+  uint32 probe_timeout_ms = 4;
+  // Probes of a target repeat until it answers or this window ends.
+  uint32 probe_window_ms = 5;
+  // How long the responders stay open after delivery.
+  uint32 listen_ms = 6;
+}
+
+// Result of one probed path. JSON form: "reachable", "refused", "timeout",
+// "no_route", "wrong_peer".
+enum ProbeOutcome {
+  PROBE_OUTCOME_UNSPECIFIED = 0;
+  // Connected and got the expected reply line from the target node.
+  PROBE_OUTCOME_REACHABLE = 1;
+  // The connection was refused (RST).
+  PROBE_OUTCOME_REFUSED = 2;
+  // No connection or no reply within probe_timeout_ms.
+  PROBE_OUTCOME_TIMEOUT = 3;
+  // No route to the host or network.
+  PROBE_OUTCOME_NO_ROUTE = 4;
+  // A reply from another node or round, or a malformed reply (e.g. a port
+  // forwarded to the wrong container).
+  PROBE_OUTCOME_WRONG_PEER = 5;
+}
+
+message ProbeResult {
+  string to_node_id = 1;
+  EndpointPurpose purpose = 2;
+  ProbeOutcome outcome = 3;
+  // Round-trip time of the successful probe; 0 otherwise.
+  uint32 rtt_us = 4;
+}
+
+message ReportNetworkProbeRequest {
+  string node_id = 1;
+  string boot_id = 2;
+  // request_id of the NetworkProbe command.
+  string request_id = 3;
+  string round_id = 4;
+  // Exactly one result per target of the command; empty when reason_code
+  // is set.
+  repeated ProbeResult results = 5;
+  // Empty, or the reason the agent refused the command without listening or
+  // probing (registry network.probe_rejection_reason_codes:
+  // NETWORK_PROBE_INVALID for a failed network.probe_violations check,
+  // INTEGRITY_MISMATCH for a digest mismatch). 0.10.0 review round 1.
+  string reason_code = 6;
+}
+
+// How the coordinator handled a report of this service.
+enum CollectiveReportOutcome {
+  COLLECTIVE_REPORT_OUTCOME_UNSPECIFIED = 0;
+  // Stored and evaluated.
+  COLLECTIVE_REPORT_OUTCOME_RECORDED = 1;
+  // The same report was already recorded; nothing changed.
+  COLLECTIVE_REPORT_OUTCOME_DUPLICATE = 2;
+  // The round was already evaluated without it; the report changes nothing.
+  COLLECTIVE_REPORT_OUTCOME_LATE = 3;
+  // A message of an ended or earlier attempt or round (STALE_ATTEMPT); the
+  // report changes nothing.
+  COLLECTIVE_REPORT_OUTCOME_STALE = 4;
+}
+
+message ReportNetworkProbeResponse {
+  CollectiveReportOutcome outcome = 1;
+}
+
+// Workload of an attempt. JSON form: "collective_smoke". S3 adds training.
+enum AttemptWorkload {
+  ATTEMPT_WORKLOAD_UNSPECIFIED = 0;
+  // The S2 collective smoke (docs/collectives.md 6).
+  ATTEMPT_WORKLOAD_COLLECTIVE_SMOKE = 1;
+}
+
+// One member of an attempt and its rank.
+message AttemptMember {
+  string node_id = 1;
+  // 0 .. world_size-1; rank 0 hosts the TCPStore.
+  uint32 rank = 2;
+  // plan_hash of the member's ACCEPTED NetworkPlan.
+  string network_plan_hash = 3;
+  // Device of the rank (03-CONTRACTS 2, v1.4); "cpu" in S2 (CPU Gloo).
+  string selected_device = 4;
+}
+
+// One tensor of the flat collective buffer.
+message TensorSpec {
+  string name = 1;
+  // "float32" in S2.
+  string dtype = 2;
+  // Positive dimensions, at least one.
+  repeated uint64 shape = 3;
+}
+
+// Ordered tensors; flatten/unflatten follows this order. The JSON form with
+// kind "tensor_schema" gives tensor_schema_hash.
+message TensorSchema {
+  repeated TensorSpec tensors = 1;
+}
+
+// Bounded timeouts of the attempt; ranges in registry timeouts.
+message AttemptTimeouts {
+  // Connect to the TCPStore of rank 0 and wait for every rank's first message.
+  uint32 store_connect_ms = 1;
+  // Gloo process group initialisation.
+  uint32 process_group_init_ms = 2;
+  // One collective operation (Gloo timeout; 60 s for LAN, 03-CONTRACTS 4).
+  uint32 collective_ms = 3;
+  // The agent kills the trainer's process group at most this long after it
+  // detected a failure (at most 90 s, 03-CONTRACTS 4).
+  uint32 watchdog_kill_ms = 4;
+}
+
+// Parameters of the S2 collective smoke (09-STAGE-2-COLLECTIVES 3-5).
+message CollectiveSmoke {
+  // Flat float32 buffer sizes (elements), strictly ascending; contains the
+  // tensor schema's total element count.
+  repeated uint64 buffer_elements = 1;
+  uint32 warmup_iterations = 2;
+  uint32 measured_iterations = 3;
+  // Repeated small all-reduce operations (T26).
+  uint32 sequence_check_ops = 4;
+  // Buffer size of those operations; one of buffer_elements.
+  uint64 sequence_check_elements = 5;
+}
+
+// The plan of one attempt (03-CONTRACTS 2 AttemptPlan). It is the payload of
+// the PrepareAttempt command; Command.digest = object_hash of its JSON form
+// with kind "attempt_plan" (the plan digest).
+message AttemptPlan {
+  // Major version of this structure; 1.
+  uint32 schema_version = 1;
+  // Canonical lowercase UUID chosen by the coordinator.
+  string run_id = 2;
+  // Canonical lowercase UUID, new for every attempt, never reused.
+  string attempt_id = 3;
+  // 1, 2, 3, ... strictly increasing within the run.
+  uint32 attempt_number = 4;
+  uint32 plan_version = 5;
+  AttemptWorkload workload = 6;
+  uint32 world_size = 7;
+  // Sorted by node_id; each with its rank.
+  repeated AttemptMember members = 8;
+  // Rendezvous: rank 0's advertised TCPSTORE endpoint from its ACCEPTED plan.
+  string rendezvous_ip = 9;
+  uint32 rendezvous_port = 10;
+  TensorSchema tensor_schema = 11;
+  string tensor_schema_hash = 12;
+  AttemptTimeouts timeouts = 13;
+  CollectiveSmoke smoke = 14;
+  // The network preflight round that verified exactly these members.
+  string preflight_round_id = 15;
+}
+
+// Command: launch the one trainer of a PREPARED attempt; a repeat never
+// starts a second trainer. JSON form kind "start_attempt".
+message StartAttempt {
+  string run_id = 1;
+  string attempt_id = 2;
+  // Digest of the PrepareAttempt the agent confirmed.
+  string plan_digest = 3;
+}
+
+// Command: end the attempt on this node (kill the trainer's process group
+// within watchdog_kill_ms, release the reservation). An ended or unknown
+// attempt is confirmed at once. JSON form kind "abort_attempt".
+message AbortAttempt {
+  string run_id = 1;
+  string attempt_id = 2;
+  // Why the attempt is aborted.
+  string reason_code = 3;
+}
+
+// Status of an attempt on one node. JSON form: "prepared", "rejected",
+// "started", "failed", "completed", "aborted".
+enum AttemptReportStatus {
+  ATTEMPT_REPORT_STATUS_UNSPECIFIED = 0;
+  // PrepareAttempt accepted; resources reserved; plan_digest set.
+  ATTEMPT_REPORT_STATUS_PREPARED = 1;
+  // PrepareAttempt refused; reason_code set.
+  ATTEMPT_REPORT_STATUS_REJECTED = 2;
+  // The trainer joined the process group (TCPStore, first message, Gloo).
+  ATTEMPT_REPORT_STATUS_STARTED = 3;
+  // The attempt failed on this node; reason_code set.
+  ATTEMPT_REPORT_STATUS_FAILED = 4;
+  // The trainer finished every operation; smoke set.
+  ATTEMPT_REPORT_STATUS_COMPLETED = 5;
+  // The attempt ended on this node after AbortAttempt.
+  ATTEMPT_REPORT_STATUS_ABORTED = 6;
+}
+
+// Byte counters of the interface during one measured series; never derived
+// from the payload or the nominal link speed.
+message WireCounter {
+  // INTERFACE_STATISTICS: tx_bytes/rx_bytes deltas of
+  // /sys/class/net/<interface>/statistics in the worker's network namespace
+  // (they include every other packet of that interface).
+  WireCounterSource source = 1;
+  string interface = 2;
+  uint64 tx_bytes = 3;
+  uint64 rx_bytes = 4;
+}
+
+// Source of wire byte counts. JSON form: "interface_statistics".
+enum WireCounterSource {
+  WIRE_COUNTER_SOURCE_UNSPECIFIED = 0;
+  WIRE_COUNTER_SOURCE_INTERFACE_STATISTICS = 1;
+}
+
+// Latency of all_reduce(SUM) for one buffer size on one rank (LinkProfile,
+// 03-CONTRACTS 2).
+message CollectiveLatency {
+  uint64 elements = 1;
+  // Useful payload: elements x 4 (float32). Never presented as bytes on the
+  // wire.
+  uint64 payload_bytes = 2;
+  uint32 warmup_iterations = 3;
+  // One sample per measured operation (the tensor all_reduce only), in
+  // measurement order, microseconds on the trainer's monotonic clock.
+  repeated uint64 samples_us = 4;
+  // Nearest-rank 50th and 95th percentile of samples_us
+  // (docs/node-registry.md 7).
+  uint64 median_us = 5;
+  uint64 p95_us = 6;
+  // From the start of the status collective of the first measured
+  // repetition to the end of the last measured all_reduce, on the trainer's
+  // monotonic clock (never below the sum of samples_us).
+  uint64 wall_clock_us = 7;
+  // Absent unless a counter measured it.
+  WireCounter wire = 8;
+}
+
+// Outcome of the collective smoke on one rank (T20, T21, T26).
+message SmokeResult {
+  // One entry per CollectiveSmoke.buffer_elements, in that order.
+  repeated CollectiveLatency latencies = 1;
+  // Tensor all-reduce operations done; and the last sequence number.
+  uint64 tensor_ops = 2;
+  uint64 final_seq = 3;
+  // Bytes of the communication buffers the trainer holds immediately before
+  // the first sequence-check operation and immediately after the last one
+  // (T26: equal).
+  uint64 buffer_bytes_before = 4;
+  uint64 buffer_bytes_after = 5;
+  // The trainer's resident set size at the same two moments (informative,
+  // not checked).
+  uint64 rss_bytes_before = 6;
+  uint64 rss_bytes_after = 7;
+  // Elements whose SUM differs from the analytic expectation (T20, T21) and
+  // tensors whose unflatten differs (T21); 0 when correct.
+  uint64 sum_mismatches = 8;
+  uint64 unflatten_mismatches = 9;
+}
+
+message ReportAttemptRequest {
+  string node_id = 1;
+  string boot_id = 2;
+  // request_id of the command answered (PREPARED/REJECTED: PrepareAttempt;
+  // STARTED/FAILED/COMPLETED: StartAttempt, or PrepareAttempt for a FAILED
+  // before the start; ABORTED: AbortAttempt).
+  string request_id = 3;
+  string run_id = 4;
+  string attempt_id = 5;
+  AttemptReportStatus status = 6;
+  // Required for REJECTED and FAILED; empty otherwise.
+  string reason_code = 7;
+  // PREPARED: the plan digest the agent recomputed.
+  string plan_digest = 8;
+  // FAILED: sequence number of the operation during which the failure was
+  // detected; 0 when none ran.
+  uint64 failed_seq = 9;
+  // Short diagnostic text, no secrets; not interpreted.
+  string detail = 10;
+  // COMPLETED only.
+  SmokeResult smoke = 11;
+}
+
+message ReportAttemptResponse {
+  CollectiveReportOutcome outcome = 1;
+  // STALE_ATTEMPT when the outcome is STALE; empty otherwise.
+  string reason_code = 2;
+  // attempt state after the call.
+  string state = 3;
+}

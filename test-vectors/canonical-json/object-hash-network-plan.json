@@ -1,0 +1,71 @@
+{
+ "name": "object-hash-network-plan",
+ "description": "0.10.0: digest of a NetworkPlan (docs/collectives.md section 3): object_hash of its JSON form - kind network_plan and every NetworkPlan field by its Protobuf name, nested messages as objects, enums as lowercase names (unspecified for 0), defaults included. ReportNetworkPlanResponse.plan_hash and AttemptMember.network_plan_hash carry this value.",
+ "operation": "object_hash",
+ "expected_kind": "network_plan",
+ "input": {
+  "kind": "network_plan",
+  "schema_version": 1,
+  "node_id": "11111111-1111-4111-8111-111111111111",
+  "boot_id": "b1111111-1111-4111-8111-111111111111",
+  "backend": "engine_linux",
+  "wsl_networking_mode": "unspecified",
+  "gloo_interface": "enp3s0",
+  "endpoints": [
+   {
+    "purpose": "control",
+    "advertised": {
+     "kind": "host",
+     "ip": "192.168.1.5"
+    },
+    "bind": {
+     "kind": "unspecified",
+     "ip": ""
+    },
+    "port": 7443,
+    "port_range_first": 0,
+    "port_range_last": 0
+   },
+   {
+    "purpose": "tcpstore",
+    "advertised": {
+     "kind": "host",
+     "ip": "192.168.1.11"
+    },
+    "bind": {
+     "kind": "host",
+     "ip": "192.168.1.11"
+    },
+    "port": 29500,
+    "port_range_first": 0,
+    "port_range_last": 0
+   },
+   {
+    "purpose": "gloo",
+    "advertised": {
+     "kind": "host",
+     "ip": "192.168.1.11"
+    },
+    "bind": {
+     "kind": "host",
+     "ip": "192.168.1.11"
+    },
+    "port": 40000,
+    "port_range_first": 32768,
+    "port_range_last": 60999
+   }
+  ],
+  "allowed_prefixes": [
+   "192.168.1.0/24"
+  ],
+  "routes": [
+   {
+    "prefix": "192.168.1.0/24",
+    "interface": "enp3s0",
+    "gateway": ""
+   }
+  ]
+ },
+ "canonical": "{\"allowed_prefixes\":[\"192.168.1.0/24\"],\"backend\":\"engine_linux\",\"boot_id\":\"b1111111-1111-4111-8111-111111111111\",\"endpoints\":[{\"advertised\":{\"ip\":\"192.168.1.5\",\"kind\":\"host\"},\"bind\":{\"ip\":\"\",\"kind\":\"unspecified\"},\"port\":7443,\"port_range_first\":0,\"port_range_last\":0,\"purpose\":\"control\"},{\"advertised\":{\"ip\":\"192.168.1.11\",\"kind\":\"host\"},\"bind\":{\"ip\":\"192.168.1.11\",\"kind\":\"host\"},\"port\":29500,\"port_range_first\":0,\"port_range_last\":0,\"purpose\":\"tcpstore\"},{\"advertised\":{\"ip\":\"192.168.1.11\",\"kind\":\"host\"},\"bind\":{\"ip\":\"192.168.1.11\",\"kind\":\"host\"},\"port\":40000,\"port_range_first\":32768,\"port_range_last\":60999,\"purpose\":\"gloo\"}],\"gloo_interface\":\"enp3s0\",\"kind\":\"network_plan\",\"node_id\":\"11111111-1111-4111-8111-111111111111\",\"routes\":[{\"gateway\":\"\",\"interface\":\"enp3s0\",\"prefix\":\"192.168.1.0/24\"}],\"schema_version\":1,\"wsl_networking_mode\":\"unspecified\"}",
+ "sha256": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75"
+}

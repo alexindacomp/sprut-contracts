@@ -1,0 +1,243 @@
+{
+ "description": "The agent side of the attempt commands (docs/collectives.md section 7; reference agent_attempt_actions), after the request_id/digest deduplication of docs/node-registry.md section 6. Events: prepare (PrepareAttempt with its digest; plan_valid = the static AttemptPlan rules hold), start (StartAttempt), abort (AbortAttempt), failure (the trainer failed or the watchdog fired). Actions: prepare (report PREPARED), reject_invalid (REJECTED with the rule's reason code), reject_conflict (REJECTED PLAN_CONFLICT), ignore (no new report), launch (start the trainer; report STARTED once it joined the process group), fail_unknown (FAILED STALE_ATTEMPT), abort (kill the trainer's process group, report ABORTED), confirm (report ABORTED without a trainer), fail (report FAILED with the detected reason code).",
+ "cases": [
+  {
+   "name": "prepare-launch-fail",
+   "description": "Prepare, a repeated PrepareAttempt with the same digest, launch, a repeated start, a trainer failure.",
+   "events": [
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d1",
+     "plan_valid": true
+    },
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d1",
+     "plan_valid": true
+    },
+    {
+     "event": "start",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    },
+    {
+     "event": "start",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    },
+    {
+     "event": "failure",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    }
+   ],
+   "expected_actions": [
+    "prepare",
+    "ignore",
+    "launch",
+    "ignore",
+    "fail"
+   ]
+  },
+  {
+   "name": "invalid-plan",
+   "description": "The static AttemptPlan rules fail: REJECTED; a later start for it is ignored.",
+   "events": [
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d1",
+     "plan_valid": false
+    },
+    {
+     "event": "start",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    }
+   ],
+   "expected_actions": [
+    "reject_invalid",
+    "ignore"
+   ]
+  },
+  {
+   "name": "same-attempt-other-digest",
+   "description": "One attempt_id with two digests: the second is a conflict.",
+   "events": [
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d1",
+     "plan_valid": true
+    },
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d2",
+     "plan_valid": true
+    }
+   ],
+   "expected_actions": [
+    "prepare",
+    "reject_conflict"
+   ]
+  },
+  {
+   "name": "second-attempt-while-active",
+   "description": "One trainer per PC: a second attempt while one is prepared is a conflict.",
+   "events": [
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d1",
+     "plan_valid": true
+    },
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000002",
+     "digest": "d1",
+     "plan_valid": true
+    }
+   ],
+   "expected_actions": [
+    "prepare",
+    "reject_conflict"
+   ]
+  },
+  {
+   "name": "start-unknown",
+   "description": "StartAttempt for an attempt never prepared: FAILED.",
+   "events": [
+    {
+     "event": "start",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    }
+   ],
+   "expected_actions": [
+    "fail_unknown"
+   ]
+  },
+  {
+   "name": "abort-then-repeat",
+   "description": "AbortAttempt stops the prepared attempt; a repeated abort and an abort of an unknown attempt are confirmed; an aborted attempt_id is never prepared later.",
+   "events": [
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d1",
+     "plan_valid": true
+    },
+    {
+     "event": "abort",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    },
+    {
+     "event": "abort",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    },
+    {
+     "event": "abort",
+     "attempt_id": "a1000000-0000-4000-8000-000000000002"
+    },
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000002",
+     "digest": "d1",
+     "plan_valid": true
+    }
+   ],
+   "expected_actions": [
+    "prepare",
+    "abort",
+    "confirm",
+    "confirm",
+    "reject_conflict"
+   ]
+  },
+  {
+   "name": "abort-running",
+   "description": "AbortAttempt kills the running trainer's process group.",
+   "events": [
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d1",
+     "plan_valid": true
+    },
+    {
+     "event": "start",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    },
+    {
+     "event": "abort",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    },
+    {
+     "event": "failure",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    }
+   ],
+   "expected_actions": [
+    "prepare",
+    "launch",
+    "abort",
+    "ignore"
+   ]
+  },
+  {
+   "name": "retry-after-failure",
+   "description": "After a failure the next attempt (new attempt_id) is prepared and launched.",
+   "events": [
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d1",
+     "plan_valid": true
+    },
+    {
+     "event": "start",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    },
+    {
+     "event": "failure",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    },
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000002",
+     "digest": "d1",
+     "plan_valid": true
+    },
+    {
+     "event": "start",
+     "attempt_id": "a1000000-0000-4000-8000-000000000002"
+    }
+   ],
+   "expected_actions": [
+    "prepare",
+    "launch",
+    "fail",
+    "prepare",
+    "launch"
+   ]
+  },
+  {
+   "name": "failure-before-launch",
+   "description": "A failure signal for an attempt that is not running is ignored.",
+   "events": [
+    {
+     "event": "prepare",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "digest": "d1",
+     "plan_valid": true
+    },
+    {
+     "event": "failure",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001"
+    }
+   ],
+   "expected_actions": [
+    "prepare",
+    "ignore"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/latency-report-vector.schema.json",
+  "title": "Collective latency test vectors",
+  "description": "Format of test-vectors/collectives/latency-reports.json (0.10.0; docs/collectives.md section 8; reference latency_verdict). latency: one CollectiveLatency in JSON form; wire absent when no network counter was read. wall_clock_us: from the start of the status collective of the first measured repetition to the end of the last measured all_reduce, on the trainer's monotonic clock (never below the sum of samples_us). buffer_bytes_before / buffer_bytes_after: bytes of the communication buffers the trainer holds immediately before the first sequence-check operation and immediately after the last one (T26: equal). rss_bytes_before / rss_bytes_after: the trainer's resident set size at the same two moments (informative, not checked).",
+  "type": "object",
+  "required": [
+    "description",
+    "cases",
+    "aggregate_cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "smoke",
+          "latency",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "smoke": {
+            "type": "object",
+            "required": [
+              "warmup_iterations",
+              "measured_iterations"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "warmup_iterations": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "measured_iterations": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "latency": {
+            "$ref": "#/$defs/latency"
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "median_us",
+                  "p95_us"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "valid"
+                  },
+                  "median_us": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "p95_us": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "violation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "invalid"
+                  },
+                  "violation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "aggregate_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "ranks",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ranks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "rank",
+                "median_us",
+                "p95_us"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rank": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "median_us": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p95_us": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "minItems": 2
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "median_us",
+              "p95_us"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "median_us": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "p95_us": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "wire": {
+      "type": "object",
+      "required": [
+        "source",
+        "interface",
+        "tx_bytes",
+        "rx_bytes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "interface": {
+          "type": "string"
+        },
+        "tx_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rx_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "latency": {
+      "type": "object",
+      "required": [
+        "elements",
+        "payload_bytes",
+        "warmup_iterations",
+        "samples_us",
+        "median_us",
+        "p95_us",
+        "wall_clock_us"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "elements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "payload_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warmup_iterations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "samples_us": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "median_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "p95_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wall_clock_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wire": {
+          "$ref": "#/$defs/wire"
+        }
+      }
+    }
+  }
+}

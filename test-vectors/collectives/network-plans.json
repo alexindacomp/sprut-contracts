@@ -1,0 +1,3959 @@
+{
+ "description": "Static NetworkPlan rules (docs/collectives.md section 3; registry/collectives.json network; reference network_plan_verdict). plan is the JSON form of NetworkPlan (kind network_plan, every field by its Protobuf name, enums lowercase without prefix, unspecified for 0). context.engine_backend is NodeCapabilities.engine.backend of the reporting node. expected: the ReportNetworkPlan answer - PROPOSED with plan_hash = object_hash(plan), or REJECTED with the first violated rule in the order of network.violations. There is deliberately no PROPOSED WSL2 NAT case: under NAT Gloo binds the WSL VM address (wsl2-nat-gloo-behind-portproxy; Q14).",
+ "cases": [
+  {
+   "name": "linux-host-network",
+   "description": "Linux: the worker shares the host network namespace; Gloo binds the advertised LAN address.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75"
+   }
+  },
+  {
+   "name": "wsl2-mirrored",
+   "description": "Windows, WSL2 mirrored: the worker container in the Sprut distro sees the Windows host addresses; Gloo binds the advertised LAN address.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "boot_id": "b2222222-2222-4222-8222-222222222222",
+    "backend": "engine_wsl2",
+    "wsl_networking_mode": "mirrored",
+    "gloo_interface": "eth0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "port": 50000,
+      "port_range_first": 49152,
+      "port_range_last": 65535
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "eth0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine_wsl2"
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca"
+   }
+  },
+  {
+   "name": "linux-third-node",
+   "description": "A third Linux node for the T22 vectors.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "boot_id": "b3333333-3333-4333-8333-333333333333",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp5s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.13"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.13"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp5s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "7c2b50d1293983a0e58792a04511dea24aaedaaef5513aacc056c3bc9a0d0cb1"
+   }
+  },
+  {
+   "name": "linux-cgnat-vpn",
+   "description": "A VPN in the CGNAT range (100.64.0.0/10) is private.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "boot_id": "b3333333-3333-4333-8333-333333333333",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "tailscale0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "100.64.0.0/10"
+    ],
+    "routes": [
+     {
+      "prefix": "100.64.0.0/10",
+      "interface": "tailscale0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "65783ccc776a5d9277047a873eaa2ca7933e11a6f41a566a6a51dfbac4baad23"
+   }
+  },
+  {
+   "name": "linux-wireguard-10",
+   "description": "A VPN in 10.0.0.0/8 with its own interface.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "wg0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "10.8.0.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "10.8.0.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "10.8.0.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "10.8.0.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "10.8.0.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "10.8.0.0/24",
+      "interface": "wg0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "1623202e61dddc03f8d72dd97f9f5102e7670ff81b3304413fcc78bf2ee50df2"
+   }
+  },
+  {
+   "name": "linux-ipv6-ula",
+   "description": "An IPv6 ULA prefix (fc00::/7) in RFC 5952 form.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "boot_id": "b3333333-3333-4333-8333-333333333333",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp5s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "fd12:3456:789a::/64"
+    ],
+    "routes": [
+     {
+      "prefix": "fd12:3456:789a::/64",
+      "interface": "enp5s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "968fcb23d5ea77feebb982f98ba0e07c0f2b4d0053cb416a9fee4cc23e1a48c5"
+   }
+  },
+  {
+   "name": "linux-tcpstore-behind-port-forward",
+   "description": "A TCPStore behind a published port binds a container bridge address outside allowed_prefixes (SEC-1).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "container_bridge",
+       "ip": "172.17.0.2"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "bind_not_private"
+   }
+  },
+  {
+   "name": "tcpstore-wildcard-bind",
+   "description": "TCPStore bound to 0.0.0.0 would listen on every interface, a public one too (SEC-1, CF66).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "0.0.0.0"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "bind_not_private"
+   }
+  },
+  {
+   "name": "tcpstore-ipv6-wildcard-bind",
+   "description": "TCPStore bound to :: (SEC-1).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "boot_id": "b3333333-3333-4333-8333-333333333333",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp5s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "::"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "fd12:3456:789a::/64"
+    ],
+    "routes": [
+     {
+      "prefix": "fd12:3456:789a::/64",
+      "interface": "enp5s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "bind_not_private"
+   }
+  },
+  {
+   "name": "tcpstore-public-bind",
+   "description": "TCPStore bound to a public address while advertising a private one (SEC-1).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "203.0.113.7"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "bind_not_private"
+   }
+  },
+  {
+   "name": "tcpstore-bind-other-private-network",
+   "description": "TCPStore bound to a private address outside allowed_prefixes (SEC-1).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "10.20.0.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "bind_not_private"
+   }
+  },
+  {
+   "name": "schema-version-2",
+   "description": "An unknown schema_version.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 2,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "VERSION_MISMATCH",
+    "violation": "schema_version"
+   }
+  },
+  {
+   "name": "backend-not-engine",
+   "description": "A Linux plan from a node whose capabilities report the WSL2 engine.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine_wsl2"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "backend_mismatch"
+   }
+  },
+  {
+   "name": "backend-unspecified",
+   "description": "No backend.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "unspecified",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "backend_mismatch"
+   }
+  },
+  {
+   "name": "wsl2-mode-unspecified",
+   "description": "WSL2 without an explicit networking mode: there is no default (Q14).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "boot_id": "b2222222-2222-4222-8222-222222222222",
+    "backend": "engine_wsl2",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "eth0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "port": 50000,
+      "port_range_first": 49152,
+      "port_range_last": 65535
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "eth0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine_wsl2"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "wsl_mode_missing"
+   }
+  },
+  {
+   "name": "linux-with-wsl-mode",
+   "description": "A WSL2 networking mode on a Linux engine.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "nat",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "wsl_mode_not_applicable"
+   }
+  },
+  {
+   "name": "interface-with-space",
+   "description": "gloo_interface is not an interface name.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "Ethernet 2",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "interface_format"
+   }
+  },
+  {
+   "name": "interface-too-long",
+   "description": "Linux interface names have at most 15 bytes.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0abcdefghij",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "interface_format"
+   }
+  },
+  {
+   "name": "prefix-with-host-bits",
+   "description": "192.168.1.11/24 is not a network address.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.11/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_invalid"
+   }
+  },
+  {
+   "name": "prefix-empty",
+   "description": "No allowed prefix.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [],
+    "routes": []
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_invalid"
+   }
+  },
+  {
+   "name": "prefix-public",
+   "description": "A public prefix (CF66).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "8.8.8.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_not_private"
+   }
+  },
+  {
+   "name": "prefix-wider-than-private",
+   "description": "172.0.0.0/8 is wider than 172.16.0.0/12.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "172.0.0.0/8"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_not_private"
+   }
+  },
+  {
+   "name": "gloo-endpoint-missing",
+   "description": "No gloo endpoint.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "endpoint_missing"
+   }
+  },
+  {
+   "name": "tcpstore-endpoint-twice",
+   "description": "Two tcpstore endpoints.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "endpoint_duplicate"
+   }
+  },
+  {
+   "name": "control-with-bind",
+   "description": "The control endpoint is the coordinator address the agent dials; it has no bind address.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_kind_invalid"
+   }
+  },
+  {
+   "name": "linux-wsl-vm-kind",
+   "description": "A wsl_vm address on a Linux engine.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "wsl_vm",
+       "ip": "172.28.144.2"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_kind_invalid"
+   }
+  },
+  {
+   "name": "address-leading-zeros",
+   "description": "192.168.001.011 is not the canonical text.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.001.011"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.001.011"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_format"
+   }
+  },
+  {
+   "name": "address-ipv6-uppercase",
+   "description": "IPv6 addresses are lowercase RFC 5952 text.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "boot_id": "b3333333-3333-4333-8333-333333333333",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp5s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "FD12:3456:789A::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "FD12:3456:789A::13"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "fd12:3456:789a::/64"
+    ],
+    "routes": [
+     {
+      "prefix": "fd12:3456:789a::/64",
+      "interface": "enp5s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_format"
+   }
+  },
+  {
+   "name": "advertised-container-bridge",
+   "description": "A container bridge address advertised as reachable from another PC.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "container_bridge",
+       "ip": "172.17.0.2"
+      },
+      "bind": {
+       "kind": "container_bridge",
+       "ip": "172.17.0.2"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "container_bridge",
+       "ip": "172.17.0.2"
+      },
+      "bind": {
+       "kind": "container_bridge",
+       "ip": "172.17.0.2"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "advertised_not_host"
+   }
+  },
+  {
+   "name": "advertised-wsl-vm",
+   "description": "A WSL2 VM address (NAT) advertised as reachable from another PC.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "boot_id": "b2222222-2222-4222-8222-222222222222",
+    "backend": "engine_wsl2",
+    "wsl_networking_mode": "nat",
+    "gloo_interface": "eth0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "wsl_vm",
+       "ip": "172.28.144.2"
+      },
+      "bind": {
+       "kind": "wsl_vm",
+       "ip": "172.28.144.2"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "wsl_vm",
+       "ip": "172.28.144.2"
+      },
+      "bind": {
+       "kind": "wsl_vm",
+       "ip": "172.28.144.2"
+      },
+      "port": 50000,
+      "port_range_first": 49152,
+      "port_range_last": 65535
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "eth0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine_wsl2"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "advertised_not_host"
+   }
+  },
+  {
+   "name": "advertised-public",
+   "description": "A public address (CF66: never on public interfaces).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "8.8.4.4"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "8.8.4.4"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "8.8.4.4"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "8.8.4.4"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_not_private"
+   }
+  },
+  {
+   "name": "advertised-loopback",
+   "description": "A loopback address.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "127.0.0.1"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "127.0.0.1"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "127.0.0.1"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "127.0.0.1"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_not_private"
+   }
+  },
+  {
+   "name": "advertised-link-local",
+   "description": "A link-local address.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "169.254.10.20"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "169.254.10.20"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "169.254.10.20"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "169.254.10.20"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_not_private"
+   }
+  },
+  {
+   "name": "advertised-unspecified",
+   "description": "0.0.0.0 is not an address a peer can dial.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "0.0.0.0"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "0.0.0.0"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "0.0.0.0"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "0.0.0.0"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_not_private"
+   }
+  },
+  {
+   "name": "advertised-multicast",
+   "description": "A multicast address.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "224.0.0.251"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "224.0.0.251"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "224.0.0.251"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "224.0.0.251"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_not_private"
+   }
+  },
+  {
+   "name": "advertised-ipv6-link-local",
+   "description": "fe80::/10.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "boot_id": "b3333333-3333-4333-8333-333333333333",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp5s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "fe80::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fe80::13"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "fe80::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fe80::13"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "fd12:3456:789a::/64"
+    ],
+    "routes": [
+     {
+      "prefix": "fd12:3456:789a::/64",
+      "interface": "enp5s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_not_private"
+   }
+  },
+  {
+   "name": "advertised-outside-prefixes",
+   "description": "A private address outside allowed_prefixes.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "10.0.0.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "10.0.0.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "10.0.0.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "10.0.0.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_outside_prefixes"
+   }
+  },
+  {
+   "name": "wsl2-nat-gloo-behind-portproxy",
+   "description": "WSL2 NAT: TCPStore can be forwarded, but Gloo binds the WSL VM address and announces it to its peers, so no forwarded port can carry Gloo traffic (Q14).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "boot_id": "b2222222-2222-4222-8222-222222222222",
+    "backend": "engine_wsl2",
+    "wsl_networking_mode": "nat",
+    "gloo_interface": "eth0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "bind": {
+       "kind": "wsl_vm",
+       "ip": "172.28.144.2"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "bind": {
+       "kind": "wsl_vm",
+       "ip": "172.28.144.2"
+      },
+      "port": 50000,
+      "port_range_first": 49152,
+      "port_range_last": 65535
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "eth0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine_wsl2"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "gloo_bind_not_advertised"
+   }
+  },
+  {
+   "name": "linux-gloo-on-bridge",
+   "description": "Linux bridge network: Gloo binds the container address.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "container_bridge",
+       "ip": "172.17.0.2"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "gloo_bind_not_advertised"
+   }
+  },
+  {
+   "name": "tcpstore-privileged-port",
+   "description": "TCPStore on port 80.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 80,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "port_out_of_range"
+   }
+  },
+  {
+   "name": "tcpstore-port-above-65535",
+   "description": "Port 70000.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 70000,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "port_out_of_range"
+   }
+  },
+  {
+   "name": "gloo-probe-port-outside-range",
+   "description": "The Gloo probe port lies outside the announced range.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 30000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "port_out_of_range"
+   }
+  },
+  {
+   "name": "gloo-range-reversed",
+   "description": "port_range_first above port_range_last.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 60999,
+      "port_range_last": 32768
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "port_out_of_range"
+   }
+  },
+  {
+   "name": "tcpstore-with-range",
+   "description": "A fixed-port endpoint with a range.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 29500,
+      "port_range_last": 29510
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "port_out_of_range"
+   }
+  },
+  {
+   "name": "tcpstore-inside-gloo-range",
+   "description": "The TCPStore port inside the Gloo port range.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 50000,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "port_conflict"
+   }
+  },
+  {
+   "name": "route-other-interface",
+   "description": "A route through another interface than gloo_interface.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "wlan0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "route_invalid"
+   }
+  },
+  {
+   "name": "route-missing",
+   "description": "allowed_prefixes without a route.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": []
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "route_invalid"
+   }
+  },
+  {
+   "name": "route-gateway-ipv6-for-ipv4",
+   "description": "The gateway is of another IP version.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": "fe80::1"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "route_invalid"
+   }
+  },
+  {
+   "name": "qa-port-bounds-inclusive",
+   "description": "QA: TCPStore on min_port (1024) and the Gloo range 1025..65535 with the probe port 65535: the bounds min_port..65535 are inclusive (rule 17).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 1024,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 65535,
+      "port_range_first": 1025,
+      "port_range_last": 65535
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "34c9c24c52ff8bc850e58c8eeaeda0c3625447f1d4ffe7fb723ad6598106c80f"
+   }
+  },
+  {
+   "name": "qa-tcpstore-port-min-minus-one",
+   "description": "QA: TCPStore on 1023 = min_port - 1 (rule 17).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 1023,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "port_out_of_range"
+   }
+  },
+  {
+   "name": "qa-address-ipv6-not-compressed",
+   "description": "QA: a lowercase but uncompressed IPv6 address (fd12:3456:789a:0:0:0:0:14 instead of fd12:3456:789a::14) is not canonical RFC 5952 text (rule 11): parsing alone is not enough.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "boot_id": "b3333333-3333-4333-8333-333333333333",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp5s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a:0:0:0:0:14"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a:0:0:0:0:14"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "fd12:3456:789a::/64"
+    ],
+    "routes": [
+     {
+      "prefix": "fd12:3456:789a::/64",
+      "interface": "enp5s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_format"
+   }
+  },
+  {
+   "name": "qa-address-ipv6-zone",
+   "description": "QA: an IPv6 address with a zone (fd12:3456:789a::14%enp5s0) is not canonical (no zone, rule 11), although Python's ipaddress parses it and prints it back unchanged.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "boot_id": "b3333333-3333-4333-8333-333333333333",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp5s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::14%enp5s0"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::14%enp5s0"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "fd12:3456:789a::/64"
+    ],
+    "routes": [
+     {
+      "prefix": "fd12:3456:789a::/64",
+      "interface": "enp5s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "address_format"
+   }
+  },
+  {
+   "name": "qa-prefix-just-outside-172-16-12",
+   "description": "QA: 172.32.0.0/16 lies just outside 172.16.0.0/12 (172.16.0.0-172.31.255.255): public, rule 7; a '172.' text or first-octet test is wrong.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "172.32.0.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "172.32.0.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "172.32.0.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "172.32.0.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "172.32.0.0/16"
+    ],
+    "routes": [
+     {
+      "prefix": "172.32.0.0/16",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine"
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_not_private"
+   }
+  }
+ ]
+}

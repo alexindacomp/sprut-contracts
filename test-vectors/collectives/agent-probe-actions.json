@@ -1,0 +1,1942 @@
+{
+ "description": "The agent side of NetworkProbe (docs/collectives.md section 4; references agent_probe_verdict and agent_probe_actions). own_plan: the agent's current NetworkPlan. Events: probe (a delivered NetworkProbe in JSON form, kind network_probe), attempt_command (prepare_attempt, start_attempt or abort_attempt delivered), tick. expected per event: listen (responders open on exactly the own tcpstore and gloo bind address and port until until_ms = delivery + listen_ms), refuse (the first failed rule of network.probe_violations; the agent reports reason_code NETWORK_PROBE_INVALID without results, never listens or probes), close (an attempt command closed open responders) or none; responders: the open responders after the event, or null. Any later NetworkProbe, valid or not, closes the previous round's responders first.",
+ "cases": [
+  {
+   "name": "cr1-prepare-closes-responders",
+   "description": "The coordinator evaluated the round early and sent PrepareAttempt 12 s after delivery: the responders close before the rank 0 TCPStore needs its port (CR-1).",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    },
+    {
+     "at_ms": 12000,
+     "event": "attempt_command",
+     "command": "prepare_attempt"
+    },
+    {
+     "at_ms": 20000,
+     "event": "tick"
+    }
+   ],
+   "expected": [
+    {
+     "action": "listen",
+     "responders": {
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "until_ms": 55000,
+      "listen": [
+       [
+        "192.168.1.11",
+        29500
+       ],
+       [
+        "192.168.1.11",
+        40000
+       ]
+      ]
+     }
+    },
+    {
+     "action": "close",
+     "responders": null
+    },
+    {
+     "action": "none",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "abort-closes-responders",
+   "description": "Any attempt command closes them, AbortAttempt too.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "attempt_command",
+     "command": "abort_attempt"
+    }
+   ],
+   "expected": [
+    {
+     "action": "listen",
+     "responders": {
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "until_ms": 55000,
+      "listen": [
+       [
+        "192.168.1.11",
+        29500
+       ],
+       [
+        "192.168.1.11",
+        40000
+       ]
+      ]
+     }
+    },
+    {
+     "action": "close",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "new-round-replaces-old",
+   "description": "A second NetworkProbe 30 s later replaces the first round's responders instead of colliding with them.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    },
+    {
+     "at_ms": 30000,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000002",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    },
+    {
+     "at_ms": 84999,
+     "event": "tick"
+    },
+    {
+     "at_ms": 85000,
+     "event": "tick"
+    }
+   ],
+   "expected": [
+    {
+     "action": "listen",
+     "responders": {
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "until_ms": 55000,
+      "listen": [
+       [
+        "192.168.1.11",
+        29500
+       ],
+       [
+        "192.168.1.11",
+        40000
+       ]
+      ]
+     }
+    },
+    {
+     "action": "listen",
+     "responders": {
+      "round_id": "c0000000-0000-4000-8000-000000000002",
+      "until_ms": 85000,
+      "listen": [
+       [
+        "192.168.1.11",
+        29500
+       ],
+       [
+        "192.168.1.11",
+        40000
+       ]
+      ]
+     }
+    },
+    {
+     "action": "none",
+     "responders": {
+      "round_id": "c0000000-0000-4000-8000-000000000002",
+      "until_ms": 85000,
+      "listen": [
+       [
+        "192.168.1.11",
+        29500
+       ],
+       [
+        "192.168.1.11",
+        40000
+       ]
+      ]
+     }
+    },
+    {
+     "action": "none",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "responders-expire",
+   "description": "Without a later command the responders close listen_ms after delivery.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    },
+    {
+     "at_ms": 54999,
+     "event": "tick"
+    },
+    {
+     "at_ms": 55000,
+     "event": "tick"
+    },
+    {
+     "at_ms": 60000,
+     "event": "attempt_command",
+     "command": "prepare_attempt"
+    }
+   ],
+   "expected": [
+    {
+     "action": "listen",
+     "responders": {
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "until_ms": 55000,
+      "listen": [
+       [
+        "192.168.1.11",
+        29500
+       ],
+       [
+        "192.168.1.11",
+        40000
+       ]
+      ]
+     }
+    },
+    {
+     "action": "none",
+     "responders": {
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "until_ms": 55000,
+      "listen": [
+       [
+        "192.168.1.11",
+        29500
+       ],
+       [
+        "192.168.1.11",
+        40000
+       ]
+      ]
+     }
+    },
+    {
+     "action": "none",
+     "responders": null
+    },
+    {
+     "action": "none",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "three-members",
+   "description": "T22 shape: two targets per other member.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222",
+       "33333333-3333-4333-8333-333333333333"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       },
+       {
+        "node_id": "33333333-3333-4333-8333-333333333333",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.13",
+        "port": 29500
+       },
+       {
+        "node_id": "33333333-3333-4333-8333-333333333333",
+        "purpose": "gloo",
+        "ip": "192.168.1.13",
+        "port": 40000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "listen",
+     "responders": {
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "until_ms": 55000,
+      "listen": [
+       [
+        "192.168.1.11",
+        29500
+       ],
+       [
+        "192.168.1.11",
+        40000
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "refused-probe-closes-previous",
+   "description": "A refused NetworkProbe still replaces the previous round: the old responders close.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000002",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 4000000000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "listen",
+     "responders": {
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "until_ms": 55000,
+      "listen": [
+       [
+        "192.168.1.11",
+        29500
+       ],
+       [
+        "192.168.1.11",
+        40000
+       ]
+      ]
+     }
+    },
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_timing",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "listen-unbounded",
+   "description": "listen_ms 4e9 would keep a listener open for weeks (SEC-2).",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 4000000000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_timing",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "timeout-not-registry",
+   "description": "probe_timeout_ms differs from limits.probe_timeout_ms.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 60000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_timing",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "receiver-not-member",
+   "description": "The round does not name the receiving node.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "22222222-2222-4222-8222-222222222222",
+       "33333333-3333-4333-8333-333333333333"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_members",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "members-unsorted",
+   "description": "members not ascending.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "22222222-2222-4222-8222-222222222222",
+       "11111111-1111-4111-8111-111111111111"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_members",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "target-missing",
+   "description": "The gloo target of N2 is missing.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_targets",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "target-is-receiver",
+   "description": "A target names the receiving node itself.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "11111111-1111-4111-8111-111111111111",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_targets",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "target-outside-own-prefixes",
+   "description": "A peer advertises an internal host outside the receiver's allowed_prefixes: probing it would make every member a port scanner (SEC-2).",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "10.0.0.50",
+        "port": 6379
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_target_address",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "target-public",
+   "description": "A public target address.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "198.51.100.20",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_target_address",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "target-not-canonical",
+   "description": "A target address in non-canonical text.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.001.012",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_target_address",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "target-privileged-port",
+   "description": "A target port below min_port.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 22
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     }
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_target_port",
+     "responders": null
+    }
+   ]
+  }
+ ]
+}

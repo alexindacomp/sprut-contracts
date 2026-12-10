@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/tensor-schema-vector.schema.json",
+  "title": "Tensor schema and first-message test vectors",
+  "description": "Format of test-vectors/collectives/tensor-schemas.json (0.10.0; docs/collectives.md section 5; references tensor_schema_verdict and hello_verdict). cases: an ordered tensor list and its verdict (offsets, total and tensor_schema_hash, or the first violated rule). hello_cases: each rank's first message read from the TCPStore (null: missing) and the verdict every rank computes.",
+  "type": "object",
+  "required": [
+    "description",
+    "cases",
+    "hello_cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "tensors",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tensors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/tensor"
+            }
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "tensors",
+                  "total_elements",
+                  "tensor_schema_hash"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "valid"
+                  },
+                  "tensors": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "offset",
+                        "elements"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "elements": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  },
+                  "total_elements": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "tensor_schema_hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "violation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "invalid"
+                  },
+                  "violation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "hello_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "hellos",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hellos": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/hello"
+                }
+              ]
+            },
+            "minItems": 2
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "hello_digest"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "ok"
+                  },
+                  "hello_digest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "reason_code",
+                  "rank",
+                  "field"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "abort"
+                  },
+                  "reason_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+                  },
+                  "rank": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "field": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "tensor": {
+      "type": "object",
+      "required": [
+        "name",
+        "dtype",
+        "shape"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "dtype": {
+          "type": "string"
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "hello": {
+      "type": "object",
+      "required": [
+        "kind",
+        "run_id",
+        "attempt_id",
+        "plan_digest",
+        "tensor_schema_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "trainer_hello"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "attempt_id": {
+          "type": "string"
+        },
+        "plan_digest": {
+          "type": "string"
+        },
+        "tensor_schema_hash": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

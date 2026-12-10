@@ -1,0 +1,153 @@
+{
+ "machine": "network_plan",
+ "description": "NetworkPlan acceptance (docs/collectives.md sections 3-4): only a passed network preflight from the other members' containers makes a plan ACCEPTED; a statically invalid plan is REJECTED and never probed; a new plan of the node supersedes the previous one.",
+ "sequences": [
+  {
+   "name": "accepted-after-preflight",
+   "expected": "allowed",
+   "path": [
+    "PROPOSED",
+    "VERIFYING",
+    "ACCEPTED"
+   ]
+  },
+  {
+   "name": "t28-unreachable-then-fixed",
+   "expected": "allowed",
+   "path": [
+    "PROPOSED",
+    "VERIFYING",
+    "UNREACHABLE",
+    "VERIFYING",
+    "ACCEPTED"
+   ]
+  },
+  {
+   "name": "accepted-reverified",
+   "expected": "allowed",
+   "path": [
+    "PROPOSED",
+    "VERIFYING",
+    "ACCEPTED",
+    "VERIFYING",
+    "ACCEPTED"
+   ]
+  },
+  {
+   "name": "replaced-by-new-plan",
+   "expected": "allowed",
+   "path": [
+    "PROPOSED",
+    "VERIFYING",
+    "ACCEPTED",
+    "SUPERSEDED"
+   ]
+  },
+  {
+   "name": "statically-invalid",
+   "expected": "allowed",
+   "path": [
+    "PROPOSED",
+    "REJECTED"
+   ]
+  },
+  {
+   "name": "accepted-without-preflight",
+   "expected": "rejected",
+   "path": [
+    "PROPOSED",
+    "ACCEPTED"
+   ]
+  },
+  {
+   "name": "rejected-plan-probed",
+   "expected": "rejected",
+   "path": [
+    "PROPOSED",
+    "REJECTED",
+    "VERIFYING"
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "from": "PROPOSED",
+   "to": "REJECTED",
+   "expected": "allowed"
+  },
+  {
+   "from": "PROPOSED",
+   "to": "VERIFYING",
+   "expected": "allowed"
+  },
+  {
+   "from": "PROPOSED",
+   "to": "SUPERSEDED",
+   "expected": "allowed"
+  },
+  {
+   "from": "VERIFYING",
+   "to": "ACCEPTED",
+   "expected": "allowed"
+  },
+  {
+   "from": "VERIFYING",
+   "to": "UNREACHABLE",
+   "expected": "allowed"
+  },
+  {
+   "from": "VERIFYING",
+   "to": "SUPERSEDED",
+   "expected": "allowed"
+  },
+  {
+   "from": "ACCEPTED",
+   "to": "VERIFYING",
+   "expected": "allowed"
+  },
+  {
+   "from": "ACCEPTED",
+   "to": "SUPERSEDED",
+   "expected": "allowed"
+  },
+  {
+   "from": "UNREACHABLE",
+   "to": "VERIFYING",
+   "expected": "allowed"
+  },
+  {
+   "from": "UNREACHABLE",
+   "to": "SUPERSEDED",
+   "expected": "allowed"
+  },
+  {
+   "from": "PROPOSED",
+   "to": "ACCEPTED",
+   "expected": "rejected",
+   "note": "only a preflight round accepts a plan"
+  },
+  {
+   "from": "UNREACHABLE",
+   "to": "ACCEPTED",
+   "expected": "rejected",
+   "note": "a new round (VERIFYING) is needed"
+  },
+  {
+   "from": "REJECTED",
+   "to": "VERIFYING",
+   "expected": "rejected",
+   "note": "the node reports a new plan instead"
+  },
+  {
+   "from": "SUPERSEDED",
+   "to": "ACCEPTED",
+   "expected": "rejected"
+  },
+  {
+   "from": "UNREACHABLE",
+   "to": "REJECTED",
+   "expected": "rejected",
+   "note": "static rules are checked only on PROPOSED"
+  }
+ ]
+}

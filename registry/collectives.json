@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "spec_refs": ["09-STAGE-2-COLLECTIVES", "02-ARCHITECTURE 3", "02-ARCHITECTURE 4", "03-CONTRACTS 2", "03-CONTRACTS 3", "03-CONTRACTS 4", "03-CONTRACTS 5", "CF66", "CR01", "Q14", "sprut-contracts docs/collectives.md"],
+  "limits": {
+    "max_world_size": 16,
+    "prepare_deadline_ms": 120000,
+    "run_deadline_ms": 600000,
+    "probe_timeout_ms": 2000,
+    "probe_retry_interval_ms": 1000,
+    "probe_window_ms": 30000,
+    "probe_listen_ms": 55000,
+    "probe_round_deadline_ms": 60000,
+    "trainer_stall_grace_ms": 5000,
+    "default_tcpstore_port": 29500
+  },
+  "timeouts": {
+    "store_connect_ms": {"min": 1000, "max": 60000, "default": 30000},
+    "process_group_init_ms": {"min": 1000, "max": 120000, "default": 60000},
+    "collective_ms": {"min": 1000, "max": 60000, "default": 60000},
+    "watchdog_kill_ms": {"min": 1000, "max": 90000, "default": 30000}
+  },
+  "smoke": {
+    "dtype": "float32",
+    "default_buffer_elements": [1, 128, 101770, 1000000],
+    "max_buffer_elements": 1000000,
+    "default_sequence_check_elements": 128,
+    "warmup_iterations": {"min": 1, "max": 100, "default": 10},
+    "measured_iterations": {"min": 100, "max": 1000, "default": 100},
+    "sequence_check_ops": {"min": 1000, "max": 10000, "default": 1000},
+    "smoke_result_violations": ["tensor_ops", "final_seq", "latencies", "buffer_growth", "sum_mismatch", "unflatten_mismatch"],
+    "latency_violations": ["payload_bytes", "warmup", "sample_count", "statistics", "wall_clock", "wire_source"],
+    "wire_counter_sources": ["interface_statistics"]
+  },
+  "tensor_schema": {
+    "dtypes": [{"dtype": "float32", "bytes": 4}],
+    "name_pattern": "^[A-Za-z_][A-Za-z0-9_.]{0,127}$",
+    "max_tensors": 1024,
+    "max_dims": 8,
+    "max_total_elements": 1000000,
+    "violations": ["tensor_count", "tensor_name", "tensor_name_duplicate", "tensor_dtype", "tensor_shape", "tensor_total"]
+  },
+  "store": {
+    "prefix": "sprut/{attempt_id}/",
+    "hello_key": "hello/{rank}",
+    "hello_checks": [
+      {"field": "attempt_id", "reason_code": "STALE_ATTEMPT"},
+      {"field": "run_id", "reason_code": "PLAN_CONFLICT"},
+      {"field": "plan_digest", "reason_code": "PLAN_CONFLICT"},
+      {"field": "tensor_schema_hash", "reason_code": "TENSOR_SCHEMA_MISMATCH"}
+    ],
+    "missing_hello_reason_code": "RENDEZVOUS_TIMEOUT"
+  },
+  "status_table": {
+    "dtype": "int64",
+    "reduce": "sum",
+    "fields": ["present", "seq", "op_kind", "dtype", "element_count", "status", "count"],
+    "op_kinds": [{"name": "none", "code": 0}, {"name": "all_reduce_sum", "code": 1}],
+    "dtypes": [{"name": "none", "code": 0}, {"name": "float32", "code": 1}],
+    "statuses": [
+      {"name": "ok", "code": 0, "reason_code": null},
+      {"name": "nonfinite", "code": 1, "reason_code": "NONFINITE_GRADIENT"},
+      {"name": "out_of_memory", "code": 2, "reason_code": "MEMORY_BUDGET"},
+      {"name": "error", "code": 3, "reason_code": "TRAINER_FAILED"}
+    ],
+    "mismatch_reason_code": "COLLECTIVE_SEQUENCE_MISMATCH",
+    "count_reason_code": "COUNT_MISMATCH"
+  },
+  "network": {
+    "backends": [
+      {"backend": "engine_linux", "capabilities_backend": "docker_engine", "wsl_networking_modes": ["unspecified"], "address_kinds": ["host", "container_bridge"]},
+      {"backend": "engine_wsl2", "capabilities_backend": "docker_engine_wsl2", "wsl_networking_modes": ["nat", "mirrored"], "address_kinds": ["host", "container_bridge", "wsl_vm"]}
+    ],
+    "purposes": ["control", "tcpstore", "gloo"],
+    "probed_purposes": ["tcpstore", "gloo"],
+    "min_port": 1024,
+    "interface_pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$",
+    "address_classes": [
+      {"class": "unspecified", "prefixes": ["0.0.0.0/32", "::/128"]},
+      {"class": "loopback", "prefixes": ["127.0.0.0/8", "::1/128"]},
+      {"class": "link_local", "prefixes": ["169.254.0.0/16", "fe80::/10"]},
+      {"class": "multicast", "prefixes": ["224.0.0.0/4", "ff00::/8"]},
+      {"class": "broadcast", "prefixes": ["255.255.255.255/32"]},
+      {"class": "ipv4_mapped", "prefixes": ["::ffff:0:0/96"]},
+      {"class": "private", "prefixes": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]}
+    ],
+    "probe_outcomes": ["reachable", "refused", "timeout", "no_route", "wrong_peer"],
+    "probe_protocol": {
+      "version": 1,
+      "encoding": "ascii",
+      "request": "sprut-probe 1 {round_id} {from_node_id} {to_node_id} {purpose} {port}\n",
+      "reply": "sprut-probe-ok 1 {round_id} {to_node_id}\n",
+      "max_line_bytes": 256
+    },
+    "probe_violations": [
+      {"violation": "probe_timing", "reason_code": "NETWORK_PROBE_INVALID", "description": "probe_timeout_ms, probe_window_ms or listen_ms differs from limits.probe_timeout_ms, probe_window_ms, probe_listen_ms.", "checked_by": ["coordinator", "agent"]},
+      {"violation": "probe_members", "reason_code": "NETWORK_PROBE_INVALID", "description": "members is not 2..limits.max_world_size strictly ascending canonical UUIDs, or does not contain the receiving node.", "checked_by": ["coordinator", "agent"]},
+      {"violation": "probe_targets", "reason_code": "NETWORK_PROBE_INVALID", "description": "targets is not exactly one target per (other member, tcpstore|gloo): a target names the receiver, a non-member, a purpose twice or misses one.", "checked_by": ["coordinator", "agent"]},
+      {"violation": "probe_target_address", "reason_code": "NETWORK_PROBE_INVALID", "description": "A target IP is not canonical, not of the address class private, or in none of the receiver's own allowed_prefixes.", "checked_by": ["coordinator", "agent"]},
+      {"violation": "probe_target_port", "reason_code": "NETWORK_PROBE_INVALID", "description": "A target port outside min_port..65535.", "checked_by": ["coordinator", "agent"]}
+    ],
+    "probe_rejection_reason_codes": ["NETWORK_PROBE_INVALID", "INTEGRITY_MISMATCH"],
+    "violations": [
+      {"violation": "schema_version", "reason_code": "VERSION_MISMATCH", "description": "schema_version is not 1."},
+      {"violation": "backend_mismatch", "reason_code": "NETWORK_PLAN_INVALID", "description": "The backend is unspecified or does not match NodeCapabilities.engine.backend (capabilities_backend)."},
+      {"violation": "wsl_mode_missing", "reason_code": "NETWORK_PLAN_INVALID", "description": "engine_wsl2 without an explicit wsl_networking_mode (nat or mirrored); there is no default (Q14)."},
+      {"violation": "wsl_mode_not_applicable", "reason_code": "NETWORK_PLAN_INVALID", "description": "A wsl_networking_mode the backend does not have (nat or mirrored on engine_linux)."},
+      {"violation": "interface_format", "reason_code": "NETWORK_PLAN_INVALID", "description": "gloo_interface does not match interface_pattern."},
+      {"violation": "prefix_invalid", "reason_code": "NETWORK_PLAN_INVALID", "description": "allowed_prefixes is empty, has a duplicate or an entry that is not a canonical CIDR prefix (network address, no host bits, no zone)."},
+      {"violation": "prefix_not_private", "reason_code": "NETWORK_PLAN_INVALID", "description": "An allowed prefix is not inside one prefix of the address class private."},
+      {"violation": "endpoint_missing", "reason_code": "NETWORK_PLAN_INVALID", "description": "No endpoint for one of the purposes control, tcpstore, gloo."},
+      {"violation": "endpoint_duplicate", "reason_code": "NETWORK_PLAN_INVALID", "description": "Two endpoints of one purpose, or an endpoint of an unspecified purpose."},
+      {"violation": "address_kind_invalid", "reason_code": "NETWORK_PLAN_INVALID", "description": "An advertised kind is unspecified; a kind the backend does not have (wsl_vm on engine_linux); a tcpstore or gloo endpoint without a bind kind; a control endpoint with a bind address."},
+      {"violation": "address_format", "reason_code": "NETWORK_PLAN_INVALID", "description": "An advertised address, or the bind address of tcpstore or gloo, is not a canonical IP text (or a control bind ip is not empty)."},
+      {"violation": "advertised_not_host", "reason_code": "NETWORK_PLAN_INVALID", "description": "The advertised address of tcpstore or gloo is not of kind host: a container_bridge or wsl_vm address is never advertised as reachable from another PC."},
+      {"violation": "address_not_private", "reason_code": "NETWORK_PLAN_INVALID", "description": "The advertised address of tcpstore or gloo is not of the address class private (public, loopback, link_local, unspecified, multicast, broadcast, ipv4_mapped); CF66."},
+      {"violation": "address_outside_prefixes", "reason_code": "NETWORK_PLAN_INVALID", "description": "The advertised address of tcpstore or gloo is in none of allowed_prefixes."},
+      {"violation": "gloo_bind_not_advertised", "reason_code": "NETWORK_PLAN_INVALID", "description": "The gloo bind address is not the advertised address of kind host: Gloo announces the address it binds, so a forwarded port cannot carry it."},
+      {"violation": "bind_not_private", "reason_code": "NETWORK_PLAN_INVALID", "description": "The bind address of tcpstore or gloo is not of the address class private (a wildcard 0.0.0.0 or ::, loopback, link_local, public, ...) or lies in none of allowed_prefixes. The trainer and the probe responder bind exactly this address, never a wildcard (CF66)."},
+      {"violation": "port_out_of_range", "reason_code": "NETWORK_PLAN_INVALID", "description": "control port outside 1..65535; tcpstore port outside min_port..65535; gloo not min_port <= port_range_first <= port <= port_range_last <= 65535; a port range on control or tcpstore."},
+      {"violation": "port_conflict", "reason_code": "NETWORK_PLAN_INVALID", "description": "The tcpstore port lies inside the gloo port range."},
+      {"violation": "route_invalid", "reason_code": "NETWORK_PLAN_INVALID", "description": "routes do not hold exactly one route per allowed prefix via gloo_interface, or a gateway is neither empty nor a canonical IP of the prefix's family."}
+    ]
+  },
+  "attempt_violations": [
+    {"violation": "schema_version", "reason_code": "VERSION_MISMATCH", "description": "schema_version is not 1.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "workload", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "The workload is not collective_smoke (S2).", "checked_by": ["coordinator", "agent"]},
+    {"violation": "identity", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "run_id, attempt_id or preflight_round_id is not a canonical lowercase UUID, or attempt_number or plan_version is 0.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "attempt_reused", "reason_code": "PLAN_CONFLICT", "description": "attempt_id is the attempt_id of an earlier attempt of the run.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "attempt_number_not_increasing", "reason_code": "PLAN_CONFLICT", "description": "attempt_number is not above every earlier attempt_number of the run.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "world_size", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "world_size is below 2, above limits.max_world_size or not the number of members.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "members_not_sorted", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "members are not strictly ascending by node_id.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "ranks_invalid", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "The ranks are not exactly 0 .. world_size-1 (a gap or a duplicate).", "checked_by": ["coordinator", "agent"]},
+    {"violation": "selected_device", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "A selected_device other than cpu (CPU Gloo in S2).", "checked_by": ["coordinator", "agent"]},
+    {"violation": "not_a_member", "reason_code": "PLAN_CONFLICT", "description": "Agent only: the receiving node is not a member of the plan.", "checked_by": ["agent"]},
+    {"violation": "preflight_not_passed", "reason_code": "PEER_UNREACHABLE", "description": "preflight_round_id does not name a passed network preflight round of exactly these members.", "checked_by": ["coordinator"]},
+    {"violation": "network_plan_not_accepted", "reason_code": "PEER_UNREACHABLE", "description": "A member's NetworkPlan is not ACCEPTED.", "checked_by": ["coordinator"]},
+    {"violation": "network_plan_mismatch", "reason_code": "PLAN_CONFLICT", "description": "A member's network_plan_hash is not the plan_hash of its ACCEPTED NetworkPlan.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "endpoint_conflict", "reason_code": "PLAN_CONFLICT", "description": "Two members advertise the same address and port (tcpstore or gloo probe port).", "checked_by": ["coordinator"]},
+    {"violation": "rendezvous_mismatch", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "rendezvous_ip/rendezvous_port is not rank 0's advertised tcpstore endpoint.", "checked_by": ["coordinator"]},
+    {"violation": "rendezvous_not_allowed", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "rendezvous_ip is not canonical, not of the address class private or in none of the allowed_prefixes of every member (the agent: of its own NetworkPlan), or rendezvous_port is outside min_port..65535.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "tensor_schema", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "The tensor schema breaks a rule of tensor_schema.violations.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "tensor_schema_hash", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "tensor_schema_hash is not the object_hash of the tensor schema.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "timeouts", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "A timeout outside its [min, max] in timeouts.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "smoke", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "buffer_elements empty, not strictly ascending, outside 1..max_buffer_elements or without the tensor schema's total element count; an iteration count outside its bounds; sequence_check_elements not one of buffer_elements.", "checked_by": ["coordinator", "agent"]}
+  ],
+  "failures": [
+    {"detected": "store_or_init_timeout", "reason_code": "RENDEZVOUS_TIMEOUT", "description": "The trainer did not connect to rank 0's TCPStore, did not read every rank's first message within store_connect_ms, or Gloo did not initialise within process_group_init_ms."},
+    {"detected": "local_schema_differs", "reason_code": "TENSOR_SCHEMA_MISMATCH", "description": "The trainer's own tensors do not hash to the plan's tensor_schema_hash (checked before its first message)."},
+    {"detected": "hello_attempt_differs", "reason_code": "STALE_ATTEMPT", "description": "A first message under this attempt's prefix names another attempt_id (store.hello_checks)."},
+    {"detected": "hello_plan_differs", "reason_code": "PLAN_CONFLICT", "description": "First messages name another run_id or plan digest (store.hello_checks)."},
+    {"detected": "hello_schema_differs", "reason_code": "TENSOR_SCHEMA_MISMATCH", "description": "First messages carry another tensor_schema_hash (store.hello_checks; T25)."},
+    {"detected": "collective_timeout", "reason_code": "COLLECTIVE_TIMEOUT", "description": "One collective did not finish within collective_ms (Gloo's timeout, or the agent saw no completed operation for collective_ms + trainer_stall_grace_ms)."},
+    {"detected": "peer_connection_lost", "reason_code": "PEER_UNREACHABLE", "description": "Gloo lost the connection to a peer during a collective (reset, closed)."},
+    {"detected": "status_table_mismatch", "reason_code": "COLLECTIVE_SEQUENCE_MISMATCH", "description": "The status table shows another sequence number or operation, or a rank's row is missing or doubled."},
+    {"detected": "status_nonfinite", "reason_code": "NONFINITE_GRADIENT", "description": "A rank reported status nonfinite."},
+    {"detected": "status_out_of_memory", "reason_code": "MEMORY_BUDGET", "description": "A rank reported status out_of_memory, or the trainer was killed by the kernel's OOM killer."},
+    {"detected": "status_error", "reason_code": "TRAINER_FAILED", "description": "A rank reported status error."},
+    {"detected": "count_mismatch", "reason_code": "COUNT_MISMATCH", "description": "The sum of the count column differs from the expected count."},
+    {"detected": "trainer_exited", "reason_code": "TRAINER_FAILED", "description": "The trainer process ended without a result and without an order of the agent (crash, signal)."}
+  ],
+  "rpcs": [
+    {"name": "ReportNetworkPlan", "caller": "node", "deadline": "rpc_deadline_ms", "retry": "idempotent"},
+    {"name": "ReportNetworkProbe", "caller": "node", "deadline": "rpc_deadline_ms", "retry": "idempotent"},
+    {"name": "ReportAttempt", "caller": "node", "deadline": "rpc_deadline_ms", "retry": "idempotent"}
+  ],
+  "bounds": {
+    "formats": {
+      "run_id": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "attempt_id": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "round_id": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "preflight_round_id": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "to_node_id": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "plan_hash": "^[0-9a-f]{64}$",
+      "network_plan_hash": "^[0-9a-f]{64}$",
+      "tensor_schema_hash": "^[0-9a-f]{64}$",
+      "plan_digest": "^[0-9a-f]{64}$"
+    },
+    "fields": [
+      {"field": "NetworkPlan.endpoints", "max_items": 3},
+      {"field": "NetworkPlan.allowed_prefixes", "max_items": 16},
+      {"field": "NetworkPlan.routes", "max_items": 16},
+      {"field": "NetworkProbe.members", "max_items": 16},
+      {"field": "NetworkProbe.targets", "max_items": 30},
+      {"field": "ReportNetworkProbeRequest.results", "max_items": 30},
+      {"field": "AttemptPlan.members", "max_items": 16},
+      {"field": "TensorSchema.tensors", "max_items": 1024},
+      {"field": "TensorSpec.shape", "max_items": 8},
+      {"field": "CollectiveSmoke.buffer_elements", "max_items": 8},
+      {"field": "SmokeResult.latencies", "max_items": 8},
+      {"field": "CollectiveLatency.samples_us", "max_items": 1000},
+      {"field": "TensorSpec.name", "max_bytes": 128},
+      {"field": "TensorSpec.dtype", "max_bytes": 16},
+      {"field": "ReportAttemptRequest.detail", "max_bytes": 1024, "max_code_points": 256},
+      {"field": "NetworkPlan.wsl_networking_mode", "unspecified_allowed": true},
+      {"field": "HeartbeatRequest.attempt_id", "empty_allowed": true}
+    ]
+  }
+}

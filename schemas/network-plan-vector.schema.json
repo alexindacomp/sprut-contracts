@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/network-plan-vector.schema.json",
+  "title": "NetworkPlan test vectors",
+  "description": "Format of test-vectors/collectives/network-plans.json (0.10.0, sprut-contracts#22; docs/collectives.md section 3; reference network_plan_verdict). plan: the JSON form of a NetworkPlan; context.engine_backend: NodeCapabilities.engine.backend of the reporting node; expected: PROPOSED with plan_hash, or REJECTED with reason_code and the first violated rule of registry/collectives.json network.violations.",
+  "type": "object",
+  "required": [
+    "description",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "plan",
+          "context",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plan": {
+            "$ref": "#/$defs/network_plan"
+          },
+          "context": {
+            "type": "object",
+            "required": [
+              "engine_backend"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "engine_backend": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+              }
+            }
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "state",
+                  "plan_hash"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "const": "PROPOSED"
+                  },
+                  "plan_hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "state",
+                  "reason_code",
+                  "violation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "const": "REJECTED"
+                  },
+                  "reason_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+                  },
+                  "violation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "address": {
+      "type": "object",
+      "required": [
+        "kind",
+        "ip"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "ip": {
+          "type": "string"
+        }
+      }
+    },
+    "endpoint": {
+      "type": "object",
+      "required": [
+        "purpose",
+        "advertised",
+        "bind",
+        "port",
+        "port_range_first",
+        "port_range_last"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "advertised": {
+          "$ref": "#/$defs/address"
+        },
+        "bind": {
+          "$ref": "#/$defs/address"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "port_range_first": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "port_range_last": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "route": {
+      "type": "object",
+      "required": [
+        "prefix",
+        "interface",
+        "gateway"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "prefix": {
+          "type": "string"
+        },
+        "interface": {
+          "type": "string"
+        },
+        "gateway": {
+          "type": "string"
+        }
+      }
+    },
+    "network_plan": {
+      "type": "object",
+      "required": [
+        "kind",
+        "schema_version",
+        "node_id",
+        "boot_id",
+        "backend",
+        "wsl_networking_mode",
+        "gloo_interface",
+        "endpoints",
+        "allowed_prefixes",
+        "routes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "network_plan"
+        },
+        "schema_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "node_id": {
+          "type": "string"
+        },
+        "boot_id": {
+          "type": "string"
+        },
+        "backend": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "wsl_networking_mode": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "gloo_interface": {
+          "type": "string"
+        },
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/endpoint"
+          }
+        },
+        "allowed_prefixes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/route"
+          }
+        }
+      }
+    }
+  }
+}

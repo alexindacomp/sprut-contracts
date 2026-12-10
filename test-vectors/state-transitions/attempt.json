@@ -1,0 +1,144 @@
+{
+ "machine": "attempt",
+ "description": "One attempt at the coordinator (docs/collectives.md section 7): every failure aborts the whole attempt; a retry is a new attempt with a new attempt_id; terminal states have no successors.",
+ "sequences": [
+  {
+   "name": "completes",
+   "expected": "allowed",
+   "path": [
+    "PLANNED",
+    "PREPARING",
+    "PREPARED",
+    "RUNNING",
+    "COMPLETED"
+   ]
+  },
+  {
+   "name": "fails-while-running",
+   "expected": "allowed",
+   "path": [
+    "PLANNED",
+    "PREPARING",
+    "PREPARED",
+    "RUNNING",
+    "ABORTING",
+    "ABORTED"
+   ]
+  },
+  {
+   "name": "rejected-at-prepare",
+   "expected": "allowed",
+   "path": [
+    "PLANNED",
+    "PREPARING",
+    "ABORTING",
+    "ABORTED"
+   ]
+  },
+  {
+   "name": "abandoned-before-commands",
+   "expected": "allowed",
+   "path": [
+    "PLANNED",
+    "ABORTED"
+   ]
+  },
+  {
+   "name": "retry-reuses-attempt",
+   "expected": "rejected",
+   "path": [
+    "PLANNED",
+    "PREPARING",
+    "PREPARED",
+    "RUNNING",
+    "ABORTING",
+    "ABORTED",
+    "PREPARING"
+   ]
+  },
+  {
+   "name": "start-before-prepared",
+   "expected": "rejected",
+   "path": [
+    "PLANNED",
+    "PREPARING",
+    "RUNNING"
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "from": "PLANNED",
+   "to": "PREPARING",
+   "expected": "allowed"
+  },
+  {
+   "from": "PLANNED",
+   "to": "ABORTED",
+   "expected": "allowed"
+  },
+  {
+   "from": "PREPARING",
+   "to": "PREPARED",
+   "expected": "allowed"
+  },
+  {
+   "from": "PREPARING",
+   "to": "ABORTING",
+   "expected": "allowed"
+  },
+  {
+   "from": "PREPARED",
+   "to": "RUNNING",
+   "expected": "allowed"
+  },
+  {
+   "from": "PREPARED",
+   "to": "ABORTING",
+   "expected": "allowed"
+  },
+  {
+   "from": "RUNNING",
+   "to": "COMPLETED",
+   "expected": "allowed"
+  },
+  {
+   "from": "RUNNING",
+   "to": "ABORTING",
+   "expected": "allowed"
+  },
+  {
+   "from": "ABORTING",
+   "to": "ABORTED",
+   "expected": "allowed"
+  },
+  {
+   "from": "ABORTED",
+   "to": "PREPARING",
+   "expected": "rejected",
+   "note": "a retry is a new attempt_id"
+  },
+  {
+   "from": "COMPLETED",
+   "to": "RUNNING",
+   "expected": "rejected"
+  },
+  {
+   "from": "RUNNING",
+   "to": "ABORTED",
+   "expected": "rejected",
+   "note": "the watchdog and the abort confirmations come first (ABORTING)"
+  },
+  {
+   "from": "PREPARING",
+   "to": "RUNNING",
+   "expected": "rejected"
+  },
+  {
+   "from": "ABORTING",
+   "to": "RUNNING",
+   "expected": "rejected",
+   "note": "a late report never resumes an aborting attempt"
+  }
+ ]
+}

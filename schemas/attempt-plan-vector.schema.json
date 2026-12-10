@@ -1,0 +1,563 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/attempt-plan-vector.schema.json",
+  "title": "AttemptPlan test vectors",
+  "description": "Format of test-vectors/collectives/attempt-plans.json (0.10.0; docs/collectives.md section 5; reference attempt_plan_verdict). plan: the JSON form of an AttemptPlan; context: the coordinator's records the context rules read. agent_cases (review round 1): the agent's static subset (checked_by agent) against its own node_id, plan_hash, allowed_prefixes and earlier attempts.",
+  "type": "object",
+  "required": [
+    "description",
+    "cases",
+    "agent_cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "plan",
+          "context",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plan": {
+            "$ref": "#/$defs/attempt_plan"
+          },
+          "context": {
+            "$ref": "#/$defs/context"
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "plan_digest",
+                  "store_prefix",
+                  "tensor_ops",
+                  "final_seq",
+                  "start_deadline_ms"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "valid"
+                  },
+                  "plan_digest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "store_prefix": {
+                    "type": "string"
+                  },
+                  "tensor_ops": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "final_seq": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "start_deadline_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "reason_code",
+                  "violation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "invalid"
+                  },
+                  "reason_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+                  },
+                  "violation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "agent_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "plan",
+          "agent",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plan": {
+            "$ref": "#/$defs/attempt_plan"
+          },
+          "agent": {
+            "type": "object",
+            "required": [
+              "node_id",
+              "plan_hash",
+              "allowed_prefixes",
+              "previous_attempts"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "node_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "plan_hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "allowed_prefixes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "previous_attempts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "attempt_id",
+                    "attempt_number"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "attempt_id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "attempt_number": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "plan_digest",
+                  "store_prefix",
+                  "tensor_ops",
+                  "final_seq",
+                  "start_deadline_ms"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "valid"
+                  },
+                  "plan_digest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "store_prefix": {
+                    "type": "string"
+                  },
+                  "tensor_ops": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "final_seq": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "start_deadline_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "reason_code",
+                  "violation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "invalid"
+                  },
+                  "reason_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+                  },
+                  "violation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "member": {
+      "type": "object",
+      "required": [
+        "node_id",
+        "rank",
+        "network_plan_hash",
+        "selected_device"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "type": "string"
+        },
+        "rank": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "network_plan_hash": {
+          "type": "string"
+        },
+        "selected_device": {
+          "type": "string"
+        }
+      }
+    },
+    "tensor": {
+      "type": "object",
+      "required": [
+        "name",
+        "dtype",
+        "shape"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "dtype": {
+          "type": "string"
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "smoke": {
+      "type": "object",
+      "required": [
+        "buffer_elements",
+        "warmup_iterations",
+        "measured_iterations",
+        "sequence_check_ops",
+        "sequence_check_elements"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "buffer_elements": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
+        },
+        "warmup_iterations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "measured_iterations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence_check_ops": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence_check_elements": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "attempt_plan": {
+      "type": "object",
+      "required": [
+        "kind",
+        "schema_version",
+        "run_id",
+        "attempt_id",
+        "attempt_number",
+        "plan_version",
+        "workload",
+        "world_size",
+        "members",
+        "rendezvous_ip",
+        "rendezvous_port",
+        "tensor_schema",
+        "tensor_schema_hash",
+        "timeouts",
+        "smoke",
+        "preflight_round_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "attempt_plan"
+        },
+        "schema_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "attempt_id": {
+          "type": "string"
+        },
+        "attempt_number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "plan_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "workload": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "world_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/member"
+          }
+        },
+        "rendezvous_ip": {
+          "type": "string"
+        },
+        "rendezvous_port": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tensor_schema": {
+          "type": "object",
+          "required": [
+            "tensors"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "tensors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/tensor"
+              }
+            }
+          }
+        },
+        "tensor_schema_hash": {
+          "type": "string"
+        },
+        "timeouts": {
+          "type": "object",
+          "required": [
+            "store_connect_ms",
+            "process_group_init_ms",
+            "collective_ms",
+            "watchdog_kill_ms"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "store_connect_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "process_group_init_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "collective_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "watchdog_kill_ms": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "smoke": {
+          "$ref": "#/$defs/smoke"
+        },
+        "preflight_round_id": {
+          "type": "string"
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "required": [
+        "previous_attempts",
+        "preflight_round",
+        "network_plans"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "previous_attempts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "attempt_id",
+              "attempt_number"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "attempt_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "attempt_number": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "preflight_round": {
+          "type": "object",
+          "required": [
+            "round_id",
+            "result",
+            "members"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "round_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "result": {
+              "enum": [
+                "passed",
+                "failed"
+              ]
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            }
+          }
+        },
+        "network_plans": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "state",
+              "plan_hash",
+              "allowed_prefixes",
+              "tcpstore",
+              "gloo"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "enum": [
+                  "PROPOSED",
+                  "VERIFYING",
+                  "ACCEPTED",
+                  "UNREACHABLE",
+                  "REJECTED",
+                  "SUPERSEDED"
+                ]
+              },
+              "plan_hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "allowed_prefixes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "tcpstore": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "gloo": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
