@@ -1,0 +1,14 @@
+{
+ "name": "object-hash-abort-attempt",
+ "description": "0.10.1 (sprut-contracts#23 CR-7): Command.digest of an AbortAttempt (docs/collectives.md 2 and 7): object_hash of its JSON form - kind abort_attempt, run_id, attempt_id and reason_code. AbortAttempt carries no plan digest.",
+ "operation": "object_hash",
+ "expected_kind": "abort_attempt",
+ "input": {
+  "kind": "abort_attempt",
+  "run_id": "a0000000-0000-4000-8000-000000000001",
+  "attempt_id": "a1000000-0000-4000-8000-000000000001",
+  "reason_code": "PEER_UNREACHABLE"
+ },
+ "canonical": "{\"attempt_id\":\"a1000000-0000-4000-8000-000000000001\",\"kind\":\"abort_attempt\",\"reason_code\":\"PEER_UNREACHABLE\",\"run_id\":\"a0000000-0000-4000-8000-000000000001\"}",
+ "sha256": "20f03e4e670d7f5a34bc1d587852cdc83e7dcc135ca02dee9cfaa8e2c8830215"
+}

@@ -105,7 +105,7 @@
     {"reason_code": "REQUEST_ID_CONFLICT", "grpc_code": "ALREADY_EXISTS", "message": "request id conflict",
      "when": "A request_id that is already known for this node with another digest."},
     {"reason_code": null, "grpc_code": "INVALID_ARGUMENT", "message": "invalid request",
-     "when": "A malformed request: a field outside bounds (counts, string bytes, code points, text_pattern, formats, integers above max_safe_integer in a digest form, an UNSPECIFIED enum, ProfileTask ranges), a report for a command never delivered to this node, fewer measured samples than min_measured_iterations in an ok or unstable profile."},
+     "when": "A malformed request: a field outside bounds (counts, string bytes, code points, text_pattern, formats, integers above max_safe_integer in a digest form, an UNSPECIFIED enum, ProfileTask ranges), a report for a command never delivered to this node, a COMPLETED attempt report without a SmokeResult that passes (docs/collectives.md 6.3), fewer measured samples than min_measured_iterations in an ok or unstable profile."},
     {"reason_code": null, "grpc_code": "RESOURCE_EXHAUSTED", "message": "message too large",
      "when": "A message above limits.max_message_bytes."}
   ]

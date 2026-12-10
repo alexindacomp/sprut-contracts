@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/attempt-scenario-vector.schema.json",
   "title": "Attempt lifecycle scenario vectors",
-  "description": "Format of test-vectors/collectives/attempt-scenarios.json (0.10.0; docs/collectives.md section 7; reference AttemptModel). A scenario is one attempt of members on a fake monotonic clock; every event names its expected state, first reason code, the commands it queued and, for a report, the outcome.",
+  "description": "Format of test-vectors/collectives/attempt-scenarios.json (0.10.0; docs/collectives.md section 7; reference AttemptModel). A scenario is one attempt of members on a fake monotonic clock; every event names its expected state, first reason code, the commands it queued and, for a report, the outcome. 0.10.1 review round 1 (SEC-1, SEC-2, CR-16): smoke is the AttemptPlan's CollectiveSmoke; a deliver event is a PollCommands of the node and gives the outcome delivered, redelivered (the same command again, at-least-once) or none and the command handed out; a report needs its command delivered to the node; a COMPLETED report carries a SmokeResult that passes smoke_result_verdict.",
   "type": "object",
   "required": [
     "description",
@@ -26,6 +26,7 @@
           "plan_digest",
           "previous_attempt_ids",
           "timeouts",
+          "smoke",
           "events"
         ],
         "additionalProperties": false,
@@ -89,6 +90,9 @@
               }
             }
           },
+          "smoke": {
+            "$ref": "#/$defs/smoke"
+          },
           "events": {
             "type": "array",
             "items": {
@@ -102,6 +106,90 @@
     }
   },
   "$defs": {
+    "smoke": {
+      "type": "object",
+      "required": [
+        "buffer_elements",
+        "warmup_iterations",
+        "measured_iterations",
+        "sequence_check_ops",
+        "sequence_check_elements"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "buffer_elements": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
+        },
+        "warmup_iterations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "measured_iterations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence_check_ops": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence_check_elements": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "smoke_result": {
+      "type": "object",
+      "required": [
+        "latency_elements",
+        "tensor_ops",
+        "final_seq",
+        "buffer_bytes_before",
+        "buffer_bytes_after",
+        "sum_mismatches",
+        "unflatten_mismatches"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "latency_elements": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "tensor_ops": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "final_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "buffer_bytes_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "buffer_bytes_after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sum_mismatches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unflatten_mismatches": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "description": "SmokeResult of a COMPLETED report in the JSON form of collective-checks.json smoke_result_cases (latency_elements = the elements of latencies, in order)."
+    },
     "expected": {
       "type": "object",
       "required": [
@@ -149,7 +237,25 @@
             "recorded",
             "duplicate",
             "stale",
-            "invalid"
+            "invalid",
+            "delivered",
+            "redelivered",
+            "none"
+          ]
+        },
+        "command": {
+          "description": "deliver only: the command handed out (the node's outstanding command of the attempt), or null.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "prepare_attempt",
+                "start_attempt",
+                "abort_attempt"
+              ]
+            }
           ]
         }
       }
@@ -214,6 +320,7 @@
             "node_id",
             "attempt_id",
             "status",
+            "plan_digest",
             "expected"
           ],
           "additionalProperties": false,
@@ -248,10 +355,51 @@
               "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
             },
             "plan_digest": {
-              "type": "string"
+              "description": "ReportAttemptRequest.plan_digest as sent: the attempt's digest, or empty (0.10.1, sprut-contracts#25: legal only on ABORTED from a node with no other recorded report of the attempt).",
+              "type": "string",
+              "pattern": "^([0-9a-f]{64})?$"
+            },
+            "smoke": {
+              "$ref": "#/$defs/smoke_result"
             },
             "expected": {
               "$ref": "#/$defs/expected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "node_id",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "deliver"
+            },
+            "node_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "expected": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/expected"
+                },
+                {
+                  "required": [
+                    "outcome",
+                    "command"
+                  ]
+                }
+              ]
             }
           }
         }

@@ -1,0 +1,342 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/preflight-round-vector.schema.json",
+  "title": "Network preflight round scenario vectors",
+  "description": "Format of test-vectors/collectives/preflight-rounds.json (0.10.1, sprut-contracts#23 QA-2; docs/collectives.md section 4; reference PreflightRoundModel). A scenario is the coordinator's preflight rounds over a set of nodes on a fake monotonic clock. plans: the state of each node's current NetworkPlan at the start. Events: queue (a round: sorted members and one NetworkProbe request_id per member, in member order), deliver (PollCommands hands the node the NetworkProbe of its latest round: delivered the first time, redelivered with the same request_id on every later poll while the round is open and the node's report is not recorded, none otherwise; 0.10.1 review round 1, CR-16), report (ReportNetworkProbe: request_id, round_id, results, optional refusal reason_code), plan_changed (the node reported a new NetworkPlan), version_changed (the coordinator's version, or with node_id that node's worker version), tick. expected: the outcome of a queue, deliver or report, the plan state of every node and the state of every round (open, passed, failed).",
+  "type": "object",
+  "required": [
+    "description",
+    "scenarios"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "plans",
+          "events"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plans": {
+            "type": "object",
+            "additionalProperties": {
+              "enum": [
+                "PROPOSED",
+                "ACCEPTED",
+                "UNREACHABLE",
+                "VERIFYING",
+                "REJECTED",
+                "SUPERSEDED"
+              ]
+            }
+          },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/event"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "expected": {
+      "type": "object",
+      "required": [
+        "plans",
+        "rounds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "queued",
+            "invalid_round",
+            "plan_not_ready",
+            "refused_before",
+            "delivered",
+            "redelivered",
+            "none",
+            "recorded",
+            "duplicate",
+            "late",
+            "stale",
+            "invalid"
+          ]
+        },
+        "plans": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "PROPOSED",
+              "ACCEPTED",
+              "UNREACHABLE",
+              "VERIFYING",
+              "REJECTED",
+              "SUPERSEDED"
+            ]
+          }
+        },
+        "rounds": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "open",
+              "passed",
+              "failed"
+            ]
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": [
+        "to_node_id",
+        "purpose",
+        "outcome",
+        "rtt_us"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "to_node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "purpose": {
+          "enum": [
+            "tcpstore",
+            "gloo",
+            "control",
+            "unspecified"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "reachable",
+            "refused",
+            "timeout",
+            "no_route",
+            "wrong_peer",
+            "unspecified"
+          ]
+        },
+        "rtt_us": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "round_id",
+            "members",
+            "request_ids",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "queue"
+            },
+            "round_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "request_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+              }
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "node_id",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "deliver"
+            },
+            "node_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "node_id",
+            "request_id",
+            "round_id",
+            "results",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "report"
+            },
+            "node_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "request_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+            },
+            "round_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "results": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/result"
+              }
+            },
+            "reason_code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "node_id",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "plan_changed"
+            },
+            "node_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "version_changed"
+            },
+            "node_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "const": "tick"
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

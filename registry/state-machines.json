@@ -453,7 +453,7 @@
         {"from": "PLANNED", "to": "ABORTED", "note": "abandoned by the coordinator before any command was queued (a member's network plan superseded: PLAN_CONFLICT; no operator cancel in S2)"},
         {"from": "PREPARING", "to": "PREPARED", "note": "every member reported PREPARED with the plan digest; StartAttempt queued"},
         {"from": "PREPARING", "to": "ABORTING", "note": "REJECTED, FAILED, another plan digest, prepare deadline, lost node or a member's superseded network plan"},
-        {"from": "PREPARED", "to": "RUNNING", "note": "every member reported STARTED (the process group formed)"},
+        {"from": "PREPARED", "to": "RUNNING", "note": "every member reported STARTED (reported, or implied by COMPLETED; RUNNING->COMPLETED may follow in the same call); the process group formed"},
         {"from": "PREPARED", "to": "ABORTING", "note": "FAILED (e.g. RENDEZVOUS_TIMEOUT, TENSOR_SCHEMA_MISMATCH), start deadline, lost node or a member's superseded network plan"},
         {"from": "RUNNING", "to": "COMPLETED", "note": "every member reported COMPLETED"},
         {"from": "RUNNING", "to": "ABORTING", "note": "FAILED (e.g. COLLECTIVE_TIMEOUT, PEER_UNREACHABLE), run deadline, lost node or a member's superseded network plan"},

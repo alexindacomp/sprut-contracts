@@ -437,6 +437,41 @@
     "string": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "expected": "invalid"
+  },
+  {
+   "name": "network-address-kind-unspecified",
+   "field": "NetworkAddress.kind",
+   "value": {
+    "enum": "ADDRESS_KIND_UNSPECIFIED"
+   },
+   "expected": "valid",
+   "note": "0.10.1 (#25): the control endpoint's bind kind; static rule 10 (address_kind_invalid) refuses it on every other address"
+  },
+  {
+   "name": "report-attempt-digest-empty",
+   "field": "ReportAttemptRequest.plan_digest",
+   "value": {
+    "string": ""
+   },
+   "expected": "valid",
+   "note": "0.10.1 (#25): ABORTED of an attempt the node never received; any other empty digest is refused by the attempt rules (docs/collectives.md 7.2)"
+  },
+  {
+   "name": "report-attempt-digest-short",
+   "field": "ReportAttemptRequest.plan_digest",
+   "value": {
+    "string": "7c6aca9c"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "start-attempt-digest-empty",
+   "field": "StartAttempt.plan_digest",
+   "value": {
+    "string": ""
+   },
+   "expected": "invalid",
+   "note": "0.10.1: empty_allowed belongs to ReportAttemptRequest.plan_digest only, not to every field named plan_digest"
   }
  ]
 }

@@ -1,0 +1,33 @@
+{
+ "name": "object-hash-network-probe",
+ "description": "0.10.1 (sprut-contracts#23 CR-7): Command.digest of a NetworkProbe (docs/collectives.md 2 and 4) for receiver 11111111-...: object_hash of its JSON form - kind network_probe and every NetworkProbe field by its Protobuf name; targets are ProbeTarget objects with all four fields in the coordinator's order (enums as lowercase names: purpose tcpstore, gloo).",
+ "operation": "object_hash",
+ "expected_kind": "network_probe",
+ "input": {
+  "kind": "network_probe",
+  "round_id": "e1000000-0000-4000-8000-000000000001",
+  "members": [
+   "11111111-1111-4111-8111-111111111111",
+   "22222222-2222-4222-8222-222222222222"
+  ],
+  "targets": [
+   {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "purpose": "tcpstore",
+    "ip": "192.168.1.12",
+    "port": 29500
+   },
+   {
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "purpose": "gloo",
+    "ip": "192.168.1.12",
+    "port": 40000
+   }
+  ],
+  "probe_timeout_ms": 2000,
+  "probe_window_ms": 30000,
+  "listen_ms": 55000
+ },
+ "canonical": "{\"kind\":\"network_probe\",\"listen_ms\":55000,\"members\":[\"11111111-1111-4111-8111-111111111111\",\"22222222-2222-4222-8222-222222222222\"],\"probe_timeout_ms\":2000,\"probe_window_ms\":30000,\"round_id\":\"e1000000-0000-4000-8000-000000000001\",\"targets\":[{\"ip\":\"192.168.1.12\",\"node_id\":\"22222222-2222-4222-8222-222222222222\",\"port\":29500,\"purpose\":\"tcpstore\"},{\"ip\":\"192.168.1.12\",\"node_id\":\"22222222-2222-4222-8222-222222222222\",\"port\":40000,\"purpose\":\"gloo\"}]}",
+ "sha256": "2420620be9f3653bb4e9fb95061493cd0b7717950947feee909bbcc264af6546"
+}

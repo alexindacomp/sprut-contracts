@@ -384,7 +384,7 @@
   },
   {
    "name": "rank-0-short-buffer",
-   "description": "Rank 0's buffer holds 127 elements instead of 128.",
+   "description": "Rank 0's buffer holds 127 elements instead of 128 (0.10.1, QA-3: checked per row, the first wrong row names the rank).",
    "rows": [
     [
      1,
@@ -409,7 +409,87 @@
    "expected": {
     "result": "abort",
     "reason_code": "COUNT_MISMATCH",
-    "rank": null,
+    "rank": 0,
+    "field": "count"
+   }
+  },
+  {
+   "name": "qa-counts-cancel-out",
+   "description": "0.10.1 (#23 QA-3): rank 0 counts 129, rank 1 127; the sum is the expected 256, but every row is visible after the all_reduce and rank 0's row is wrong.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     129
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     127
+    ]
+   ],
+   "expected_count": 256,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COUNT_MISMATCH",
+    "rank": 0,
+    "field": "count"
+   }
+  },
+  {
+   "name": "sec-count-product-wraps-int64",
+   "description": "0.10.1 review round 1 (SEC-4): four ranks guard 128 elements (expected_count 512); rank 1's count is 128 + 2^62. In int64, 4 x count wraps to 512, so a multiplying check would pass it. The rule divides: expected_count % world_size == 0 and count == expected_count / world_size; rank 1 is wrong.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     4611686018427388032
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ]
+   ],
+   "expected_count": 512,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COUNT_MISMATCH",
+    "rank": 1,
     "field": "count"
    }
   },
@@ -544,6 +624,86 @@
     "reason_code": "TRAINER_FAILED",
     "rank": 1,
     "field": "status"
+   }
+  },
+  {
+   "name": "qa-count-not-divisible-by-world-size",
+   "description": "QA 0.10.1 review round 1 (SEC-4, #23 QA-3, T22): three ranks each count 128, but expected_count 385 is not a multiple of world_size 3. Truncating division gives 128 and would pass every row; the rule also requires expected_count % world_size == 0, so the first row (rank 0) is COUNT_MISMATCH.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ]
+   ],
+   "expected_count": 385,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COUNT_MISMATCH",
+    "rank": 0,
+    "field": "count"
+   }
+  },
+  {
+   "name": "qa-count-wrong-on-last-rank",
+   "description": "QA 0.10.1 (#23 QA-3, T22): only rank 2 of three counts 127 (expected_count 384 = 3 x 128): the verdict names rank 2, the first wrong row.",
+   "rows": [
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     128
+    ],
+    [
+     1,
+     7,
+     1,
+     1,
+     128,
+     0,
+     127
+    ]
+   ],
+   "expected_count": 384,
+   "expected": {
+    "result": "abort",
+    "reason_code": "COUNT_MISMATCH",
+    "rank": 2,
+    "field": "count"
    }
   }
  ],

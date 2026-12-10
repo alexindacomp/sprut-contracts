@@ -1,5 +1,228 @@
 # Changelog
 
+## 0.10.1 — S2 contract gaps: kind and digest bounds, COMPLETED in PREPARED, IPv4-mapped addresses, per-row counts, preflight round model, report delivery binding
+
+PATCH for sprut-contracts#25 and the non-blocking items of sprut-contracts#23
+that need no owner decision. **No Protobuf change** (no file under `proto/`
+changes; `buf breaking` against v0.10.0 is clean), no new message,
+field, reason code, state or transition. The fixes live in
+`registry/collectives.json` (bounds, two descriptions), the vector schemas,
+`tools/validate.py` and `docs/collectives.md`. Owner questions stay in
+sprut-contracts#24; non-blocking review items in sprut-contracts#26.
+
+### Bounds (#25)
+
+- **`NetworkAddress.kind` `unspecified_allowed`** (#25 item 1). Rule 10
+  requires the control endpoint's bind kind to be `unspecified`, so under
+  0.10.0 no valid NetworkPlan passed the bounds. The bound now lets
+  UNSPECIFIED through; rule 10 `address_kind_invalid` still refuses it on every
+  advertised address and on the `tcpstore` and `gloo` binds (checked; vectors
+  `kind-unspecified-*`).
+- **`ReportAttemptRequest.plan_digest` `empty_allowed`** (#25 item 2).
+  AbortAttempt carries no plan digest, so the agent cannot copy one from it;
+  the empty value is the option the existing contract supports. Empty is
+  legal only on ABORTED from a node of which the coordinator recorded no
+  PREPARED, REJECTED, STARTED, FAILED or COMPLETED report of the attempt;
+  every other empty digest is INVALID_ARGUMENT (docs §7.2, AttemptModel).
+  `StartAttempt.plan_digest` stays non-empty (`empty_allowed` is per field).
+- The validator walks every PROPOSED NetworkPlan vector, every eligibility
+  candidate plan and every digest vector input through the bounds, so a valid
+  vector that no implementation could receive is an error.
+
+### Attempt lifecycle (#23 CR-6)
+
+COMPLETED while the attempt is PREPARED (a STARTED delayed by retries) is
+recorded and implies STARTED for that node; the attempt moves to RUNNING
+when every member started (reported or implied) and to COMPLETED in the same
+call when every member completed. A later STARTED from that node is a
+`duplicate`. FAILED was already accepted in PREPARED.
+
+### Attempt reports bound to delivered commands (review round 1 SEC-1, SEC-2, SEC-7, CR-16, CR-18)
+
+- **Delivery binding (SEC-1).** A ReportAttempt must answer a command of the
+  attempt delivered at least once to the certificate's node, of the kind its
+  status answers (PREPARED/REJECTED: PrepareAttempt; STARTED/COMPLETED:
+  StartAttempt; FAILED: PrepareAttempt or StartAttempt; ABORTED:
+  AbortAttempt), else INVALID_ARGUMENT (existing `rpc_errors` entry). So the
+  CR-6 rule cannot be driven by a bare claim: COMPLETED without a delivered
+  StartAttempt no longer moves PREPARED -> RUNNING -> COMPLETED. Report order
+  (docs §7.2): member, attempt, delivery, reason code, smoke, empty digest,
+  duplicate, state.
+- **At-least-once delivery (CR-16).** Every PollCommands hands out the
+  node's outstanding command again (same request_id) until its report is
+  recorded or the attempt ends; the same for NetworkProbe while the round is
+  open and the node has not reported (`PreflightRoundModel` gave `none` on
+  the second poll, contradicting §9 and docs/node-registry.md §6).
+- **COMPLETED needs a passing SmokeResult (SEC-2).** A COMPLETED report
+  without `smoke`, or with one failing `smoke_result_verdict` against the
+  plan, is INVALID_ARGUMENT; the agent reports such a result as FAILED
+  TRAINER_FAILED (no new reason code). `rpc_errors` INVALID_ARGUMENT `when`
+  names it.
+- **ABORTED only after the trainer is stopped (SEC-7)**, docs §7.1/§7.2.
+- `attempt` machine note PREPARED -> RUNNING: STARTED reported or implied by
+  COMPLETED; RUNNING -> COMPLETED may follow in the same call (CR-18).
+- **Changed expectations:** `plan-superseded-before-prepare` event 3 (a
+  report for an attempt abandoned in PLANNED, no command ever delivered) is
+  `invalid` instead of `stale`; `round-passed-duplicates-and-invalid` event at
+  300 ms is `redelivered` instead of `none`. Every other existing outcome is
+  unchanged; existing attempt scenarios gained the deliver events their
+  reports need and a passing `smoke` on every COMPLETED.
+
+### Network preflight (#23 CR-14, CR-15, SEC-5, SEC-6, QA-2)
+
+- `preflight_round_verdict` `invalid_round` also requires canonical
+  lowercase UUID members, like the agent's `probe_members` (CR-15).
+- Docs §4: eligibility is not transitive with overlapping prefixes; the
+  coordinator chooses the member sets and each set must pass (CR-14).
+- Docs §4: a report's request_id/round_id must be a NetworkProbe delivered to
+  the certificate's node, else INVALID_ARGUMENT (existing `rpc_errors`
+  entry); a single-sided false `refused` marks honest peers UNREACHABLE
+  (recorded ambiguity); advertised addresses and `allowed_prefixes` are
+  claims, not proofs. Rate limit, penalty and minimum prefix length: #24.
+- New reference `PreflightRoundModel` on a fake clock (QA-2): report outcomes
+  `recorded` / `duplicate` / `late` / `stale` / INVALID_ARGUMENT in a fixed
+  order, evaluation when all reported or at the deadline, and the
+  no-re-queue rule of a refused member set until a plan or version change.
+  Only what §4 already states; no new policy. The replacement sentence is
+  limited to rounds without a plan change; a NetworkPlan superseded during an
+  open round is an owner question (CR-17, §10 and #24).
+
+### Addresses (#23 QA-1)
+
+An IPv4-mapped IPv6 address (`::ffff:0:0/96`) is never canonical in any
+notation (it aliases an IPv4 host), and neither is a prefix whose network
+address is IPv4-mapped: rule 11 (`address_format`) refuses it. Chosen over
+RFC 5952 §5 mixed notation because rules 13 and 16 already refuse the
+`ipv4_mapped` class, so nothing loosens and no text form has to be agreed.
+`canonical_ip` formats RFC 5952 itself and no longer depends on the Python
+version.
+
+### Status/count (#23 QA-3)
+
+Rule 4 of §6.2 is checked per row: every row's `count` equals the guarded
+`element_count`; the first wrong row names the rank. Every row is visible
+after the all_reduce (rank r writes only row r), so cancelling +1/−1 counts
+no longer pass. **Changed expectation:** `rank-0-short-buffer` now gives
+`rank` 0 instead of null. The `count_mismatch` failure description changes
+accordingly. The row check divides and never multiplies:
+`expected_count % world_size == 0 && count == expected_count / world_size`,
+because count x world_size wraps in int64 (review round 1, SEC-4; vector
+`sec-count-product-wraps-int64`).
+
+### Owner questions added to docs §10 (review round 1, CR-17)
+
+(a) a NetworkPlan superseded during an open round; (b) an agent restarted
+after PREPARED loses the digest, so its empty-digest ABORTED is refused and
+ABORTING waits the full deadline; (c) a non-empty digest on a status other
+than PREPARED is not compared to the attempt digest.
+
+### Docs only (#23 CR-7, QR-1, QR-2)
+
+- §2: digest vectors for every command kind (CR-7). The empty-digest
+  bound uses the §7.2 wording (review round 1, CR-23).
+- §5.3: first-message comparison order: missing keys first, then ranks
+  ascending, fields in `hello_checks` order; the first difference decides
+  (QR-1).
+- `qa-port-bounds-inclusive` description names the gloo endpoint's port
+  (QR-2).
+
+### Vectors
+
+- `collectives/network-plans.json` 69 (+16: five `kind-unspecified-*`, two
+  `ipv4-mapped-*`, and qa's nine `qa-ipv4-mapped-prefix-*` / `qa-ipv6-*` RFC 5952
+  corner cases: leading zeros, equal zero runs, longest run, single zero group); `network-preflight.json` 19 (+1 `member-id-not-canonical`)
+  + 5 eligibility; `collective-checks.json` 21 status (+4
+  `qa-counts-cancel-out`, `sec-count-product-wraps-int64`,
+  `qa-count-not-divisible-by-world-size`, `qa-count-wrong-on-last-rank`);
+  `attempt-scenarios.json` 28 (+13: `abort-unprepared-empty-digest`,
+  `empty-digest-refused`, `completed-before-started`,
+  `all-completed-without-started`, and review round 1
+  `completed-without-start-delivered`, `report-before-delivery-refused`,
+  `commands-redelivered-until-report`, `completed-smoke-required`, and qa's
+  `qa-empty-digest-after-failed-only`, `qa-abort-preempts-undelivered-start`,
+  `qa-failed-answers-prepare-in-prepared`, `qa-completed-in-prepared-then-failed`,
+  `qa-completed-in-prepared-rendezvous-timeout`); every
+  report event now states its `plan_digest` (required by the schema, values
+  unchanged in meaning); every scenario states the plan's `smoke`, every
+  COMPLETED report its SmokeResult, and `deliver` events (outcome
+  `delivered` / `redelivered` / `none` and the command) precede the reports
+  that need them; `request-limits.json` 58 (+4).
+- New `collectives/preflight-rounds.json`: 6 scenarios, 77 events (with qa's
+  `qa-round-replaced-per-node`, `qa-round-late-refusal-not-counted`)
+  (schema `preflight-round-vector.schema.json`; deliver outcome
+  `redelivered`).
+- New `canonical-json/object-hash-network-probe.json`,
+  `object-hash-start-attempt.json`, `object-hash-abort-attempt.json`.
+- `network-preflight-vector.schema.json`: member ids are any string, so a
+  non-canonical id can be a vector.
+
+### Validator
+
+validate: 3128 checks (was 2751), 79 reason codes, 7 state machines;
+self-test: 598 mutations (was 551). New mutations break each fix: the
+kind bound, the bounds walk, the empty-digest rule (both directions),
+CR-6, CR-7, CR-15, QA-1 (switch and the version-dependent `str()`), QA-3
+and the round model (re-queue, stale, duplicate order, delivery check);
+review round 1: a report without its delivered command, any delivered
+command satisfying any report, COMPLETED without or with a failing
+SmokeResult, the int64 product, deliver-once (NetworkProbe and attempt
+commands) and redelivery after the report. New coverage checks: every
+status refused without its command (COMPLETED also after only
+PrepareAttempt), delivered/redelivered/none, smoke absent/failing, a count
+that wraps int64. qa: 18 more mutations (report order variants, empty digest
+judged by deliveries instead of recorded reports, PREPARED deadline restarted
+by progress, round late/stale per node, re-queue after a failed round without
+refusal, IPv6 compression and leading zeros, IPv4-mapped prefix unmapped,
+truncating division, count checked on some ranks only).
+
+### Mirror
+
+**sprut-coordinator (Go).** Pin v0.10.1. Drop the `NetworkAddress.kind`
+exemption (marked #24): the bound now admits UNSPECIFIED and rule 10 refuses
+it elsewhere. Accept an empty `ReportAttemptRequest.plan_digest` only on
+ABORTED from a node with no other recorded report of the attempt; INVALID_ARGUMENT
+otherwise. Accept COMPLETED in PREPARED as implying STARTED (late STARTED =
+duplicate). `invalid_round` for non-canonical member ids (CR-15). Refuse
+IPv4-mapped addresses and prefixes explicitly (`Is4In6()`), not by text.
+Such plans now fail `address_format` (rule 11) instead of
+`address_not_private`, so the diagnostic shown for them changes. Check the
+report order of `preflight-rounds.json`. Replay the new vectors. Review
+round 1: bind every ReportAttempt to a command of the attempt delivered to
+the certificate's node, of the kind its status answers (SEC-1; record the
+delivery durably before sending the PollCommandsResponse); check the report
+order member, attempt, delivery, reason code, smoke, empty digest,
+duplicate, state; refuse COMPLETED without a SmokeResult passing
+`smoke_result_verdict` against the plan (SEC-2); redeliver the outstanding
+command (attempt commands and NetworkProbe) with the same request_id on every
+poll until its report is recorded, the round is evaluated or the attempt
+ends (CR-16); status/count is checked per row by division, never
+`count*W` (SEC-4: int64 wrap).
+
+**sprut-worker (Python agent and trainer).** Agent: send the attempt's
+digest in every ReportAttempt; an empty `plan_digest` only when confirming
+ABORTED for an attempt it never received a PrepareAttempt or StartAttempt
+for. Keep sending STARTED before COMPLETED (the coordinator now tolerates the
+reverse arrival). Use the reference's `canonical_ip` (IPv4-mapped refused;
+RFC 5952 without relying on `str()`). Never advertise an IPv4-mapped address:
+dual-stack sockets and `getsockname` can return `::ffff:a.b.c.d`; take the
+IPv4 form. Trainer: COUNT_MISMATCH per row, first wrong rank, checked as
+`expected_count % world_size == 0 and count == expected_count // world_size`
+(never `count * world_size`: the int64 table wraps, SEC-4); first-message
+comparison order of §5.3. Check the three new digest vectors. Review round 1:
+report only commands received, with the `request_id` of the command answered
+(SEC-1); check the SmokeResult with `smoke_result_verdict` before reporting:
+COMPLETED with `smoke` only when it passes, else FAILED TRAINER_FAILED with
+the violations in `detail` (SEC-2); send ABORTED only after the trainer's
+process group is gone (SEC-7); treat a redelivered command (same request_id
+and digest) as a repeat: no new trainer, no responder restart (CR-16).
+
+**sprut-client-linux (Go).** Bump the submodule. No CLI, exit code, event or
+bootstrap change; no new reason code. If it reads `collectives/` or the
+canonical-json vectors in conformance tests, pick up the new files.
+
+**sprut-client-windows (Java).** Takes v0.10.1 with its own v0.10.x adoption;
+no behaviour change (no new reason code, state or machine).
+
 ## 0.10.0 — S2 collective transport: NetworkPlan, network preflight, AttemptPlan, tensor schema, collective checks
 
 sprut-contracts#22 (stage S2, `technical-plan/09-STAGE-2-COLLECTIVES.md`,

@@ -1,0 +1,14 @@
+{
+ "name": "object-hash-start-attempt",
+ "description": "0.10.1 (sprut-contracts#23 CR-7): Command.digest of a StartAttempt (docs/collectives.md 2 and 7.1): object_hash of its JSON form - kind start_attempt, run_id, attempt_id and plan_digest = the digest of the AttemptPlan of object-hash-attempt-plan.json.",
+ "operation": "object_hash",
+ "expected_kind": "start_attempt",
+ "input": {
+  "kind": "start_attempt",
+  "run_id": "a0000000-0000-4000-8000-000000000001",
+  "attempt_id": "a1000000-0000-4000-8000-000000000001",
+  "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7"
+ },
+ "canonical": "{\"attempt_id\":\"a1000000-0000-4000-8000-000000000001\",\"kind\":\"start_attempt\",\"plan_digest\":\"7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7\",\"run_id\":\"a0000000-0000-4000-8000-000000000001\"}",
+ "sha256": "511d13ed8e67489c760adcb9faed222a7c1797befdb3c47795dfc51f2d57a06c"
+}

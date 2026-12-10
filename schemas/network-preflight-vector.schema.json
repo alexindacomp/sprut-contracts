@@ -39,8 +39,9 @@
           "members": {
             "type": "array",
             "items": {
+              "description": "A node_id as sent; 0.10.1 (CR-15): a non-canonical one makes the round invalid_round.",
               "type": "string",
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              "minLength": 1
             },
             "minItems": 1
           },

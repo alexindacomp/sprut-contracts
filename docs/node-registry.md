@@ -139,7 +139,7 @@ mount); short-lived node certificates are to be considered in S2.
   | VERSION_MISMATCH | FAILED_PRECONDITION | `RegisterNode` with an unsupported `NodeCapabilities.schema_version`; nothing is stored |
   | LEASE_EXPIRED | FAILED_PRECONDITION | a call that needs a registration of this node_id and boot_id when there is none, or in a state the call does not accept (section 5) |
   | REQUEST_ID_CONFLICT | ALREADY_EXISTS | a known request_id with another digest |
-  | (none) | INVALID_ARGUMENT | malformed request: a field outside the bounds below, a report for a command never delivered to this node, too few samples in an OK/UNSTABLE profile (section 7) |
+  | (none) | INVALID_ARGUMENT | malformed request: a field outside the bounds below, a report for a command never delivered to this node, a COMPLETED attempt report without a passing SmokeResult (docs/collectives.md 6.3), too few samples in an OK/UNSTABLE profile (section 7) |
   | (none) | RESOURCE_EXHAUSTED | a message above `max_message_bytes` |
 
   The status message is the fixed text of `rpc_errors[].message`; it never

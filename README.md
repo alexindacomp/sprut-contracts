@@ -59,7 +59,7 @@ them by conformance tests in its own CI.
 | `test-vectors/cli-outputs/` | One file per CLI result shape and the journal: outputs a producer may or may not print (0.7.0) |
 | `test-vectors/node-identity/` | Test-only certificates + requested node_id + pinned fingerprint → node_id, fingerprint, accepted or AUTH_REJECTED with the gRPC status (0.8.0) |
 | `test-vectors/node-registry/` | Registry scenarios on a fake monotonic clock (register, preflight, heartbeat, lease, commands, reports, drain, leave, list) and the agent's command deduplication (0.8.0) |
-| `test-vectors/collectives/` | NetworkPlans, preflight rounds, AttemptPlans, tensor schemas and first messages, status tables, operation sequence and smoke results, latency series, the coordinator's attempt scenarios on a fake monotonic clock, the agent's attempt actions and NetworkProbe checks with its probe responder lifetime, request bounds (0.10.0) |
+| `test-vectors/collectives/` | NetworkPlans, preflight rounds, AttemptPlans, tensor schemas and first messages, status tables, operation sequence and smoke results, latency series, the coordinator's attempt scenarios on a fake monotonic clock, the agent's attempt actions and NetworkProbe checks with its probe responder lifetime, request bounds (0.10.0); the coordinator's preflight rounds on a fake monotonic clock (0.10.1) |
 | `test-vectors/task-profiles/` | TaskProfile statistics (median, p95, unstable), freshness and invalidation, device selection per policy (0.8.0) |
 | `test-vectors/operation-events/` | `OperationEvent` instances with the expected producer and consumer verdicts |
 | `test-vectors/exit-codes/` | Inputs (final state, reason code, interactivity) and the expected CLI exit code |
@@ -488,6 +488,15 @@ release train so that the same operation yields the same states, reason codes
 and result shape on both platforms.
 
 ## Status
+
+`0.10.1` — PATCH of the S2 contracts (sprut-contracts#25, #23), no Protobuf
+change: `NetworkAddress.kind` may be UNSPECIFIED in the bounds (the control
+bind; rule 10 refuses it elsewhere), `ReportAttemptRequest.plan_digest` may
+be empty on ABORTED of a never-prepared attempt, COMPLETED while PREPARED
+implies STARTED, IPv4-mapped addresses are never canonical, COUNT_MISMATCH is
+checked per row, preflight member ids are canonical UUIDs, a reference model
+of preflight rounds and digest vectors for every command kind. Client
+impact: CHANGELOG 0.10.1.
 
 `0.10.0` — the collective transport of stage S2 (sprut-contracts#22,
 `docs/collectives.md`): `CollectiveService` (`proto/sprut/v1/collective.proto`)

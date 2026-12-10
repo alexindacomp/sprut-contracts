@@ -4,7 +4,8 @@ Contracts of the verified collective transport: the network plan of every
 worker container, the network preflight between containers, the attempt plan,
 the tensor schema and its digest, the collective sequence with its
 status/count check, the failure path and the latency report
-(sprut-contracts#22, release 0.10.0). Sources: `09-STAGE-2-COLLECTIVES`
+(sprut-contracts#22, release 0.10.0; gap fixes sprut-contracts#25 and #23,
+release 0.10.1). Sources: `09-STAGE-2-COLLECTIVES`
 (work items 1-6, tests T20-T28, acceptance), `03-CONTRACTS` sections 2-5 and
 7, `02-ARCHITECTURE` (rank 0 TCPStore, `GLOO_SOCKET_IFNAME`, PrepareAttempt
 digest, status/count collective; Gloo/TCPStore never on the internet) in
@@ -18,9 +19,9 @@ digest, status/count collective; Gloo/TCPStore never on the internet) in
 | `registry/collectives.json` | Limits and timing, bounded attempt timeouts, smoke parameters, tensor schema rules, TCPStore keys and first-message checks, the status table, the static NetworkPlan rules with address classes and the probe line protocol, the AttemptPlan rules, the failure -> reason code table, deadline and retry class per RPC, bounds of `collective.proto` |
 | `registry/state-machines.json` | Machines `network_plan` (coordinator record of a node's plan) and `attempt` (coordinator record of one attempt) |
 | `registry/reason-codes.json` | New: NETWORK_PLAN_INVALID, ATTEMPT_PLAN_INVALID, RENDEZVOUS_TIMEOUT, TENSOR_SCHEMA_MISMATCH, COLLECTIVE_SEQUENCE_MISMATCH, TRAINER_FAILED, ATTEMPT_TIMEOUT, NETWORK_PROBE_INVALID; reused: PEER_UNREACHABLE, COLLECTIVE_TIMEOUT, COUNT_MISMATCH, STALE_ATTEMPT, PLAN_CONFLICT, NONFINITE_GRADIENT, MEMORY_BUDGET, VERSION_MISMATCH, LEASE_EXPIRED |
-| `test-vectors/collectives/` | network-plans, network-preflight, attempt-plans, tensor-schemas, collective-checks, latency-reports, attempt-scenarios, agent-attempt-actions, agent-probe-actions, request-limits |
+| `test-vectors/collectives/` | network-plans, network-preflight, preflight-rounds (0.10.1), attempt-plans, tensor-schemas, collective-checks, latency-reports, attempt-scenarios, agent-attempt-actions, agent-probe-actions, request-limits |
 | `test-vectors/state-transitions/` | `network_plan.json`, `attempt.json` |
-| `test-vectors/canonical-json/` | `object-hash-network-plan.json`, `object-hash-attempt-plan.json` |
+| `test-vectors/canonical-json/` | `object-hash-network-plan.json`, `object-hash-attempt-plan.json`; 0.10.1: `object-hash-network-probe.json`, `object-hash-start-attempt.json`, `object-hash-abort-attempt.json` |
 
 Implementations read the numbers from `registry/collectives.json` and
 `registry/node-registry.json`; they are repeated below only for reading.
@@ -72,7 +73,13 @@ below (named in each section) and checks the vectors against it.
   `prepare_attempt`), `start_attempt` or `abort_attempt`. The agent dedup of
   docs/node-registry.md section 6 applies unchanged. The JSON form rules are
   those of `profile_task`; nested messages are objects with all their fields.
-  Vectors `object-hash-network-plan.json` and `object-hash-attempt-plan.json`.
+  Vectors `object-hash-network-plan.json`, `object-hash-attempt-plan.json`
+  and (0.10.1, sprut-contracts#23 CR-7) one per command kind:
+  `object-hash-network-probe.json` (targets as ProbeTarget objects with all
+  four fields), `object-hash-start-attempt.json` (its `plan_digest` is the
+  digest of `object-hash-attempt-plan.json`), `object-hash-abort-attempt.json`.
+  The validator checks that every digest input has exactly the message's
+  fields, nested messages included, and passes the bounds.
 - **Bounds.** Every field of `collective.proto` is bounded by `bounds` in
   `registry/collectives.json`, merged with `registry/node-registry.json`
   (a format key is defined in one file only; reference
@@ -87,8 +94,21 @@ below (named in each section) and checks the vectors against it.
   `preflight_round_id`, `to_node_id` are canonical lowercase UUIDs; hashes and
   digests 64 lowercase hex. An `*_UNSPECIFIED` enum is invalid, except
   `NetworkPlan.wsl_networking_mode` (`unspecified_allowed`: absent on
-  Linux). `HeartbeatRequest.attempt_id` may be empty (`empty_allowed`: no
-  attempt) and is otherwise a UUID. With these bounds every message,
+  Linux) and (0.10.1, sprut-contracts#25) `NetworkAddress.kind`
+  (`unspecified_allowed`): the control endpoint's bind kind must be
+  `unspecified` (section 3.2 rule 10). The bound only lets the value through;
+  rule 10 (`address_kind_invalid`) still refuses UNSPECIFIED on every other
+  address: any advertised address and the `tcpstore` and `gloo` binds.
+  `HeartbeatRequest.attempt_id` may be empty (`empty_allowed`: no
+  attempt) and is otherwise a UUID. `ReportAttemptRequest.plan_digest` may be
+  empty (`empty_allowed`, 0.10.1): legal only on ABORTED from a node of which
+  the coordinator has recorded no PREPARED, REJECTED, STARTED, FAILED or
+  COMPLETED report of the attempt; the attempt rules of section 7.2 refuse
+  every other empty digest with INVALID_ARGUMENT. `empty_allowed` belongs to that field only:
+  `StartAttempt.plan_digest` is never empty. Every PROPOSED NetworkPlan vector,
+  every candidate plan of the eligibility vectors and every digest vector
+  input is checked against these bounds, so a valid vector that no
+  implementation could receive is an error of the validator. With these bounds every message,
   including a `PollCommandsResponse` carrying the largest AttemptPlan, stays
   below `max_message_bytes` (1 MiB, 03-CONTRACTS 4); the validator computes
   the worst case.
@@ -144,8 +164,18 @@ An endpoint has an `advertised` and a `bind` address, each a
 The coordinator checks the rules in the order of `network.violations` and
 answers the first failure (REJECTED, `violation`, reason code
 NETWORK_PLAN_INVALID; `schema_version` gives VERSION_MISMATCH). Addresses
-are canonical IP text (IPv4 dotted decimal, IPv6 RFC 5952 lowercase, no
-zone); prefixes are canonical network addresses.
+are canonical IP text (IPv4 dotted decimal, IPv6 RFC 5952 section 4
+lowercase, no zone); prefixes are canonical network addresses. An
+**IPv4-mapped** IPv6 address (`::ffff:0:0/96`) is never canonical, in any
+notation (`::ffff:192.168.1.11` as Go `netip` and Python >= 3.13 print it,
+`::ffff:c0a8:10b` as Python <= 3.12 prints it): it aliases an IPv4 host, so
+the IPv4 address is the only canonical text of that host (0.10.1,
+sprut-contracts#23 QA-1; vectors `ipv4-mapped-mixed-notation`,
+`ipv4-mapped-hex-notation`). A prefix whose network address is IPv4-mapped is
+not canonical either. Implementations refuse it explicitly (Go:
+`Addr.Is4In6()`); they never compare against a library's text of it. The
+reference `canonical_ip` formats RFC 5952 itself and does not depend on the
+Python version.
 
 1. `schema_version` is 1.
 2. `backend` is set and matches the node's capabilities.
@@ -156,15 +186,19 @@ zone); prefixes are canonical network addresses.
    100.64.0.0/10 (CGNAT and VPNs such as Tailscale), fc00::/7 (ULA).
 8. One endpoint per purpose; 9. no duplicates and no unspecified purpose.
 10. Address kinds exist for the backend; `tcpstore` and `gloo` have a bind
-    kind; `control` has none.
-11. Every address is canonical text.
+    kind; `control` has none. UNSPECIFIED is refused for every advertised
+    kind and for the `tcpstore` and `gloo` bind kinds; the control bind kind
+    is UNSPECIFIED and nothing else (the bound of `NetworkAddress.kind`
+    admits UNSPECIFIED for this one place; vectors `kind-unspecified-*`).
+11. Every address is canonical text (never IPv4-mapped, see above).
 12. The advertised address of `tcpstore` and `gloo` is of kind `host`: a
     container-bridge or WSL-VM address is **never** accepted as an advertised
     peer address (T28).
 13. It is of address class `private`: the classes `unspecified`,
     `loopback`, `link_local`, `multicast`, `broadcast`, `ipv4_mapped` and
     `public` (everything else) are rejected (CF66; 02-ARCHITECTURE: never on
-    the internet).
+    the internet). Since 0.10.1 an IPv4-mapped address already fails rule 11;
+    the class `ipv4_mapped` stays as a second line.
 14. It lies inside one of `allowed_prefixes`.
 15. Gloo binds its advertised address (kind `host`, same IP).
 16. The bind address of `tcpstore` and `gloo` is of address class `private`
@@ -214,7 +248,9 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   `tcpstore` and `gloo` advertised IP and port), `probe_timeout_ms` (2 s),
   `probe_window_ms` (30 s), `listen_ms` (55 s). The node stays READY; the
   probe is its one outstanding command. A round has 2..`max_world_size`
-  (16) sorted, unique members; any other list is not a round
+  (16) sorted, unique members, each a canonical lowercase UUID (0.10.1,
+  sprut-contracts#23 CR-15: the same check as the agent's `probe_members`;
+  vector `member-id-not-canonical`); any other list is not a round
   (`invalid_round`).
 - **Eligibility** (normative, reference `preflight_round_eligibility`,
   `eligibility_cases`). The coordinator queues a round only for a member set
@@ -227,7 +263,12 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   coordinator rounds each compatible subset on its own
   (`mixed-lan-and-vpn-ineligible`, `lan-three-eligible`,
   `vpn-pair-eligible`), so one incompatible PC cannot keep the others from
-  ACCEPTED. A refusal received anyway (`reason_code` NETWORK_PROBE_INVALID
+  ACCEPTED. Compatibility is **not transitive**: with overlapping prefixes A
+  may be compatible with B and B with C while A is not compatible with C
+  (0.10.1, sprut-contracts#23 CR-14). So the coordinator chooses the member
+  sets itself, and **each** set it queues must pass eligibility as a whole;
+  pairwise compatibility never makes a set eligible. A refusal received
+  anyway (`reason_code` NETWORK_PROBE_INVALID
   or INTEGRITY_MISMATCH) means the coordinator and the agent disagree on the
   contract or its version: the refuser's paths count as `refused_command`,
   the round fails (PEER_UNREACHABLE, both ends UNREACHABLE as for any failed
@@ -277,12 +318,40 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   succeeded, else that of the last try; `rtt_us` is the connect-to-reply
   time of the successful try (0 otherwise).
 - **Report.** One `ReportNetworkProbe` per member with exactly one result
-  per (other member, purpose). A report naming itself, a non-member, a
+  per (other member, purpose). Its `request_id` and `round_id` must be those
+  of a NetworkProbe command queued for **the certificate's node** and
+  delivered to it; a report for any other command, round or node, or for a
+  command not yet delivered, is INVALID_ARGUMENT (`registry/node-registry.json`
+  `rpc_errors`: "a report for a command never delivered to this node"; 0.10.1,
+  sprut-contracts#23 SEC-5). A report naming itself, a non-member, a
   duplicate target, a missing target or an unspecified outcome is
   INVALID_ARGUMENT (`invalid_report`). Outcomes: `recorded`, `duplicate`
   (same request_id), `late` (the round was already evaluated), `stale` (a
   round that was replaced); `late` and `stale` reports change nothing. A
   report with `reason_code` (a refusal) carries no results.
+- **Report order and the round model** (0.10.1, sprut-contracts#23 QA-2;
+  reference `PreflightRoundModel`, vectors `preflight-rounds.json`).
+  Delivery is at-least-once (section 9, docs/node-registry.md section 6;
+  0.10.1 review round 1, CR-16): while the node's latest round is open and
+  its report is not recorded, every `PollCommands` of the node hands out the
+  same NetworkProbe with the same `request_id` (the agent's dedup ignores the
+  repeat; it does not restart the responders); once the report is recorded,
+  or the round is evaluated, the poll hands out nothing for the round. The
+  coordinator answers a report in this order: not a delivered NetworkProbe of
+  this round for this node with this request_id -> INVALID_ARGUMENT; the
+  node's report of this round is already recorded -> `duplicate` (also after
+  the verdict); the round is evaluated -> `stale` if a later round of the
+  node has been queued since (the round was replaced), else `late`; a
+  malformed report (`invalid_report`) -> INVALID_ARGUMENT; otherwise
+  `recorded`, and the round is evaluated when every member has a recorded
+  report. Without a plan change during the round, a round is replaced only by
+  a later round of the same node, which can be queued only after the round
+  was evaluated (a member in VERIFYING is never rounded again). The effect of
+  a member's NetworkPlan being superseded while its round is open (the
+  machine `network_plan` allows VERIFYING -> SUPERSEDED) is open for the
+  owner (sprut-contracts#24, section 10); the round model does not model it.
+  The no-re-queue rule of a refusal applies to the
+  exact sorted member set; another set with the same nodes may be queued.
 - **Verdict.** At `probe_round_deadline_ms` (60 s) after queueing, or when
   every member has reported, every ordered pair (from, to) and purpose
   `tcpstore`, `gloo` is evaluated. A path is verified only when **from's
@@ -291,6 +360,22 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   `refused_command`. Any unverified path fails the round
   (PEER_UNREACHABLE) and marks **both ends** UNREACHABLE; the other plans
   become ACCEPTED. `failed_paths` lists [from, to, purpose, outcome].
+- **Claims, not proofs** (0.10.1, sprut-contracts#23 SEC-6). The coordinator
+  treats a node's advertised addresses and `allowed_prefixes` as **claims**
+  of that node, never as proofs: the static rules only bound what a node may
+  claim (private class, inside its own prefixes, no wildcard). Reachability
+  is proven only by the probes of section 4, run from the other members'
+  containers; eligibility only avoids rounds that would be refused. The
+  minimum length of an allowed prefix (or operator-configured prefixes) is an
+  owner question (sprut-contracts#24).
+- **A single-sided `refused` is ambiguous** (0.10.1, SEC-5). A path is
+  verified only by the prober's report, so one member that falsely reports
+  `refused` (or any other failed outcome) for its paths fails the round and
+  marks **both ends** UNREACHABLE, honest peers included; from the reports
+  alone the coordinator cannot tell a closed port from a false report. S2
+  accepts this: the result is a failed round, never a false ACCEPTED. A rate
+  limit on rounds per node and a penalty rule for a node that keeps failing
+  rounds are owner questions (sprut-contracts#24); no number is fixed here.
 - **T24/T28.** Control plane reachable (reports arrive) but a peer port or
   route closed: the round fails with PEER_UNREACHABLE, the plans are not
   ACCEPTED, no AttemptPlan names them and no container IP is offered as
@@ -362,7 +447,16 @@ Every rank waits up to `store_connect_ms` for all world_size keys and
 compares every rank's message with rank 0's, field by field in the order
 of `store.hello_checks`: `attempt_id` (STALE_ATTEMPT), `run_id`
 (PLAN_CONFLICT), `plan_digest` (PLAN_CONFLICT), `tensor_schema_hash`
-(TENSOR_SCHEMA_MISMATCH). A missing key is RENDEZVOUS_TIMEOUT. Every rank
+(TENSOR_SCHEMA_MISMATCH). A missing key is RENDEZVOUS_TIMEOUT. **Comparison
+order** (0.10.1, sprut-contracts#23 QR-1): first every key is present (a
+missing key of any rank decides, before any field); then ranks ascending
+(rank 0 against itself first, so its own fields never differ), and within a
+rank the fields in `store.hello_checks` order; the **first** difference
+decides the reason, the rank and the field (vector `qa-rank-by-rank`: a
+rank-1 `tensor_schema_hash` difference, TENSOR_SCHEMA_MISMATCH, wins over a
+rank-2 `attempt_id` difference, although `attempt_id` comes first in
+`hello_checks`).
+Every rank
 computes the same verdict; on a difference no tensor collective runs (T25)
 and the trainer fails with that reason and `failed_seq` 0.
 
@@ -415,7 +509,17 @@ codes (TRAINER_FAILED). Every rank checks, in order:
 2. `seq`, `op_kind`, `dtype`, `element_count` of every row equal row 0's
    (sequence drift) - COLLECTIVE_SEQUENCE_MISMATCH;
 3. the first non-zero `status` by rank - its reason code;
-4. the sum of `count` equals world_size x element_count - COUNT_MISMATCH.
+4. every row's `count` equals the guarded `element_count`, checked **per
+   row**, ranks ascending; the first wrong row names the rank -
+   COUNT_MISMATCH. With `expected_count` = world_size x element_count the
+   check is `expected_count % world_size == 0 && count == expected_count /
+   world_size`; it divides and never multiplies, because count x world_size
+   wraps in int64 (Go) and a huge count would then equal the expected count
+   (0.10.1 review round 1, SEC-4; vector `sec-count-product-wraps-int64`).
+   After the all_reduce every row is visible (rank r wrote only row r), so
+   +1 on one rank and -1 on another no longer cancel out (0.10.1,
+   sprut-contracts#23 QA-3; vector `qa-counts-cancel-out`; `rank-0-short-buffer`
+   now names rank 0).
 
 Any failure aborts before the guarded operation; all ranks reach the same
 verdict, so none waits in a collective the others skipped.
@@ -432,6 +536,13 @@ the same two moments; informative, not checked), `sum_mismatches`,
 `unflatten_mismatches`. It passes
 only with the planned tensor_ops and final_seq, the planned series, equal
 buffer bytes (T26: no growth) and no mismatch.
+
+A COMPLETED report carries the rank's SmokeResult (`smoke`) and it must
+pass this check against the AttemptPlan's `smoke` (0.10.1 review round 1,
+SEC-2). The agent checks it before reporting and reports a failing result as
+FAILED (section 7.1); the coordinator checks it again and answers a
+COMPLETED without `smoke`, or with one that does not pass, with
+INVALID_ARGUMENT (section 7.2).
 
 ## 7. Failure path and attempt lifecycle
 
@@ -461,9 +572,25 @@ buffer bytes (T26: no growth) and no mismatch.
   starts the watchdog: the agent reports FAILED (reason, `failed_seq`),
   sends SIGTERM to the trainer's process group and SIGKILL so that it is
   gone **at most `watchdog_kill_ms` (<= 90 s) after detection** (T23).
+- **Completion** (0.10.1 review round 1, SEC-2): when the trainer finished
+  every operation, the agent checks its SmokeResult with
+  `smoke_result_verdict` against the plan's `smoke` (section 6.3). It
+  reports COMPLETED with `smoke` only if the result passes; otherwise it
+  reports FAILED with TRAINER_FAILED (no other reason code describes a failed
+  smoke check; `detail` names the violations).
 - **AbortAttempt**: kill the trainer's process group the same way and report
-  ABORTED; without a trainer, report ABORTED at once (confirm). An aborted
+  ABORTED; without a trainer, report ABORTED at once (confirm). The agent
+  sends ABORTED only after its trainer for that attempt is stopped (its
+  process group is gone; 0.10.1 review round 1, SEC-7). An aborted
   attempt_id is never prepared later.
+- **`plan_digest` in reports** (0.10.1, sprut-contracts#25). Every
+  ReportAttempt carries the attempt's plan digest as the agent knows it:
+  PREPARED the digest it recomputed; every other status the digest of the
+  PrepareAttempt (`Command.digest`) or StartAttempt (`plan_digest`) it
+  received for the attempt. AbortAttempt carries no digest. So an agent that
+  never received a PrepareAttempt or StartAttempt of the attempt (AbortAttempt
+  preempted it) confirms ABORTED with an **empty** `plan_digest`; that is the
+  only report with an empty digest.
 
 Failure table (`failures`): store or process-group init timeout
 RENDEZVOUS_TIMEOUT; local schema differs from the plan
@@ -475,8 +602,9 @@ table (section 6.2); trainer exited otherwise TRAINER_FAILED.
 
 PLANNED -> PREPARING (PrepareAttempt queued for every member; node records
 READY -> BUSY on delivery) -> PREPARED (every member PREPARED with the
-plan's digest; StartAttempt queued) -> RUNNING (every member STARTED) ->
-COMPLETED (every member COMPLETED). Any REJECTED or FAILED report, a
+plan's digest; StartAttempt queued) -> RUNNING (every member STARTED:
+reported, or implied by COMPLETED; RUNNING -> COMPLETED may follow in the
+same call) -> COMPLETED (every member COMPLETED). Any REJECTED or FAILED report, a
 PREPARED with another digest (PLAN_CONFLICT), a lost lease (LEASE_EXPIRED)
 or a deadline moves PREPARING, PREPARED or RUNNING to ABORTING: AbortAttempt
 is queued for **every** member (it preempts other commands). ABORTING ->
@@ -497,7 +625,63 @@ Reports: `recorded`; `duplicate` (same status from the node again);
 `stale` for a report of a previous attempt of the run (**STALE_ATTEMPT**:
 it changes nothing), for any report but ABORTED while ABORTING, and for
 reports after the end; INVALID_ARGUMENT for a non-member, an unknown
-attempt, REJECTED/FAILED without a reason code or a status out of order.
+attempt, a report whose command was never delivered to the node (below),
+REJECTED/FAILED without a reason code, a COMPLETED without a passing
+SmokeResult (below), an empty `plan_digest` other than the one below, or a
+status out of order. Checked in the order of the reference: member, attempt
+(stale/unknown), delivery, reason code, smoke, empty digest, duplicate,
+state. An ABORTED report states that the node's trainer for the attempt is
+stopped (section 7.1, SEC-7).
+
+- **Delivery** (0.10.1 review round 1, SEC-1, CR-16; scenarios
+  `completed-without-start-delivered`, `report-before-delivery-refused`,
+  `commands-redelivered-until-report`). A ReportAttempt answers a command:
+  its `request_id` must name a command of this attempt queued for **the
+  certificate's node** and delivered to it at least once, of the kind the
+  status answers: PREPARED and REJECTED a PrepareAttempt; STARTED and
+  COMPLETED a StartAttempt; FAILED a PrepareAttempt (a failure before the
+  start) or a StartAttempt; ABORTED an AbortAttempt. Otherwise the report is
+  INVALID_ARGUMENT and changes nothing (`registry/node-registry.json`
+  `rpc_errors`: "a report for a command never delivered to this node"), so a
+  bare claim can never move the attempt: a node whose StartAttempt was not
+  delivered cannot drive PREPARED -> RUNNING -> COMPLETED by reporting
+  COMPLETED. Each kind is queued at most once per member and attempt. A
+  member has at most one outstanding command of the attempt, the last one
+  queued (AbortAttempt preempts an undelivered StartAttempt). Delivery is
+  at-least-once (section 9): every `PollCommands` hands out the outstanding
+  command again, with the same `request_id`, until the node's report of it
+  is recorded or the attempt ends (COMPLETED or ABORTED, also at the abort
+  deadline: docs/node-registry.md section 6, "or its deadline passes"). The
+  coordinator records a delivery durably before it sends the
+  `PollCommandsResponse`, so an honest report is never refused after a
+  coordinator restart. Changed outcome: a report for an attempt abandoned in
+  PLANNED (no command ever delivered) is INVALID_ARGUMENT, no longer `stale`
+  (`plan-superseded-before-prepare`).
+- **COMPLETED needs a passing SmokeResult** (0.10.1 review round 1, SEC-2;
+  scenario `completed-smoke-required`). A COMPLETED report without `smoke`,
+  or with a SmokeResult that does not pass `smoke_result_verdict` against
+  the plan's `smoke` (section 6.3), is INVALID_ARGUMENT and changes nothing.
+  The agent reports such a result as FAILED TRAINER_FAILED instead
+  (section 7.1), which aborts the attempt.
+
+- **Empty `plan_digest`** (0.10.1, sprut-contracts#25; scenarios
+  `abort-unprepared-empty-digest`, `empty-digest-refused`). Legal only with
+  status ABORTED and only from a node of which the coordinator has recorded
+  no PREPARED, REJECTED, STARTED, FAILED or COMPLETED report of this attempt
+  (each of them proves the node had the plan). Any other empty digest is
+  INVALID_ARGUMENT and changes nothing. So a node that never received the
+  PrepareAttempt confirms the abort and ABORTING ends without waiting for the
+  abort deadline. The coordinator compares a non-empty digest only on
+  PREPARED (another digest: PLAN_CONFLICT), as before.
+- **COMPLETED while PREPARED** (0.10.1, sprut-contracts#23 CR-6; scenarios
+  `completed-before-started`, `all-completed-without-started`). Reports are
+  retried independently, so a node's COMPLETED can arrive while the attempt
+  is still PREPARED (another member's STARTED, or this node's own, is
+  delayed). COMPLETED in PREPARED is recorded and implies STARTED for that
+  node: when every member has STARTED (reported or implied) the attempt moves
+  to RUNNING, and when every member has COMPLETED, on to COMPLETED in the
+  same call. A later STARTED from that node is a `duplicate`, never an error.
+  FAILED was already accepted in PREPARED (it aborts the attempt).
 
 **Retry.** Only after the attempt is ABORTED, only as a new AttemptPlan with
 a new `attempt_id`, a larger `attempt_number`, a new TCPStore prefix and a
@@ -536,7 +720,9 @@ the recorded actual networking profile (T27).
 - Commands: at most one outstanding command per node (docs/node-registry.md
   section 6); NetworkProbe and PrepareAttempt are queued only for READY
   nodes (PrepareAttempt also needs the node's ACCEPTED plan); AbortAttempt
-  preempts. A command is delivered again on every poll until its report.
+  preempts. A command is delivered again on every poll until its report
+  (or until its round is evaluated or its attempt ends; sections 4 and 7.2),
+  with the same `request_id`; a report needs its command delivered.
 - `HeartbeatRequest.attempt_id`: the attempt the node is running, or empty.
   It is informative; the attempt state changes only through ReportAttempt
   and the coordinator's deadlines.
@@ -586,4 +772,19 @@ round stays valid, the per-attempt secret with an HMAC first message (see
 above), whether the coordinator should require the advertised host address
 to equal the node's mTLS source address (it conflicts with VPN/NAT paths),
 and the provisional timing values (probe timings, timeout defaults,
-`max_world_size` 16) until measured on the S2 machines.
+`max_world_size` 16) until measured on the S2 machines. Owner questions of
+0.10.1 are collected in sprut-contracts#24: a rate limit on preflight rounds
+per node and the penalty rule for false probe reports (SEC-5), the minimum
+length of an allowed prefix or operator-configured prefixes (SEC-6), and
+(0.10.1 review round 1, CR-17):
+
+- (a) a member's NetworkPlan superseded while its preflight round is open
+  (`network_plan` VERIFYING -> SUPERSEDED): what happens to the round, its
+  verdict and the other members' plans (section 4; not modelled by
+  `PreflightRoundModel`);
+- (b) an agent restarted after PREPARED loses the plan digest (it never
+  adopts the earlier trainer, section 7.1), so its ABORTED with an empty
+  digest is refused (section 7.2: its PREPARED is recorded) and ABORTING
+  waits the full abort deadline;
+- (c) a non-empty `plan_digest` on any status other than PREPARED is not
+  compared to the attempt's digest (section 7.2).
