@@ -277,6 +277,15 @@ message Command {
     StartAttempt start_attempt = 6;
     AbortAttempt abort_attempt = 7;
   }
+  // 0.11.0 (sprut-contracts#24 item 5; docs/collectives.md 5.4): the 16-byte
+  // secret of the attempt (prepare_attempt) or of the preflight round
+  // (network_probe), from a CSPRNG, never all zero; empty on every other
+  // command. Outside the payload, so it is never part of `digest` or of any
+  // JSON form; a redelivery carries the same secret. Never logged, stored in
+  // a journal, reported or put in an environment variable or command line.
+  // debug_redact (review round 1, SEC-4): payload logging drops this field;
+  // MACs computed with the secret may be logged, the secret never.
+  bytes peer_secret = 8 [debug_redact = true];
 }
 
 // Run one pre-approved benchmark of one task on one device (03-CONTRACTS 3

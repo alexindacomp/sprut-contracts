@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/attempt-plan-vector.schema.json",
   "title": "AttemptPlan test vectors",
-  "description": "Format of test-vectors/collectives/attempt-plans.json (0.10.0; docs/collectives.md section 5; reference attempt_plan_verdict). plan: the JSON form of an AttemptPlan; context: the coordinator's records the context rules read. agent_cases (review round 1): the agent's static subset (checked_by agent) against its own node_id, plan_hash, allowed_prefixes and earlier attempts.",
+  "description": "Format of test-vectors/collectives/attempt-plans.json (0.10.0; docs/collectives.md section 5; reference attempt_plan_verdict). plan: the JSON form of an AttemptPlan; context: the coordinator's records the context rules read. agent_cases (review round 1): the agent's static subset (checked_by agent) against its own node_id, plan_hash, allowed_prefixes and earlier attempts. 0.11.0 (sprut-contracts#24 item 8): context.now_ms (coordinator monotonic clock), the round's evaluated_at_ms and plan_hashes (node_id -> plan_hash of the NetworkPlan it probed), and per previous attempt the reason_code and ended_at_ms of its end (preflight_stale). Agent cases (worker question 3, item 5): tcpstore = the agent's own advertised tcpstore [ip, port], peer_secret = Command.peer_secret of the PrepareAttempt (hex; null: absent).",
   "type": "object",
   "required": [
     "description",
@@ -138,7 +138,9 @@
               "node_id",
               "plan_hash",
               "allowed_prefixes",
-              "previous_attempts"
+              "previous_attempts",
+              "tcpstore",
+              "peer_secret"
             ],
             "additionalProperties": false,
             "properties": {
@@ -177,6 +179,23 @@
                     }
                   }
                 }
+              },
+              "tcpstore": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "peer_secret": {
+                "description": "Command.peer_secret as lowercase hex, or null when absent (0.11.0, docs/collectives.md 5.4).",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^([0-9a-f]{2})*$"
+                  }
+                ]
               }
             }
           },
@@ -457,7 +476,8 @@
       "required": [
         "previous_attempts",
         "preflight_round",
-        "network_plans"
+        "network_plans",
+        "now_ms"
       ],
       "additionalProperties": false,
       "properties": {
@@ -478,7 +498,25 @@
               "attempt_number": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "reason_code": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+              },
+              "ended_at_ms": {
+                "type": "integer",
+                "minimum": 0
               }
+            },
+            "if": {
+              "required": [
+                "reason_code"
+              ]
+            },
+            "then": {
+              "required": [
+                "ended_at_ms"
+              ]
             }
           }
         },
@@ -487,7 +525,9 @@
           "required": [
             "round_id",
             "result",
-            "members"
+            "members",
+            "evaluated_at_ms",
+            "plan_hashes"
           ],
           "additionalProperties": false,
           "properties": {
@@ -506,6 +546,17 @@
               "items": {
                 "type": "string",
                 "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            },
+            "evaluated_at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "plan_hashes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
               }
             }
           }
@@ -556,6 +607,10 @@
               }
             }
           }
+        },
+        "now_ms": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     }

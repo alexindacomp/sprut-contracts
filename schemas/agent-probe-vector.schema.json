@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/agent-probe-vector.schema.json",
   "title": "Agent NetworkProbe vectors",
-  "description": "Format of test-vectors/collectives/agent-probe-actions.json (0.10.0 review round 1: CR-1, SEC-2, SEC-4; docs/collectives.md section 4; references agent_probe_verdict and agent_probe_actions): the agent's own NetworkPlan, a sequence of delivered NetworkProbe and attempt commands and clock ticks, and per event the agent's action and its open probe responders.",
+  "description": "Format of test-vectors/collectives/agent-probe-actions.json (0.10.0 review round 1: CR-1, SEC-2, SEC-4; docs/collectives.md section 4; references agent_probe_verdict and agent_probe_actions): the agent's own NetworkPlan, a sequence of delivered NetworkProbe and attempt commands and clock ticks, and per event the agent's action and its open probe responders. 0.11.0: a probe event carries peer_secret, the NetworkProbe command's Command.peer_secret (hex; null: absent); an absent or malformed secret is refused (probe_secret).",
   "type": "object",
   "required": [
     "description",
@@ -136,7 +136,8 @@
           "required": [
             "at_ms",
             "event",
-            "probe"
+            "probe",
+            "peer_secret"
           ],
           "additionalProperties": false,
           "properties": {
@@ -149,6 +150,18 @@
             },
             "probe": {
               "$ref": "#/$defs/probe"
+            },
+            "peer_secret": {
+              "description": "Command.peer_secret as lowercase hex, or null when absent (0.11.0, docs/collectives.md 5.4).",
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^([0-9a-f]{2})*$"
+                }
+              ]
             }
           }
         },

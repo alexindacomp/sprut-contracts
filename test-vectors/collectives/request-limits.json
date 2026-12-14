@@ -1,5 +1,423 @@
 {
  "description": "Bounds of collective.proto messages and of HeartbeatRequest.attempt_id (docs/collectives.md section 2; registry/collectives.json bounds merged with registry/node-registry.json bounds; schemas/request-limit-vector.schema.json; reference field_limit_verdict). invalid: the coordinator answers INVALID_ARGUMENT, and an agent never hashes or runs such an AttemptPlan or NetworkProbe. Strings are written with JSON escapes so that invisible characters stay visible.",
+ "message_cases": [
+  {
+   "name": "report-completed-wire-absent",
+   "note": "0.11.0 (sprut-coordinator#19): no CollectiveLatency carries wire (no counter source): an absent optional message is not walked, so the report is valid",
+   "message": "ReportAttemptRequest",
+   "value": {
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "request_id": "cmd-start-1",
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "status": "completed",
+    "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+    "smoke": {
+     "latencies": [
+      {
+       "elements": 1,
+       "payload_bytes": 4,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 128,
+       "payload_bytes": 512,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 101770,
+       "payload_bytes": 407080,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 1000000,
+       "payload_bytes": 4000000,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      }
+     ],
+     "tensor_ops": 1441,
+     "final_seq": 2883,
+     "buffer_bytes_before": 4000000,
+     "buffer_bytes_after": 4000000,
+     "rss_bytes_before": 900000000,
+     "rss_bytes_after": 900000000
+    }
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "report-completed-wire-present",
+   "note": "a present WireCounter within its bounds",
+   "message": "ReportAttemptRequest",
+   "value": {
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "request_id": "cmd-start-1",
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "status": "completed",
+    "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+    "smoke": {
+     "latencies": [
+      {
+       "elements": 1,
+       "payload_bytes": 4,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 128,
+       "payload_bytes": 512,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 101770,
+       "payload_bytes": 407080,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200,
+       "wire": {
+        "source": "interface_statistics",
+        "interface": "enp3s0",
+        "tx_bytes": 41000000,
+        "rx_bytes": 41000000
+       }
+      },
+      {
+       "elements": 1000000,
+       "payload_bytes": 4000000,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      }
+     ],
+     "tensor_ops": 1441,
+     "final_seq": 2883,
+     "buffer_bytes_before": 4000000,
+     "buffer_bytes_after": 4000000,
+     "rss_bytes_before": 900000000,
+     "rss_bytes_after": 900000000
+    }
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "report-completed-wire-present-empty",
+   "note": "a present but empty WireCounter is checked in full: its source is unspecified, outside the bounds",
+   "message": "ReportAttemptRequest",
+   "value": {
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "request_id": "cmd-start-1",
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "status": "completed",
+    "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+    "smoke": {
+     "latencies": [
+      {
+       "elements": 1,
+       "payload_bytes": 4,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 128,
+       "payload_bytes": 512,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 101770,
+       "payload_bytes": 407080,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200,
+       "wire": {}
+      },
+      {
+       "elements": 1000000,
+       "payload_bytes": 4000000,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      }
+     ],
+     "tensor_ops": 1441,
+     "final_seq": 2883,
+     "buffer_bytes_before": 4000000,
+     "buffer_bytes_after": 4000000,
+     "rss_bytes_before": 900000000,
+     "rss_bytes_after": 900000000
+    }
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "report-aborted-smoke-absent",
+   "note": "ABORTED carries no SmokeResult: smoke is not walked",
+   "message": "ReportAttemptRequest",
+   "value": {
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "request_id": "cmd-start-1",
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "status": "aborted",
+    "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "report-completed-nine-latencies",
+   "note": "SmokeResult.latencies above max_items 8",
+   "message": "ReportAttemptRequest",
+   "value": {
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "request_id": "cmd-start-1",
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "status": "completed",
+    "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+    "smoke": {
+     "latencies": [
+      {
+       "elements": 1,
+       "payload_bytes": 4,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 128,
+       "payload_bytes": 512,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 101770,
+       "payload_bytes": 407080,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 1000000,
+       "payload_bytes": 4000000,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 1,
+       "payload_bytes": 4,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 128,
+       "payload_bytes": 512,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 101770,
+       "payload_bytes": 407080,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 1000000,
+       "payload_bytes": 4000000,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      },
+      {
+       "elements": 1,
+       "payload_bytes": 4,
+       "warmup_iterations": 10,
+       "samples_us": [
+        180,
+        217,
+        201,
+        585
+       ],
+       "median_us": 201,
+       "p95_us": 585,
+       "wall_clock_us": 1200
+      }
+     ],
+     "tensor_ops": 1441,
+     "final_seq": 2883,
+     "buffer_bytes_before": 4000000,
+     "buffer_bytes_after": 4000000,
+     "rss_bytes_before": 900000000,
+     "rss_bytes_after": 900000000
+    }
+   },
+   "expected": "invalid"
+  }
+ ],
  "cases": [
   {
    "name": "networkplan-endpoints-at-limit",
@@ -472,6 +890,48 @@
    },
    "expected": "invalid",
    "note": "0.10.1: empty_allowed belongs to ReportAttemptRequest.plan_digest only, not to every field named plan_digest"
+  },
+  {
+   "name": "networkplan-firewall-at-limit",
+   "field": "NetworkPlan.firewall",
+   "value": {
+    "items": 2
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "networkplan-firewall-above-limit",
+   "field": "NetworkPlan.firewall",
+   "value": {
+    "items": 3
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "command-peer-secret-16-bytes",
+   "note": "0.11.0: peer_auth.secret_bytes; the agent's own rules (secret_invalid, probe_secret) refuse a wrong length or zeros",
+   "field": "Command.peer_secret",
+   "value": {
+    "bytes": "5ec2e7000000000000000000000000a1"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "command-peer-secret-absent",
+   "note": "absent on every command but network_probe and prepare_attempt",
+   "field": "Command.peer_secret",
+   "value": {
+    "bytes": ""
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "command-peer-secret-17-bytes",
+   "field": "Command.peer_secret",
+   "value": {
+    "bytes": "5ec2e7000000000000000000000000a1ff"
+   },
+   "expected": "invalid"
   }
  ]
 }

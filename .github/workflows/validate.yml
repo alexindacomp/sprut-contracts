@@ -11,7 +11,8 @@ jobs:
   validate:
     # Pinned image; the validator needs only the image's python3 (3.12, standard library).
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # 0.11.0 (sprut-contracts#26): headroom only; the self-test runs its mutations in a process pool (os.cpu_count()).
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

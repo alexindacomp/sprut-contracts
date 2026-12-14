@@ -11,10 +11,11 @@
     "spec_refs": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
     "limits": {
       "type": "object",
-      "required": ["heartbeat_interval_ms", "lease_ms", "rpc_deadline_ms", "command_poll_hold_ms", "command_poll_deadline_ms", "profile_deadline_max_ms", "max_message_bytes", "max_retries", "retry_backoff_initial_ms", "retry_backoff_max_ms"],
+      "required": ["heartbeat_interval_ms", "heartbeat_min_interval_ms", "lease_ms", "rpc_deadline_ms", "command_poll_hold_ms", "command_poll_deadline_ms", "profile_deadline_max_ms", "max_message_bytes", "max_retries", "retry_backoff_initial_ms", "retry_backoff_max_ms"],
       "additionalProperties": false,
       "properties": {
-        "heartbeat_interval_ms": {"description": "The agent sends a heartbeat this often.", "type": "integer", "minimum": 1},
+        "heartbeat_interval_ms": {"description": "The agent sends a heartbeat this often; the coordinator sends this value in RegisterNodeResponse and HeartbeatResponse, and 0 there means this value.", "type": "integer", "minimum": 1},
+        "heartbeat_min_interval_ms": {"description": "0.11.0 (sprut-contracts#24 worker question 4): the agent clamps a received heartbeat_interval_ms to heartbeat_min_interval_ms .. lease_ms / 2 (docs/node-registry.md 4).", "type": "integer", "minimum": 1},
         "lease_ms": {"description": "A record is live while now < last renewal + lease_ms on the coordinator's monotonic clock.", "type": "integer", "minimum": 1},
         "rpc_deadline_ms": {"description": "Client deadline of every unary RPC.", "type": "integer", "minimum": 1},
         "command_poll_hold_ms": {"description": "The coordinator answers PollCommands at the latest after this time (empty when nothing arrived).", "type": "integer", "minimum": 1},

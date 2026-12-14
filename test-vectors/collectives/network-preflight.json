@@ -524,6 +524,66 @@
    }
   },
   {
+   "name": "forged-probe-answer",
+   "description": "0.11.0 (sprut-contracts#24 item 5): the gloo answer names this round and the target but its MAC does not verify with the round's secret (a forged or replayed answer): auth_failed fails the path like wrong_peer.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "reports": [
+    {
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 350
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "auth_failed",
+       "rtt_us": 0
+      }
+     ]
+    },
+    {
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 350
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 350
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "result": "failed",
+    "reason_code": "PEER_UNREACHABLE",
+    "plans": {
+     "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+     "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+    },
+    "failed_paths": [
+     [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "gloo",
+      "auth_failed"
+     ]
+    ]
+   }
+  },
+  {
    "name": "member-sent-no-report",
    "description": "N3 sent no report by probe_round_deadline_ms: its outgoing paths count as no_report.",
    "members": [
@@ -1150,6 +1210,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -1213,6 +1283,16 @@
        "interface": "eth0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -1275,6 +1355,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp5s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     }
@@ -1348,6 +1438,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -1410,6 +1510,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "eth0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -1474,6 +1584,16 @@
        "interface": "enp5s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -1536,6 +1656,16 @@
        "prefix": "100.64.0.0/10",
        "interface": "tailscale0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     }
@@ -1611,6 +1741,16 @@
        "interface": "tailscale0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -1673,6 +1813,16 @@
        "prefix": "100.64.0.0/10",
        "interface": "tailscale0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     }
@@ -1746,6 +1896,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -1808,6 +1968,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -1872,6 +2042,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -1934,6 +2114,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -1998,6 +2188,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -2060,6 +2260,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -2124,6 +2334,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -2186,6 +2406,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -2250,6 +2480,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -2312,6 +2552,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -2376,6 +2626,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -2438,6 +2698,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -2502,6 +2772,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -2564,6 +2844,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -2628,6 +2918,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -2691,6 +2991,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -2753,6 +3063,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     }
@@ -2828,6 +3148,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -2890,6 +3220,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -2954,6 +3294,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -3016,6 +3366,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -3080,6 +3440,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -3142,6 +3512,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -3206,6 +3586,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -3268,6 +3658,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -3332,6 +3732,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -3394,6 +3804,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -3458,6 +3878,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -3520,6 +3950,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -3584,6 +4024,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -3646,6 +4096,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     },
@@ -3710,6 +4170,16 @@
        "interface": "enp3s0",
        "gateway": ""
       }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
+      }
      ]
     },
     {
@@ -3772,6 +4242,16 @@
        "prefix": "192.168.1.0/24",
        "interface": "enp3s0",
        "gateway": ""
+      }
+     ],
+     "firewall": [
+      {
+       "purpose": "tcpstore",
+       "status": "ok"
+      },
+      {
+       "purpose": "gloo",
+       "status": "ok"
       }
      ]
     }

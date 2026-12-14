@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/network-plan-vector.schema.json",
   "title": "NetworkPlan test vectors",
-  "description": "Format of test-vectors/collectives/network-plans.json (0.10.0, sprut-contracts#22; docs/collectives.md section 3; reference network_plan_verdict). plan: the JSON form of a NetworkPlan; context.engine_backend: NodeCapabilities.engine.backend of the reporting node; expected: PROPOSED with plan_hash, or REJECTED with reason_code and the first violated rule of registry/collectives.json network.violations.",
+  "description": "Format of test-vectors/collectives/network-plans.json (0.10.0, sprut-contracts#22; docs/collectives.md section 3; reference network_plan_verdict). plan: the JSON form of a NetworkPlan; context.engine_backend: NodeCapabilities.engine.backend of the reporting node; expected: PROPOSED with plan_hash, or REJECTED with reason_code and the first violated rule of registry/collectives.json network.violations. 0.11.0 (sprut-contracts#24 items 1, 2, 4, 6): context.operator_prefixes is the coordinator's configured list of operator subnets (allowed prefixes must lie inside one of them); plan.firewall holds the host client's firewall check per probed purpose (informational). Review round 1 (CR-4, SEC-5): operator_prefix_cases check the coordinator's operator_prefixes configuration at start (reference operator_prefixes_verdict): valid, or invalid with the first failed check of network.operator_prefix_violations and the index of the first offending entry (the coordinator refuses to start); every cases[].context.operator_prefixes is a valid configuration.",
   "type": "object",
   "required": [
     "description",
-    "cases"
+    "cases",
+    "operator_prefix_cases"
   ],
   "additionalProperties": false,
   "properties": {
@@ -41,13 +42,20 @@
           "context": {
             "type": "object",
             "required": [
-              "engine_backend"
+              "engine_backend",
+              "operator_prefixes"
             ],
             "additionalProperties": false,
             "properties": {
               "engine_backend": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+              },
+              "operator_prefixes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -97,6 +105,73 @@
         }
       },
       "minItems": 1
+    },
+    "operator_prefix_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "operator_prefixes",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operator_prefixes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "valid"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "violation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "invalid"
+                  },
+                  "violation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                  },
+                  "entry": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -185,7 +260,8 @@
         "gloo_interface",
         "endpoints",
         "allowed_prefixes",
-        "routes"
+        "routes",
+        "firewall"
       ],
       "additionalProperties": false,
       "properties": {
@@ -229,6 +305,25 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/route"
+          }
+        },
+        "firewall": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "purpose",
+              "status"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "purpose": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
           }
         }
       }

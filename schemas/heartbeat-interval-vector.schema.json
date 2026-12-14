@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/heartbeat-interval-vector.schema.json",
+  "title": "Heartbeat interval test vectors",
+  "description": "Format of test-vectors/node-registry/heartbeat-intervals.json (0.11.0, sprut-contracts#24 worker question 4; docs/node-registry.md 4; reference heartbeat_interval_ms). received_ms: heartbeat_interval_ms of a RegisterNodeResponse or HeartbeatResponse; expected_ms: the interval the agent heartbeats at (0: limits.heartbeat_interval_ms; otherwise clamped to limits.heartbeat_min_interval_ms .. limits.lease_ms / 2).",
+  "type": "object",
+  "required": [
+    "description",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "received_ms",
+          "expected_ms"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "received_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "expected_ms": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  }
+}

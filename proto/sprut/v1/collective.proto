@@ -55,8 +55,9 @@ enum NetworkBackend {
 
 // Effective WSL2 networking mode of the Sprut distribution (CR01
 // networkingMode). JSON form: "unspecified", "nat", "mirrored". Required and
-// explicit (NAT or MIRRORED) for ENGINE_WSL2, UNSPECIFIED for ENGINE_LINUX.
-// There is no default: which mode a Windows node uses is owner question Q14.
+// explicit for ENGINE_WSL2, UNSPECIFIED for ENGINE_LINUX; there is no default.
+// 0.11.0 (owner decision Q14, sprut-contracts#24 item 1): a Windows node uses
+// MIRRORED; a plan stating NAT is REJECTED (wsl_mode_nat_refused).
 enum WslNetworkingMode {
   WSL_NETWORKING_MODE_UNSPECIFIED = 0;
   // NAT with port forwarding from the Windows host into the WSL VM.
@@ -115,8 +116,10 @@ message NetworkEndpoint {
   // CONTROL: coordinator port; TCPSTORE: the TCPStore port; GLOO: the probe
   // port (a free port inside the range that the probe responder binds).
   uint32 port = 4;
-  // GLOO only: the port range the Gloo listeners use (the worker network
-  // namespace's ephemeral range); 0 for other purposes.
+  // GLOO only: the port range the Gloo listeners use: the OS ephemeral range
+  // (net.ipv4.ip_local_port_range) of the network namespace the trainer runs
+  // in (Linux: the host's; WSL2 mirrored: the WSL kernel's), read and
+  // recorded as it is, never narrowed host-wide; 0 for other purposes.
   uint32 port_range_first = 5;
   uint32 port_range_last = 6;
 }
@@ -154,6 +157,35 @@ message NetworkPlan {
   repeated string allowed_prefixes = 8;
   // One route per allowed prefix.
   repeated NetworkRoute routes = 9;
+  // 0.11.0 (sprut-contracts#24 item 4): the host client's firewall check, one
+  // entry per probed purpose (TCPSTORE, GLOO). Informational for the
+  // coordinator; part of plan_hash, so a fixed firewall gives a new plan and
+  // a new preflight round.
+  repeated FirewallCheck firewall = 10;
+}
+
+// Result of the host client's check of the inbound firewall rules for one
+// purpose (docs/collectives.md 3.4). JSON form: "ok", "missing",
+// "too_broad", "unknown".
+enum FirewallStatus {
+  FIREWALL_STATUS_UNSPECIFIED = 0;
+  // A rule admits TCP to the purpose's ports only from sources inside
+  // allowed_prefixes, on no public interface or profile.
+  FIREWALL_STATUS_OK = 1;
+  // No rule admits the purpose's ports.
+  FIREWALL_STATUS_MISSING = 2;
+  // A rule admits them from a source outside allowed_prefixes (any address,
+  // a public range) or on a public interface or profile.
+  FIREWALL_STATUS_TOO_BROAD = 3;
+  // The client could not read the rules.
+  FIREWALL_STATUS_UNKNOWN = 4;
+}
+
+// One firewall check result of a NetworkPlan.
+message FirewallCheck {
+  // TCPSTORE (its port) or GLOO (the probe port and the Gloo port range).
+  EndpointPurpose purpose = 1;
+  FirewallStatus status = 2;
 }
 
 message ReportNetworkPlanRequest {
@@ -205,7 +237,7 @@ message NetworkProbe {
 }
 
 // Result of one probed path. JSON form: "reachable", "refused", "timeout",
-// "no_route", "wrong_peer".
+// "no_route", "wrong_peer", "auth_failed".
 enum ProbeOutcome {
   PROBE_OUTCOME_UNSPECIFIED = 0;
   // Connected and got the expected reply line from the target node.
@@ -219,6 +251,10 @@ enum ProbeOutcome {
   // A reply from another node or round, or a malformed reply (e.g. a port
   // forwarded to the wrong container).
   PROBE_OUTCOME_WRONG_PEER = 5;
+  // 0.11.0 (sprut-contracts#24 item 5): a reply naming this round and the
+  // target whose MAC is missing, malformed or wrong (forged, replayed with an
+  // old nonce, another round's secret). Fails the path like WRONG_PEER.
+  PROBE_OUTCOME_AUTH_FAILED = 6;
 }
 
 message ProbeResult {
@@ -462,7 +498,14 @@ message ReportAttemptRequest {
   AttemptReportStatus status = 6;
   // Required for REJECTED and FAILED; empty otherwise.
   string reason_code = 7;
-  // PREPARED: the plan digest the agent recomputed.
+  // The attempt's plan digest as the agent knows it: PREPARED the digest it
+  // recomputed; every other status the digest of the PrepareAttempt or
+  // StartAttempt it received for the attempt; empty only on ABORTED from an
+  // agent that never received one, or whose boot_id changed since its last
+  // recorded report of the attempt other than ABORTED. 0.11.0 (sprut-contracts#26 SEC-3): a
+  // non-empty digest is compared on every status; PREPARED with another
+  // digest aborts the attempt (PLAN_CONFLICT), any other status with another
+  // digest is INVALID_ARGUMENT and changes nothing.
   string plan_digest = 8;
   // FAILED: sequence number of the operation during which the failure was
   // detected; 0 when none ran.

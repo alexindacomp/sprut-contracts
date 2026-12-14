@@ -1,5 +1,185 @@
 # Changelog
 
+## 0.11.0 — S2 owner decisions (sprut-contracts#24): mirrored networking, peer secret and HMAC, firewall check, address trust, preflight validity, round backoff and penalty
+
+MINOR for the owner decisions of sprut-contracts#24 (comments of 2026-12-11
+and 2026-12-14), the follow-ups of sprut-contracts#26 and the contract gap
+of sprut-coordinator#19; tracking issue sprut-contracts#27. **Protobuf
+additions only** (`buf breaking` against v0.10.1 is clean). This section
+holds **Part 1 (collectives)**; Part 2 (operator trigger and cancel, #24
+item 10; the S1 registry items of sprut-contracts#20; worker question 2)
+is added to this release before the tag.
+
+### Networking (#24 items 1-4, 6, 9)
+
+- **Q14: Windows nodes use WSL2 mirrored networking** (item 1). New
+  `network.backends[].node_modes` (`engine_wsl2`: `mirrored` only) and rule
+  4a `wsl_mode_nat_refused`: a NetworkPlan stating `nat` is REJECTED.
+  `mirrored_min_windows_build` 22621 (Windows 11 22H2); below it node mode is
+  unavailable with the new reason code **WSL_MIRRORED_UNSUPPORTED** (Windows,
+  exit 1, not retryable). `.wslconfig` `networkingMode` now admits
+  `mirrored` (`schemas/wsl-resources.schema.json`,
+  `schemas/installation-plan.schema.json`), only for node mode and after a
+  recorded consent `{setting, consented_at, text_version}` (new
+  `$defs/mirrored_consent`); without it CONSENT_REQUIRED. Single mode stays
+  `nat`; leaving node mode only offers to restore `nat`. docs/wsl-resources.md
+  section 3; reference `wsl_networking_mode_verdict`; vectors
+  `networking_mode_cases`. The vectors `mirrored-networking-refused` and
+  `wslconfig-mirrored-networking` flip to valid.
+- **TCPStore binds its advertised host address** (item 2, #26 SEC-5): rule
+  16a `tcpstore_bind_not_advertised`. The control endpoint is stated as
+  informational (never dialled, no class check).
+- **Gloo port range** (item 3): the OS ephemeral range of the trainer's
+  namespace (WSL kernel under mirrored), recorded as is, never narrowed.
+- **Firewall check** (item 4): new `NetworkPlan.firewall` (field 10,
+  `repeated FirewallCheck`), `FirewallCheck {purpose, status}`, enum
+  `FirewallStatus` (`ok`, `missing`, `too_broad`, `unknown`),
+  `network.firewall` in the registry, bound `max_items` 2, rule 19a
+  `firewall_invalid` (one entry per probed purpose). The status is
+  informational: no status rejects a plan in S2. In S2 the operator applies
+  the rules; the client checks and reports. The plan hash changes with it.
+- **Address trust** (item 6): rule 7a `prefix_too_wide`
+  (`network.min_prefix_length` /16 IPv4, /48 IPv6) and rule 7b
+  `prefix_outside_operator` (every allowed prefix inside the coordinator's
+  configured operator prefixes; CGNAT only when listed). The advertised IP
+  is not compared with the mTLS source address. Vectors give the
+  configuration as `context.operator_prefixes` (required).
+- **Operator prefixes configuration** (review round 1, CR-4/SEC-5): the list
+  is non-empty; every entry canonical, unique and inside one private-class
+  prefix, with no width limit (CR-9: a whole class such as 10.0.0.0/8,
+  100.64.0.0/10 or fc00::/7 is valid; /16 and /48 bound `allowed_prefixes`
+  only). CGNAT is covered only by 100.64.0.0/10 or a subnet of it listed
+  explicitly; 100.0.0.0/8, 0.0.0.0/0 and 10.0.0.0/7 are invalid. Otherwise
+  the coordinator refuses to start; no entry is dropped. New
+  `network.operator_prefix_violations`, reference
+  `operator_prefixes_verdict`, vectors `network-plans.json`
+  `operator_prefix_cases` (required by the schema). The plan vectors'
+  `context.operator_prefixes` now list /16 and /48 subnets instead of the
+  whole private classes (expected results unchanged).
+- **Rank 0 placement** (item 9): by default the node on the coordinator's
+  Linux PC; any placement stays valid (doc only).
+- New rule numbers 4a, 7a, 7b, 16a, 19a keep the 0.10 numbers valid.
+
+### Peer authentication (#24 item 5, worker question 1)
+
+- `Command.peer_secret` (`bytes`, field 8 of `registry.proto`, **outside**
+  the payload oneof, so outside every digest and JSON form): 16 CSPRNG bytes
+  per attempt (`prepare_attempt`) and per preflight round (`network_probe`);
+  empty on other commands (an agent drops one unread). Bound `max_bytes` 16.
+  `[debug_redact = true]` (review round 1, SEC-4): payload logging drops it.
+  Handling rules in docs/collectives.md section 5.4 (review round 1, SEC-3):
+  agent and trainer keep it in memory only; the coordinator persists it only
+  in a dedicated field of the attempt or round record (readable only by its
+  service user) so a redelivery after a restart carries the same secret, and
+  deletes it when the attempt or round ends; never logged, journaled,
+  reported, backed up, in a diagnostic bundle, an operator API, argv or the
+  environment. New 17-byte secret cases (CR-7).
+- New agent-only rules `secret_invalid` (ATTEMPT_PLAN_INVALID, last
+  attempt rule) and `probe_secret` (NETWORK_PROBE_INVALID).
+- **First message MAC**: `trainer_hello.mac` = HMAC-SHA256 over
+  `sprut-hello-v1`, the rank and the canonical JSON without `mac`; checked
+  per rank before the fields (`store.hello_auth`); a message that does not
+  parse or whose MAC fails is the new reason code **PEER_AUTH_FAILED**
+  (field `mac`). `hello_digest` excludes `mac`.
+- **Probe protocol version 2**: request with a fresh 16-byte nonce per try,
+  reply with an HMAC over `sprut-probe-v1`, round, responder, prober,
+  purpose, the responder's bind address and port and the nonce; a nonce is
+  answered once per round. New outcome **`auth_failed`**
+  (`PROBE_OUTCOME_AUTH_FAILED` = 6), checked after the version/round/node
+  test (`wrong_peer`). New `registry/collectives.json` `peer_auth`; new vector
+  file `test-vectors/collectives/peer-auth.json`
+  (`schemas/peer-auth-vector.schema.json`).
+
+### Preflight rounds and attempts (#24 item 8, proposals a-d, #26 SEC-3, worker questions 3-5)
+
+- **Preflight validity** (item 8): new coordinator rule `preflight_stale`
+  (PEER_UNREACHABLE): the round is at most `limits.preflight_valid_ms`
+  (10 min) old, probed the members' current plans, and after an attempt that
+  ended with a reason of `preflight_retry_reason_codes` was evaluated after
+  that end. Vectors carry `now_ms`, `evaluated_at_ms`, `plan_hashes`,
+  `reason_code`/`ended_at_ms`.
+- **Plan superseded during its round** (proposal a): no_report for the
+  member, `stale` for its report, no delivery, evaluation when the others
+  reported. A refusal from a plan superseded during its round blocks
+  nothing (review round 1, CR-1; vector
+  `round-refusal-from-superseded-plan-blocks-nothing`).
+- **Backoff and penalty** (proposal d, CR-19): `preflight_retry_backoff_ms`
+  60 s for members marked UNREACHABLE (ended by a new plan); contradicted
+  failure reports in 3 failed rounds within 1 h exclude the member for 1 h.
+  New queue outcomes `backoff`, `penalized`.
+- **Empty digest after a restart** (proposal b, worker question 5): ABORTED
+  with an empty digest is accepted when the report's `boot_id` differs from
+  the boot of the node's last recorded non-ABORTED report.
+- **Digest on every status** (proposal c, #26 SEC-3): another non-empty
+  digest on any status but PREPARED is INVALID_ARGUMENT, nothing changes
+  (PREPARED keeps PLAN_CONFLICT).
+- **Rank 0 rendezvous** (worker question 3): the rank 0 agent refuses a
+  rendezvous other than its own tcpstore endpoint (`rendezvous_not_allowed`).
+- **Heartbeat bounds** (worker question 4): `limits.heartbeat_min_interval_ms`
+  1000 in `registry/node-registry.json`; 0 = default, else clamped to
+  1000 .. lease_ms / 2. Vectors `test-vectors/node-registry/heartbeat-intervals.json`.
+- **Absent optional message** (sprut-coordinator#19): bounds of a received
+  message do not walk an absent singular message; a present one (even `{}`)
+  is checked in full. Vectors `request-limits.json` `message_cases`.
+- **Provisional values** (item 11): `registry/collectives.json` `provisional`
+  lists the starting values (probe timings, deadlines, timeout defaults,
+  `max_world_size`, preflight validity, backoff, penalty).
+- **Secured hub fallback** (item 7): out of S2 (doc).
+
+### Tooling
+
+- `tools/validate.py --self-test` runs its mutations in a process pool
+  (`os.cpu_count()`, fork, results in list order; stdlib only); 679
+  mutations. CI validate job `timeout-minutes: 10` (sprut-contracts#26).
+
+### Mirror
+
+**sprut-coordinator (Go).** Pin v0.11.0. NetworkPlan: rules 4a, 7a, 7b, 16a,
+19a in registry order; operator prefixes from the coordinator configuration,
+checked at start with `network.operator_prefix_violations` (refuse to start
+on an empty list or any invalid entry); store and hash
+`firewall`. Create a 16-byte CSPRNG secret per attempt and per round, send it
+in `Command.peer_secret` (same on redelivery, also after a restart: persist
+it only in the attempt/round record, delete it at the end), never log,
+report or return it (doc 5.4). Record a probe refusal only from members not
+superseded during the round. Preflight: `preflight_stale` (monotonic age <= 600000 ms, plan hashes
+of the round, retry after the listed reasons needs a round evaluated after
+the attempt end); superseded member handling; backoff/penalty with the
+registry values and the queue answer order `invalid_round`,
+`plan_not_ready`, `refused_before`, `penalized`, `backoff`, `queued`;
+`auth_failed` is a failed outcome. Attempts: digest compared on every
+status (INVALID_ARGUMENT except PREPARED), empty-digest ABORTED after a boot
+change; rank 0 default on the coordinator's PC. Bounds as received: skip
+absent singular messages. Replay the new and changed vectors (the plan
+hashes of PROPOSED NetworkPlan vectors changed).
+
+**sprut-worker (Python agent and trainer).** Report `firewall` from the host
+client's configuration. Probe protocol version 2 (fresh nonce per try,
+nonce answered once per round, MAC over the bind address; classify
+`wrong_peer` before `auth_failed`). Refuse a NetworkProbe/PrepareAttempt
+without a valid secret (`probe_secret`, `secret_invalid`); drop a secret on
+other commands. Hello: write `mac`; check presence, then per rank MAC before
+fields; a malformed or unauthenticated message is PEER_AUTH_FAILED.
+Compute `hello_digest` over the hello without `mac`. Pass the
+secret to the trainer over the local channel only. Rank 0 refuses a foreign
+rendezvous. Clamp the heartbeat interval with the registry values. Bind the
+TCPStore to the advertised host address.
+
+**sprut-client-linux (Go).** Check the host firewall rules for the TCPStore
+port, the probe port and the Gloo range (scoped to `allowed_prefixes`, no
+public interface) and hand the result to the worker start configuration;
+change no rule. Use the host network; record the OS ephemeral range as is.
+Render PEER_AUTH_FAILED (new reason code, all texts in the registry).
+
+**sprut-client-windows (Java).** Node mode: require build >= 22621
+(WSL_MIRRORED_UNSUPPORTED otherwise, single mode unaffected); ask for and
+record the mirrored consent `{setting, consented_at, text_version}` (ask
+again when the text version changes); write `networkingMode=mirrored`
+through `write_wslconfig` and restart WSL with confirmation; leaving node
+mode only offers to restore `nat`. Check the Windows firewall rules of the
+training ports and hand the result to the worker; change no rule. Render
+PEER_AUTH_FAILED and WSL_MIRRORED_UNSUPPORTED.
+
 ## 0.10.1 — S2 contract gaps: kind and digest bounds, COMPLETED in PREPARED, IPv4-mapped addresses, per-row counts, preflight round model, report delivery binding
 
 PATCH for sprut-contracts#25 and the non-blocking items of sprut-contracts#23

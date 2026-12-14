@@ -197,14 +197,14 @@
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+(/[a-z0-9]+([._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}$"
     },
     "wslconfig_wsl2": {
-      "description": "Managed keys of the [wsl2] section of .wslconfig (CR01, CR02); at least one. memory: VM memory, a positive whole number of MB or GB. processors: logical processors, 1-1024. swap: swap file size, `0` disables swap, otherwise a positive whole number of MB or GB. networkingMode: only `nat` (mirrored is planned for node mode and stays refused until S2 decides Q14). No other .wslconfig key is managed.",
+      "description": "Managed keys of the [wsl2] section of .wslconfig (CR01, CR02); at least one. memory: VM memory, a positive whole number of MB or GB. processors: logical processors, 1-1024. swap: swap file size, `0` disables swap, otherwise a positive whole number of MB or GB. networkingMode: `nat` or `mirrored`; mirrored only for node mode on Windows 11 22H2+ (build 22621) after the recorded mirrored consent, nat otherwise (docs/wsl-resources.md section 3; sprut-contracts#24 item 1). No other .wslconfig key is managed.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "memory": {"type": "string", "pattern": "^[1-9][0-9]{0,6}(MB|GB)$"},
         "processors": {"type": "integer", "minimum": 1, "maximum": 1024},
         "swap": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,6}(MB|GB))$"},
-        "networkingMode": {"enum": ["nat"]}
+        "networkingMode": {"enum": ["nat", "mirrored"]}
       },
       "anyOf": [
         {"required": ["memory"]},

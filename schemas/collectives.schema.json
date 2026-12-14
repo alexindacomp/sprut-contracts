@@ -4,7 +4,7 @@
   "title": "Sprut collective transport parameters (S2)",
   "description": "Format of registry/collectives.json (0.10.0, sprut-contracts#22; docs/collectives.md): limits and bounded timeouts of the S2 collective transport (03-CONTRACTS 4, 09-STAGE-2-COLLECTIVES), the collective smoke parameters, the tensor schema rules, the TCPStore keys and first-message checks, the status table, the static NetworkPlan rules with the address classes and the probe line protocol, the AttemptPlan rules, the failure -> reason code table, the deadline and retry class of every RPC of CollectiveService and the bounds of collective.proto. Durations are milliseconds.",
   "type": "object",
-  "required": ["schema_version", "spec_refs", "limits", "timeouts", "smoke", "tensor_schema", "store", "status_table", "network", "attempt_violations", "failures", "rpcs", "bounds"],
+  "required": ["schema_version", "spec_refs", "provisional", "limits", "preflight_retry_reason_codes", "peer_auth", "timeouts", "smoke", "tensor_schema", "store", "status_table", "network", "attempt_violations", "failures", "rpcs", "bounds"],
   "additionalProperties": false,
   "$defs": {
     "range": {
@@ -37,9 +37,27 @@
   "properties": {
     "schema_version": {"type": "integer", "const": 1},
     "spec_refs": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "provisional": {"description": "0.11.0 (sprut-contracts#24 item 11, items 8 and proposal d): dotted paths of the values of this file that are starting values, to be tuned on real PCs (owner decision 2026-12-14). They are normative until a later release changes them.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)+$"}},
+    "preflight_retry_reason_codes": {"description": "0.11.0 (#24 item 8): an attempt that ended with one of these reasons (a network error or a timeout) is retried only with a preflight round evaluated after it ended (attempt_violations preflight_stale).", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/reason_code"}},
+    "peer_auth": {
+      "description": "0.11.0 (#24 item 5; docs/collectives.md 5.4): the per-attempt / per-round secret (Command.peer_secret, outside the payload and its digest) and the HMAC of the trainer's first message. The probe answer MAC is in network.probe_protocol.",
+      "type": "object",
+      "required": ["secret_bytes", "secret_commands", "refusals", "mac", "mac_encoding", "hello_domain", "hello_mac_input", "reason_code"],
+      "additionalProperties": false,
+      "properties": {
+        "secret_bytes": {"description": "Exact length of Command.peer_secret (CSPRNG bytes, never all zero).", "type": "integer", "minimum": 16},
+        "secret_commands": {"description": "The Command payloads that carry a secret; every other command carries none.", "$ref": "#/$defs/names"},
+        "refusals": {"description": "Per secret command: the reason code and rule of the agent's refusal of an absent or malformed secret.", "type": "object", "additionalProperties": {"type": "object", "required": ["reason_code", "violation"], "additionalProperties": false, "properties": {"reason_code": {"$ref": "#/$defs/reason_code"}, "violation": {"$ref": "#/$defs/name"}}}},
+        "mac": {"const": "hmac_sha256"},
+        "mac_encoding": {"const": "lowercase_hex"},
+        "hello_domain": {"type": "string", "pattern": "^sprut-[a-z]+-v[0-9]+$"},
+        "hello_mac_input": {"description": "UTF-8 text the hello MAC is computed over: the domain tag, the rank of the key (decimal) and the canonical JSON (docs/canonical-json.md) of the message without mac, separated by a line feed.", "type": "string", "minLength": 1},
+        "reason_code": {"$ref": "#/$defs/reason_code"}
+      }
+    },
     "limits": {
       "type": "object",
-      "required": ["max_world_size", "prepare_deadline_ms", "run_deadline_ms", "probe_timeout_ms", "probe_retry_interval_ms", "probe_window_ms", "probe_listen_ms", "probe_round_deadline_ms", "trainer_stall_grace_ms", "default_tcpstore_port"],
+      "required": ["max_world_size", "prepare_deadline_ms", "run_deadline_ms", "probe_timeout_ms", "probe_retry_interval_ms", "probe_window_ms", "probe_listen_ms", "probe_round_deadline_ms", "trainer_stall_grace_ms", "default_tcpstore_port", "preflight_valid_ms", "preflight_retry_backoff_ms", "probe_penalty_window_ms", "probe_penalty_rounds", "probe_penalty_ms"],
       "additionalProperties": false,
       "properties": {
         "max_world_size": {"description": "Largest number of ranks (members) of a round or attempt.", "type": "integer", "minimum": 2},
@@ -51,7 +69,12 @@
         "probe_listen_ms": {"description": "The probe responders stay open this long after delivery (covers the window of a member that received the round one long-poll later).", "type": "integer", "minimum": 1},
         "probe_round_deadline_ms": {"description": "Coordinator: the round is evaluated at this time after the commands were queued; a member without a report counts as no_report.", "type": "integer", "minimum": 1},
         "trainer_stall_grace_ms": {"description": "The agent detects COLLECTIVE_TIMEOUT itself when its trainer completed no operation for collective_ms plus this grace.", "type": "integer", "minimum": 1},
-        "default_tcpstore_port": {"description": "TCPStore port when the node owner sets none (PyTorch's default MASTER_PORT).", "type": "integer", "minimum": 1, "maximum": 65535}
+        "default_tcpstore_port": {"description": "TCPStore port when the node owner sets none (PyTorch's default MASTER_PORT).", "type": "integer", "minimum": 1, "maximum": 65535},
+        "preflight_valid_ms": {"description": "0.11.0 (#24 item 8): a passed preflight round is valid for an AttemptPlan this long after its evaluation (coordinator monotonic clock), for the same members and NetworkPlans.", "type": "integer", "minimum": 1},
+        "preflight_retry_backoff_ms": {"description": "0.11.0 (#24 proposal d): a member marked UNREACHABLE by a failed round joins no round for this long after the verdict (a new NetworkPlan of the member ends it).", "type": "integer", "minimum": 1},
+        "probe_penalty_window_ms": {"description": "0.11.0 (#24 proposal d): window in which contradicted failure reports of a member are counted.", "type": "integer", "minimum": 1},
+        "probe_penalty_rounds": {"description": "0.11.0 (#24 proposal d): failed rounds with a contradicted failure report of a member, within the window, that start its penalty.", "type": "integer", "minimum": 2},
+        "probe_penalty_ms": {"description": "0.11.0 (#24 proposal d): a penalized member joins no preflight round for this long.", "type": "integer", "minimum": 1}
       }
     },
     "timeouts": {
@@ -97,13 +120,14 @@
     },
     "store": {
       "type": "object",
-      "required": ["prefix", "hello_key", "hello_checks", "missing_hello_reason_code"],
+      "required": ["prefix", "hello_key", "hello_checks", "missing_hello_reason_code", "hello_auth"],
       "additionalProperties": false,
       "properties": {
         "prefix": {"description": "TCPStore key prefix of an attempt; {attempt_id} is replaced.", "type": "string", "minLength": 1},
         "hello_key": {"description": "Key (below the prefix) of rank {rank}'s first message.", "type": "string", "minLength": 1},
         "hello_checks": {"description": "Fields of the first message compared in this order and the reason code of a difference.", "type": "array", "minItems": 1, "items": {"type": "object", "required": ["field", "reason_code"], "additionalProperties": false, "properties": {"field": {"$ref": "#/$defs/name"}, "reason_code": {"$ref": "#/$defs/reason_code"}}}},
-        "missing_hello_reason_code": {"$ref": "#/$defs/reason_code"}
+        "missing_hello_reason_code": {"$ref": "#/$defs/reason_code"},
+        "hello_auth": {"description": "0.11.0: the MAC field of the first message and the reason code when it does not verify (checked per rank before hello_checks).", "type": "object", "required": ["field", "reason_code"], "additionalProperties": false, "properties": {"field": {"$ref": "#/$defs/name"}, "reason_code": {"$ref": "#/$defs/reason_code"}}}
       }
     },
     "status_table": {
@@ -123,21 +147,24 @@
     },
     "network": {
       "type": "object",
-      "required": ["backends", "purposes", "probed_purposes", "min_port", "interface_pattern", "address_classes", "probe_outcomes", "probe_protocol", "probe_violations", "probe_rejection_reason_codes", "violations"],
+      "required": ["backends", "purposes", "probed_purposes", "min_port", "min_prefix_length", "operator_prefix_violations", "firewall", "interface_pattern", "address_classes", "probe_outcomes", "probe_protocol", "probe_violations", "probe_rejection_reason_codes", "violations"],
       "additionalProperties": false,
       "properties": {
-        "backends": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["backend", "capabilities_backend", "wsl_networking_modes", "address_kinds"], "additionalProperties": false, "properties": {"backend": {"$ref": "#/$defs/name"}, "capabilities_backend": {"$ref": "#/$defs/name"}, "wsl_networking_modes": {"$ref": "#/$defs/names"}, "address_kinds": {"$ref": "#/$defs/names"}}}},
+        "backends": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["backend", "capabilities_backend", "wsl_networking_modes", "node_modes", "address_kinds"], "additionalProperties": false, "properties": {"backend": {"$ref": "#/$defs/name"}, "capabilities_backend": {"$ref": "#/$defs/name"}, "wsl_networking_modes": {"$ref": "#/$defs/names"}, "node_modes": {"description": "0.11.0 (#24 item 1): the wsl_networking_modes a NetworkPlan of this backend may state (node mode); engine_wsl2: mirrored only.", "$ref": "#/$defs/names"}, "mirrored_min_windows_build": {"description": "0.11.0 (#24 item 1): the lowest Windows build with WSL mirrored networking (Windows 11 22H2); below it node mode is unavailable (WSL_MIRRORED_UNSUPPORTED).", "type": "integer", "minimum": 1}, "address_kinds": {"$ref": "#/$defs/names"}}}},
         "purposes": {"$ref": "#/$defs/names"},
         "probed_purposes": {"$ref": "#/$defs/names"},
         "min_port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "min_prefix_length": {"description": "0.11.0 (#24 item 6): an allowed prefix is no wider than this (prefix length at least).", "type": "object", "required": ["ipv4", "ipv6"], "additionalProperties": false, "properties": {"ipv4": {"type": "integer", "minimum": 0, "maximum": 32}, "ipv6": {"type": "integer", "minimum": 0, "maximum": 128}}},
+        "operator_prefix_violations": {"description": "0.11.0 review round 1 (CR-4, SEC-5): ordered checks of the coordinator's operator_prefixes configuration at start (reference operator_prefixes_verdict); the first failure makes the coordinator refuse to start. No wire reason code.", "$ref": "#/$defs/names"},
+        "firewall": {"description": "0.11.0 (#24 item 4): the firewall check result of NetworkPlan.firewall.", "type": "object", "required": ["statuses", "description"], "additionalProperties": false, "properties": {"statuses": {"$ref": "#/$defs/names"}, "description": {"type": "string", "minLength": 1}}},
         "interface_pattern": {"type": "string", "minLength": 1},
         "address_classes": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["class", "prefixes"], "additionalProperties": false, "properties": {"class": {"$ref": "#/$defs/name"}, "prefixes": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}}}},
         "probe_outcomes": {"$ref": "#/$defs/names"},
         "probe_protocol": {
           "type": "object",
-          "required": ["version", "encoding", "request", "reply", "max_line_bytes"],
+          "required": ["version", "encoding", "request", "reply", "nonce_bytes", "mac_domain", "mac_input", "max_line_bytes"],
           "additionalProperties": false,
-          "properties": {"version": {"type": "integer", "const": 1}, "encoding": {"const": "ascii"}, "request": {"type": "string", "minLength": 1}, "reply": {"type": "string", "minLength": 1}, "max_line_bytes": {"type": "integer", "minimum": 1}}
+          "properties": {"version": {"description": "0.11.0: version 2 (nonce and MAC; sprut-contracts#24 item 5).", "type": "integer", "const": 2}, "encoding": {"const": "ascii"}, "request": {"type": "string", "minLength": 1}, "reply": {"type": "string", "minLength": 1}, "nonce_bytes": {"description": "Random bytes of the prober's fresh nonce per try, written as lowercase hex.", "type": "integer", "minimum": 16}, "mac_domain": {"type": "string", "pattern": "^sprut-[a-z]+-v[0-9]+$"}, "mac_input": {"description": "UTF-8 text the answer MAC (HMAC-SHA256 with the round's secret, lowercase hex) is computed over, fields separated by a line feed.", "type": "string", "minLength": 1}, "max_line_bytes": {"type": "integer", "minimum": 1}}
         },
         "probe_violations": {"description": "Ordered checks the agent applies to a delivered NetworkProbe before it listens or probes; the first failure refuses the command (ReportNetworkProbeRequest.reason_code, no results).", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/violation"}},
         "probe_rejection_reason_codes": {"description": "The reason codes an agent may put in ReportNetworkProbeRequest.reason_code when it refuses a NetworkProbe.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/reason_code"}},

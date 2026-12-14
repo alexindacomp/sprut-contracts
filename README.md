@@ -58,15 +58,15 @@ them by conformance tests in its own CI.
 | `test-vectors/dpkg-status/` | `dpkg-query` output → the conflicting packages that count as installed, or probe_failed (0.7.0) |
 | `test-vectors/cli-outputs/` | One file per CLI result shape and the journal: outputs a producer may or may not print (0.7.0) |
 | `test-vectors/node-identity/` | Test-only certificates + requested node_id + pinned fingerprint → node_id, fingerprint, accepted or AUTH_REJECTED with the gRPC status (0.8.0) |
-| `test-vectors/node-registry/` | Registry scenarios on a fake monotonic clock (register, preflight, heartbeat, lease, commands, reports, drain, leave, list) and the agent's command deduplication (0.8.0) |
-| `test-vectors/collectives/` | NetworkPlans, preflight rounds, AttemptPlans, tensor schemas and first messages, status tables, operation sequence and smoke results, latency series, the coordinator's attempt scenarios on a fake monotonic clock, the agent's attempt actions and NetworkProbe checks with its probe responder lifetime, request bounds (0.10.0); the coordinator's preflight rounds on a fake monotonic clock (0.10.1) |
+| `test-vectors/node-registry/` | Registry scenarios on a fake monotonic clock (register, preflight, heartbeat, lease, commands, reports, drain, leave, list) and the agent's command deduplication (0.8.0); the agent's heartbeat interval (0.11.0) |
+| `test-vectors/collectives/` | NetworkPlans, preflight rounds, AttemptPlans, tensor schemas and first messages, status tables, operation sequence and smoke results, latency series, the coordinator's attempt scenarios on a fake monotonic clock, the agent's attempt actions and NetworkProbe checks with its probe responder lifetime, request bounds (0.10.0); the coordinator's preflight rounds on a fake monotonic clock (0.10.1); peer secret, probe protocol version 2 answers and replies (0.11.0) |
 | `test-vectors/task-profiles/` | TaskProfile statistics (median, p95, unstable), freshness and invalidation, device selection per policy (0.8.0) |
 | `test-vectors/operation-events/` | `OperationEvent` instances with the expected producer and consumer verdicts |
 | `test-vectors/exit-codes/` | Inputs (final state, reason code, interactivity) and the expected CLI exit code |
 | `test-vectors/installation-plans/` | Valid plans with the derived guard inputs, and invalid plans with the expected error category |
 | `test-vectors/image-allowlist/` | Allowlist documents, client version and the resulting `allowlist` guard input or error |
 | `test-vectors/ownership/` | Inspected labels → owned or not; journal + inspect → adoptable or not; caller-supplied labels → accepted or refused |
-| `test-vectors/wsl-resources/` | WSL resource values → valid or not; configured and effective resources → match or WSL_RESOURCES_MISMATCH |
+| `test-vectors/wsl-resources/` | WSL resource values → valid or not; configured and effective resources → match or WSL_RESOURCES_MISMATCH; client mode, Windows build and mirrored consent → networkingMode, WSL_MIRRORED_UNSUPPORTED or CONSENT_REQUIRED (0.11.0) |
 | `tools/validate.py` | Validator, Python 3 standard library only |
 | `VERSION` | Semantic version of this contract set |
 
@@ -489,6 +489,20 @@ and result shape on both platforms.
 
 ## Status
 
+`0.11.0` — MINOR of the S2 contracts with the owner decisions of
+sprut-contracts#24 (Part 1, collectives; sprut-contracts#27): Windows nodes
+use WSL2 mirrored networking (Windows 11 22H2+, with consent;
+WSL_MIRRORED_UNSUPPORTED), NAT plans are refused; the TCPStore binds its
+advertised host address; the firewall check result in `NetworkPlan.firewall`;
+minimum prefix length and operator prefixes; a per-attempt and per-round
+secret (`Command.peer_secret`) with an HMAC over the first message
+(PEER_AUTH_FAILED) and probe protocol version 2 (`auth_failed`); preflight
+validity (`preflight_stale`); superseded members, backoff and penalty of
+preflight rounds; the digest on every report status and the empty digest
+after a restart; heartbeat bounds; bounds of absent optional messages;
+provisional values marked. Protobuf additions only. Client impact:
+CHANGELOG 0.11.0.
+
 `0.10.1` — PATCH of the S2 contracts (sprut-contracts#25, #23), no Protobuf
 change: `NetworkAddress.kind` may be UNSPECIFIED in the bounds (the control
 bind; rule 10 refuses it elsewhere), `ReportAttemptRequest.plan_digest` may
@@ -701,12 +715,12 @@ has no such profile.
 - **Export/backup of the Sprut distribution** before `unregister_distro`.
 - **Signed manifest for download digests** (today they are constants of the
   client build).
-- `networkingMode=mirrored` for node mode, after S2 decides Q14.
-- **S2 decisions and measurements for 0.10.0 values** (docs/collectives.md
-  section 10): Q14 (with the Gloo bind rule only `mirrored` can pass on
-  WSL2), firewall and port-proxy ownership for the training ports, fixed
-  port ranges versus the OS ephemeral range, unauthenticated TCPStore and
-  Gloo inside the private network, the secured hub fallback, preflight
-  round validity, and the provisional probe timings, timeout defaults and
-  `max_world_size` 16.
+- **Measurements for the provisional S2 values** (docs/collectives.md
+  section 10; `registry/collectives.json` `provisional`): probe timings,
+  deadlines, timeout defaults, `max_world_size` 16, preflight validity,
+  round backoff and penalty. The owner questions of 0.10.0 (Q14, firewall
+  ownership, port range, authentication, hub fallback, preflight validity)
+  are decided in 0.11.0 (sprut-contracts#24).
+- **Client-managed firewall rules** for the training ports (S2: the
+  operator applies them, the client checks; sprut-contracts#24 item 4).
 - `buf lint` / `buf breaking` in CI together with the first gRPC services (S1).

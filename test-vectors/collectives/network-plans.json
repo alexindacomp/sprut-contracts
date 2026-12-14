@@ -1,5 +1,5 @@
 {
- "description": "Static NetworkPlan rules (docs/collectives.md section 3; registry/collectives.json network; reference network_plan_verdict). plan is the JSON form of NetworkPlan (kind network_plan, every field by its Protobuf name, enums lowercase without prefix, unspecified for 0). context.engine_backend is NodeCapabilities.engine.backend of the reporting node. expected: the ReportNetworkPlan answer - PROPOSED with plan_hash = object_hash(plan), or REJECTED with the first violated rule in the order of network.violations. There is deliberately no PROPOSED WSL2 NAT case: under NAT Gloo binds the WSL VM address (wsl2-nat-gloo-behind-portproxy; Q14).",
+ "description": "Static NetworkPlan rules (docs/collectives.md section 3; registry/collectives.json network; reference network_plan_verdict). plan is the JSON form of NetworkPlan (kind network_plan, every field by its Protobuf name, enums lowercase without prefix, unspecified for 0). context.engine_backend is NodeCapabilities.engine.backend of the reporting node. expected: the ReportNetworkPlan answer - PROPOSED with plan_hash = object_hash(plan), or REJECTED with the first violated rule in the order of network.violations. There is deliberately no PROPOSED WSL2 NAT case: under NAT Gloo binds the WSL VM address (wsl2-nat-gloo-behind-portproxy; Q14). 0.11.0 review round 1 (CR-4, SEC-5): context.operator_prefixes is a valid coordinator configuration (operator_prefixes_verdict; most cases list 10.8.0.0/16, 100.101.0.0/16, 192.168.0.0/16, fd12::/48, fd12:3456:789a::/48); operator_prefix_cases: the configuration check at coordinator start (valid, or invalid with the first failed check of network.operator_prefix_violations (review round 2, CR-9: no width limit for operator entries) and the index of the first offending entry; the coordinator refuses to start, no entry is dropped).",
  "cases": [
   {
    "name": "linux-host-network",
@@ -65,14 +65,31 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75"
+    "plan_hash": "a8b8304837acaf438718438cdf5ffa3f8f467f08d0c82f511f2c82c5e31cd022"
    }
   },
   {
@@ -139,14 +156,31 @@
       "interface": "eth0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine_wsl2"
+    "engine_backend": "docker_engine_wsl2",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca"
+    "plan_hash": "7bd08b5334a19d9433b58cc131b584831567b55d061c4bddd3bcc9d4533aaf72"
    }
   },
   {
@@ -213,19 +247,36 @@
       "interface": "enp5s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "7c2b50d1293983a0e58792a04511dea24aaedaaef5513aacc056c3bc9a0d0cb1"
+    "plan_hash": "4301579822568cb095a884102e3aac8fb41a8addddeca8a1205d9a2f8e8c937f"
    }
   },
   {
    "name": "linux-cgnat-vpn",
-   "description": "A VPN in the CGNAT range (100.64.0.0/10) is private.",
+   "description": "A VPN in the CGNAT range (100.64.0.0/10) is private. 0.11.0: a /16 inside the CGNAT range, accepted because the operator lists it (100.101.0.0/16).",
    "plan": {
     "kind": "network_plan",
     "schema_version": 1,
@@ -279,22 +330,39 @@
      }
     ],
     "allowed_prefixes": [
-     "100.64.0.0/10"
+     "100.101.0.0/16"
     ],
     "routes": [
      {
-      "prefix": "100.64.0.0/10",
+      "prefix": "100.101.0.0/16",
       "interface": "tailscale0",
       "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
      }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "65783ccc776a5d9277047a873eaa2ca7933e11a6f41a566a6a51dfbac4baad23"
+    "plan_hash": "5a778ed1987d12ac55cec7e21232fcc0be0777db86f666cd76b75fee04364f91"
    }
   },
   {
@@ -361,14 +429,31 @@
       "interface": "wg0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "1623202e61dddc03f8d72dd97f9f5102e7670ff81b3304413fcc78bf2ee50df2"
+    "plan_hash": "7504f0aaa94c1795f9b6208a20752c4daaa1eee69b5758caaae96f1fdcf1aada"
    }
   },
   {
@@ -435,14 +520,31 @@
       "interface": "enp5s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "968fcb23d5ea77feebb982f98ba0e07c0f2b4d0053cb416a9fee4cc23e1a48c5"
+    "plan_hash": "0b2712a6c50312d2a5caff415f1bf212132f02b4c3eed69c27ecee0353558f2f"
    }
   },
   {
@@ -509,10 +611,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -584,10 +703,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -659,10 +795,27 @@
       "interface": "enp5s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -734,10 +887,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -809,10 +979,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -884,10 +1071,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -959,10 +1163,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine_wsl2"
+    "engine_backend": "docker_engine_wsl2",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1034,10 +1255,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1109,10 +1347,27 @@
       "interface": "eth0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine_wsl2"
+    "engine_backend": "docker_engine_wsl2",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1184,10 +1439,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1259,10 +1531,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1334,10 +1623,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1409,10 +1715,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1476,10 +1799,27 @@
      }
     ],
     "allowed_prefixes": [],
-    "routes": []
+    "routes": [],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1551,10 +1891,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1626,10 +1983,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1687,10 +2061,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1776,10 +2167,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1851,10 +2259,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -1926,10 +2351,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2001,10 +2443,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2076,10 +2535,27 @@
       "interface": "enp5s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2151,10 +2627,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2164,14 +2657,14 @@
   },
   {
    "name": "advertised-wsl-vm",
-   "description": "A WSL2 VM address (NAT) advertised as reachable from another PC.",
+   "description": "A WSL2 VM address (NAT) advertised as reachable from another PC. 0.11.0: under mirrored networking, so the advertised kind is the first fault.",
    "plan": {
     "kind": "network_plan",
     "schema_version": 1,
     "node_id": "22222222-2222-4222-8222-222222222222",
     "boot_id": "b2222222-2222-4222-8222-222222222222",
     "backend": "engine_wsl2",
-    "wsl_networking_mode": "nat",
+    "wsl_networking_mode": "mirrored",
     "gloo_interface": "eth0",
     "endpoints": [
      {
@@ -2226,10 +2719,27 @@
       "interface": "eth0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine_wsl2"
+    "engine_backend": "docker_engine_wsl2",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2301,10 +2811,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2376,10 +2903,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2451,10 +2995,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2526,10 +3087,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2601,10 +3179,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2676,10 +3271,27 @@
       "interface": "enp5s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2751,10 +3363,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2764,7 +3393,7 @@
   },
   {
    "name": "wsl2-nat-gloo-behind-portproxy",
-   "description": "WSL2 NAT: TCPStore can be forwarded, but Gloo binds the WSL VM address and announces it to its peers, so no forwarded port can carry Gloo traffic (Q14).",
+   "description": "Windows NAT: Gloo binds the WSL VM address behind a portproxy, which peers cannot reach. 0.11.0 (owner decision Q14, #24 item 1): node mode on Windows is mirrored; any plan stating nat is refused.",
    "plan": {
     "kind": "network_plan",
     "schema_version": 1,
@@ -2826,15 +3455,32 @@
       "interface": "eth0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine_wsl2"
+    "engine_backend": "docker_engine_wsl2",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
     "reason_code": "NETWORK_PLAN_INVALID",
-    "violation": "gloo_bind_not_advertised"
+    "violation": "wsl_mode_nat_refused"
    }
   },
   {
@@ -2901,10 +3547,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -2976,10 +3639,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3051,10 +3731,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3126,10 +3823,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3201,10 +3915,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3276,10 +4007,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3351,10 +4099,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3426,10 +4191,27 @@
       "interface": "wlan0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3495,10 +4277,27 @@
     "allowed_prefixes": [
      "192.168.1.0/24"
     ],
-    "routes": []
+    "routes": [],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3570,10 +4369,27 @@
       "interface": "enp3s0",
       "gateway": "fe80::1"
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3645,14 +4461,31 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "34c9c24c52ff8bc850e58c8eeaeda0c3625447f1d4ffe7fb723ad6598106c80f"
+    "plan_hash": "2f8b14d7bd2fbdabd72dbc220be5f39ee15fb20f82a87ea5808234f55d745599"
    }
   },
   {
@@ -3719,10 +4552,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3794,10 +4644,27 @@
       "interface": "enp5s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3869,10 +4736,27 @@
       "interface": "enp5s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -3944,10 +4828,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4019,10 +4920,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4094,10 +5012,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4169,10 +5104,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4244,10 +5196,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4319,10 +5288,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4394,10 +5380,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4469,10 +5472,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4544,10 +5564,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4619,10 +5656,27 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4686,18 +5740,35 @@
      }
     ],
     "allowed_prefixes": [
-     "fd12::/16"
+     "fd12:3456:789a::/48"
     ],
     "routes": [
      {
-      "prefix": "fd12::/16",
+      "prefix": "fd12:3456:789a::/48",
       "interface": "enp5s0",
       "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
      }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4761,22 +5832,39 @@
      }
     ],
     "allowed_prefixes": [
-     "fd12::/16"
+     "fd12::/48"
     ],
     "routes": [
      {
-      "prefix": "fd12::/16",
+      "prefix": "fd12::/48",
       "interface": "enp5s0",
       "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
      }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "a8c107379bc5f73c4762fff2a5afe964e2c12755a274e8fdec525185775c6277"
+    "plan_hash": "934022409c2b0c31ef440a4c4512a99ccbf9b4fb1e0d4ea97b3d50aba692d119"
    }
   },
   {
@@ -4835,18 +5923,35 @@
      }
     ],
     "allowed_prefixes": [
-     "fd12::/16"
+     "fd12::/48"
     ],
     "routes": [
      {
-      "prefix": "fd12::/16",
+      "prefix": "fd12::/48",
       "interface": "enp5s0",
       "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
      }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -4910,22 +6015,39 @@
      }
     ],
     "allowed_prefixes": [
-     "fd12::/16"
+     "fd12::/48"
     ],
     "routes": [
      {
-      "prefix": "fd12::/16",
+      "prefix": "fd12::/48",
       "interface": "enp5s0",
       "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
      }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "42469bfafd6e9f329433fb736e91ff0cb7e39edd124ff2c5d9ad7c88c707f676"
+    "plan_hash": "95e20b58dc61f5b80e6c9038393e5f672fac4c3d9b7339b8f18ffe4a4bbe9c70"
    }
   },
   {
@@ -4984,18 +6106,35 @@
      }
     ],
     "allowed_prefixes": [
-     "fd12::/16"
+     "fd12::/48"
     ],
     "routes": [
      {
-      "prefix": "fd12::/16",
+      "prefix": "fd12::/48",
       "interface": "enp5s0",
       "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
      }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
@@ -5059,22 +6198,39 @@
      }
     ],
     "allowed_prefixes": [
-     "fd12::/16"
+     "fd12:3456:789a::/48"
     ],
     "routes": [
      {
-      "prefix": "fd12::/16",
+      "prefix": "fd12:3456:789a::/48",
       "interface": "enp5s0",
       "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
      }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "PROPOSED",
-    "plan_hash": "b50efb917e2f70b6777dc35db6490b8c6326bd89d7436e9e1c5410021ceeca8e"
+    "plan_hash": "b05e9092ad2f3bdef8d18a770c96c2fcce3b8d15fc5b3eaa997f0f2ba43ff364"
    }
   },
   {
@@ -5133,23 +6289,2551 @@
      }
     ],
     "allowed_prefixes": [
-     "fd12::/16"
+     "fd12:3456:789a::/48"
     ],
     "routes": [
      {
-      "prefix": "fd12::/16",
+      "prefix": "fd12:3456:789a::/48",
       "interface": "enp5s0",
       "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
      }
     ]
    },
    "context": {
-    "engine_backend": "docker_engine"
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
    },
    "expected": {
     "state": "REJECTED",
     "reason_code": "NETWORK_PLAN_INVALID",
     "violation": "address_format"
+   }
+  },
+  {
+   "name": "wsl2-nat-refused",
+   "description": "0.11.0 (#24 item 1): engine_wsl2 under NAT with otherwise correct host addresses; refused, node mode is mirrored.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_wsl2",
+    "wsl_networking_mode": "nat",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine_wsl2",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "wsl_mode_nat_refused"
+   }
+  },
+  {
+   "name": "firewall-missing-proposed",
+   "description": "0.11.0 (#24 item 4): the firewall check found no rule for the TCPStore port; informational, the plan is accepted.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "missing"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "7cc7dc40a9346e6dd4ee267f13b89ed0ecc7e2fa1ec18ab931c37b4e60cf4e73"
+   }
+  },
+  {
+   "name": "firewall-too-broad-proposed",
+   "description": "0.11.0: the Gloo ports are open to any source; informational, the plan is accepted (the client warns the owner).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "too_broad"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "8c4db2f54f1facbd2b5f943df3204768533dc3dc9b09163969889897f13adff2"
+   }
+  },
+  {
+   "name": "firewall-unknown-proposed",
+   "description": "0.11.0: the client could not read the firewall rules; informational, the plan is accepted.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "unknown"
+     },
+     {
+      "purpose": "gloo",
+      "status": "unknown"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "b469eaf8dc7e95976da5a79d0aef525d5c0d5562393f73f6d9f15739c4ffa8fd"
+   }
+  },
+  {
+   "name": "firewall-purpose-missing",
+   "description": "0.11.0: only the tcpstore check is reported.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "firewall_invalid"
+   }
+  },
+  {
+   "name": "firewall-empty",
+   "description": "0.11.0: no firewall check at all (an old client).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": []
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "firewall_invalid"
+   }
+  },
+  {
+   "name": "firewall-purpose-duplicate",
+   "description": "0.11.0: two gloo checks and no tcpstore check.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "missing"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "firewall_invalid"
+   }
+  },
+  {
+   "name": "firewall-control-purpose",
+   "description": "0.11.0: a check for the control endpoint, which is never probed.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     },
+     {
+      "purpose": "control",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "firewall_invalid"
+   }
+  },
+  {
+   "name": "firewall-status-unknown-value",
+   "description": "0.11.0: a status outside firewall.statuses.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "open"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "firewall_invalid"
+   }
+  },
+  {
+   "name": "prefix-ipv4-16-proposed",
+   "description": "0.11.0 (#24 item 6): an IPv4 /16 is the widest allowed prefix.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.0.0/16"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.0.0/16",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "656452f943cb08f7ef2c58e292bb1ae5845acfc0a2b4f9ed05de27f70ad6d0af"
+   }
+  },
+  {
+   "name": "prefix-ipv4-15-too-wide",
+   "description": "0.11.0: an IPv4 /15 is wider than /16.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "10.0.0.0/15"
+    ],
+    "routes": [
+     {
+      "prefix": "10.0.0.0/15",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_too_wide"
+   }
+  },
+  {
+   "name": "prefix-ipv4-8-too-wide",
+   "description": "0.11.0: the whole 10.0.0.0/8 is refused (an operator must name its subnets).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "10.0.0.0/8"
+    ],
+    "routes": [
+     {
+      "prefix": "10.0.0.0/8",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_too_wide"
+   }
+  },
+  {
+   "name": "prefix-ipv6-47-too-wide",
+   "description": "0.11.0: an IPv6 /47 is wider than /48.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "fd12:3456:7800::/47"
+    ],
+    "routes": [
+     {
+      "prefix": "fd12:3456:7800::/47",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_too_wide"
+   }
+  },
+  {
+   "name": "cgnat-not-listed-by-operator",
+   "description": "0.11.0 (#24 item 6): a CGNAT /16 when the operator lists only RFC 1918 and ULA subnets.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "100.101.0.0/16"
+    ],
+    "routes": [
+     {
+      "prefix": "100.101.0.0/16",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_outside_operator"
+   }
+  },
+  {
+   "name": "prefix-outside-operator-lan",
+   "description": "0.11.0: a private LAN prefix that is not one of the operator's subnets.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.20.0.0/16"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_outside_operator"
+   }
+  },
+  {
+   "name": "prefix-inside-operator-subnet",
+   "description": "0.11.0: the allowed prefix lies inside a narrower operator subnet list.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.20.0.0/16",
+     "192.168.1.0/24"
+    ]
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "a8b8304837acaf438718438cdf5ffa3f8f467f08d0c82f511f2c82c5e31cd022"
+   }
+  },
+  {
+   "name": "tcpstore-bind-other-host-address",
+   "description": "0.11.0 (#24 item 2): the TCPStore binds another private address of the host than it advertises.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "tcpstore_bind_not_advertised"
+   }
+  },
+  {
+   "name": "tcpstore-bind-container-bridge",
+   "description": "0.11.0 (#24 item 2, #26 SEC-5): the TCPStore binds a container bridge address behind a published port; with the host network or mirrored networking it binds the advertised address.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "container_bridge",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "tcpstore_bind_not_advertised"
+   }
+  },
+  {
+   "name": "ipv6-48-proposed",
+   "description": "0.11.0: an IPv6 /48 is the widest allowed prefix.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "fd12:3456:789a::13"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "fd12:3456:789a::/48"
+    ],
+    "routes": [
+     {
+      "prefix": "fd12:3456:789a::/48",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "17769983068286703e87cffe7ec1747df0cd18b6bcee297f4a9a86791b986fd6"
+   }
+  },
+  {
+   "name": "qa-prefix-contains-operator-subnet",
+   "description": "QA 0.11.0 (#24 item 6, rule 7b): allowed 192.168.0.0/16 contains the operator's 192.168.1.0/24 but is not inside it (an overlap is not enough): prefix_outside_operator.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.0.0/16"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.0.0/16",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "192.168.1.0/24"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_outside_operator"
+   }
+  },
+  {
+   "name": "qa-prefix-covered-only-by-two-operator-entries",
+   "description": "QA 0.11.0 (#24 item 6, rule 7b: 'inside none of the operator_prefixes'): allowed 192.168.0.0/23 is covered by the union of the operator's 192.168.0.0/24 and 192.168.1.0/24 but lies inside neither entry: prefix_outside_operator (entries are not merged).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.0.0/23"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.0.0/23",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "192.168.0.0/24",
+     "192.168.1.0/24"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_outside_operator"
+   }
+  },
+  {
+   "name": "qa-cgnat-16-inside-whole-cgnat-operator",
+   "description": "QA 0.11.0 (#24 item 6): the operator lists the whole CGNAT range 100.64.0.0/10; a /16 inside it counts as private: accepted.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "100.101.0.0/16"
+    ],
+    "routes": [
+     {
+      "prefix": "100.101.0.0/16",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "100.64.0.0/10"
+    ]
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "9d7f65eccde2965f5b6f23b4564f7842cb5fed798c73c798412bfe343c831f7a"
+   }
+  },
+  {
+   "name": "qa-cgnat-whole-range-too-wide",
+   "description": "QA 0.11.0 (#24 item 6, rule 7a): the operator lists 100.64.0.0/10 and the node claims all of it: wider than /16, prefix_too_wide (an operator entry does not lift the minimum length of allowed_prefixes).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "100.101.102.103"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "100.64.0.0/10"
+    ],
+    "routes": [
+     {
+      "prefix": "100.64.0.0/10",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "100.64.0.0/10"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_too_wide"
+   }
+  },
+  {
+   "name": "qa-prefix-too-wide-before-outside-operator",
+   "description": "QA 0.11.0 (#24 item 6, rule order 7a before 7b): 10.0.0.0/15 is both wider than /16 and outside the operator's 192.168.0.0/16: the first rule, prefix_too_wide, names it.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "10.0.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "10.0.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "10.0.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "10.0.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "10.0.0.0/15"
+    ],
+    "routes": [
+     {
+      "prefix": "10.0.0.0/15",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "192.168.0.0/16"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "prefix_too_wide"
+   }
+  },
+  {
+   "name": "qa-tcpstore-bind-wsl-vm-kind-same-ip",
+   "description": "QA 0.11.0 (#24 item 2, #26 SEC-5, rule 16a): engine_wsl2 mirrored; the TCPStore bind has the advertised IP but kind wsl_vm: the bind must be the advertised address OF KIND host, tcpstore_bind_not_advertised (an IP-only comparison would accept it).",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "22222222-2222-4222-8222-222222222222",
+    "boot_id": "b2222222-2222-4222-8222-222222222222",
+    "backend": "engine_wsl2",
+    "wsl_networking_mode": "mirrored",
+    "gloo_interface": "eth0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "bind": {
+       "kind": "wsl_vm",
+       "ip": "192.168.1.12"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.12"
+      },
+      "port": 50000,
+      "port_range_first": 49152,
+      "port_range_last": 65535
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "eth0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine_wsl2",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "REJECTED",
+    "reason_code": "NETWORK_PLAN_INVALID",
+    "violation": "tcpstore_bind_not_advertised"
+   }
+  },
+  {
+   "name": "qa-control-endpoint-not-class-checked",
+   "description": "QA 0.11.0 (#24 item 2, #26 SEC-5 control part): the control endpoint is informational, never dialled by peers or the coordinator, so it gets no class or prefix check: a public control address outside allowed_prefixes and the operator prefixes is accepted.",
+   "plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "203.0.113.10"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "context": {
+    "engine_backend": "docker_engine",
+    "operator_prefixes": [
+     "10.8.0.0/16",
+     "100.101.0.0/16",
+     "192.168.0.0/16",
+     "fd12::/48",
+     "fd12:3456:789a::/48"
+    ]
+   },
+   "expected": {
+    "state": "PROPOSED",
+    "plan_hash": "5cd2221dbb8b563a8addf6a1c241a3d8eaed9ebb7c0544ffed88dd3b60f6abf1"
+   }
+  }
+ ],
+ "operator_prefix_cases": [
+  {
+   "name": "operator-valid",
+   "description": "RFC 1918 subnets, a CGNAT subnet and a ULA /48: every entry canonical, inside one private-class prefix, no wider than /16 or /48.",
+   "operator_prefixes": [
+    "10.20.0.0/16",
+    "192.168.1.0/24",
+    "100.101.0.0/16",
+    "fd12:3456:789a::/48"
+   ],
+   "expected": {
+    "result": "valid"
+   }
+  },
+  {
+   "name": "operator-cgnat-subnet-valid",
+   "description": "A CGNAT VPN counts as private because the operator lists a subnet of 100.64.0.0/10.",
+   "operator_prefixes": [
+    "100.101.0.0/16"
+   ],
+   "expected": {
+    "result": "valid"
+   }
+  },
+  {
+   "name": "operator-not-canonical",
+   "description": "Host bits set in the second entry: the whole configuration is invalid (the entry is not dropped).",
+   "operator_prefixes": [
+    "192.168.1.0/24",
+    "10.20.0.1/16"
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "operator_prefix_not_canonical",
+    "entry": 1
+   }
+  },
+  {
+   "name": "operator-not-canonical-ipv4-mapped",
+   "description": "An IPv4-mapped IPv6 prefix is never canonical.",
+   "operator_prefixes": [
+    "::ffff:192.168.1.0/120"
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "operator_prefix_not_canonical",
+    "entry": 0
+   }
+  },
+  {
+   "name": "operator-not-canonical-no-length",
+   "description": "An address without a prefix length.",
+   "operator_prefixes": [
+    "192.168.1.0"
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "operator_prefix_not_canonical",
+    "entry": 0
+   }
+  },
+  {
+   "name": "operator-duplicate",
+   "description": "The same subnet twice.",
+   "operator_prefixes": [
+    "10.20.0.0/16",
+    "10.20.0.0/16"
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "operator_prefix_duplicate",
+    "entry": 1
+   }
+  },
+  {
+   "name": "operator-public",
+   "description": "A public subnet.",
+   "operator_prefixes": [
+    "192.168.1.0/24",
+    "8.8.8.0/24"
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "operator_prefix_not_private",
+    "entry": 1
+   }
+  },
+  {
+   "name": "operator-broad-covers-cgnat",
+   "description": "100.0.0.0/8 contains 100.64.0.0/10 but lies inside no private-class prefix: CGNAT counts only when the operator lists 100.64.0.0/10 or a subnet of it.",
+   "operator_prefixes": [
+    "100.0.0.0/8"
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "operator_prefix_not_private",
+    "entry": 0
+   }
+  },
+  {
+   "name": "operator-everything",
+   "description": "0.0.0.0/0 lies inside no private-class prefix.",
+   "operator_prefixes": [
+    "0.0.0.0/0"
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "operator_prefix_not_private",
+    "entry": 0
+   }
+  },
+  {
+   "name": "operator-spans-beyond-class",
+   "description": "10.0.0.0/7 starts at a private address but also covers the public 11.0.0.0/8: inside no single private-class prefix (CR-9).",
+   "operator_prefixes": [
+    "10.0.0.0/7"
+   ],
+   "expected": {
+    "result": "invalid",
+    "violation": "operator_prefix_not_private",
+    "entry": 0
+   }
+  },
+  {
+   "name": "operator-whole-class-ipv4-valid",
+   "description": "The whole private class 10.0.0.0/8 is a valid operator prefix (review round 2, CR-9: the /16 and /48 limit applies to allowed_prefixes only, rule 7a).",
+   "operator_prefixes": [
+    "10.0.0.0/8"
+   ],
+   "expected": {
+    "result": "valid"
+   }
+  },
+  {
+   "name": "operator-whole-class-cgnat-valid",
+   "description": "The operator lists the whole CGNAT range 100.64.0.0/10 explicitly: CGNAT counts as private (CR-9).",
+   "operator_prefixes": [
+    "100.64.0.0/10"
+   ],
+   "expected": {
+    "result": "valid"
+   }
+  },
+  {
+   "name": "operator-whole-class-ipv6-valid",
+   "description": "The whole ULA range fc00::/7 is a valid operator prefix (CR-9).",
+   "operator_prefixes": [
+    "fc00::/7"
+   ],
+   "expected": {
+    "result": "valid"
+   }
+  },
+  {
+   "name": "operator-empty",
+   "description": "No operator prefixes: the coordinator refuses to start (it would accept no plan).",
+   "operator_prefixes": [],
+   "expected": {
+    "result": "invalid",
+    "violation": "operator_prefixes_empty"
    }
   }
  ]

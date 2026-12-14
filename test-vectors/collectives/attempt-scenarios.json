@@ -6561,6 +6561,783 @@
      }
     }
    ]
+  },
+  {
+   "name": "abort-after-restart-empty-digest",
+   "description": "0.11.0 (sprut-contracts#24 proposal b): both nodes reported PREPARED; node B's agent then restarts (new boot_id), loses the digest and never adopts the old trainer. The coordinator aborts the attempt (here: B's lease expired); B confirms ABORTED with an empty plan_digest from its new boot, which is recorded. A, same boot, must send the digest: its empty ABORTED is invalid. A retry of B's recorded ABORTED is a duplicate.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000201",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "start",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000201",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000201",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "start_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "start_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 20000,
+     "event": "abort",
+     "reason_code": "LEASE_EXPIRED",
+     "expected": {
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 21000,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "abort_attempt",
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 21000,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000201",
+     "status": "aborted",
+     "plan_digest": "",
+     "boot_id": "boot-2",
+     "expected": {
+      "outcome": "recorded",
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 21100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000201",
+     "status": "aborted",
+     "plan_digest": "",
+     "boot_id": "boot-2",
+     "expected": {
+      "outcome": "duplicate",
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 22000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "abort_attempt",
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 22000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000201",
+     "status": "aborted",
+     "plan_digest": "",
+     "boot_id": "boot-1",
+     "expected": {
+      "outcome": "invalid",
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 22100,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000201",
+     "status": "aborted",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "ABORTED",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "digest-compared-every-status",
+   "description": "0.11.0 (sprut-contracts#26 SEC-3, #24 proposal c): a non-empty plan_digest is compared on every status. STARTED, COMPLETED, FAILED and ABORTED with another digest are not reports of this plan: INVALID_ARGUMENT, nothing changes; the same report with the attempt's digest is recorded. (PREPARED with another digest aborts with PLAN_CONFLICT: prepare-digest-mismatch.)",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000202",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "start",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "start_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "start_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "start_attempt",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "started",
+     "plan_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "expected": {
+      "outcome": "invalid",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 3050,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "started",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 3100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "start_attempt",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 3100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "started",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "RUNNING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 5000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "completed",
+     "plan_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "smoke": {
+      "latency_elements": [
+       1,
+       128,
+       101770,
+       1000000
+      ],
+      "tensor_ops": 1441,
+      "final_seq": 2883,
+      "buffer_bytes_before": 4000000,
+      "buffer_bytes_after": 4000000,
+      "sum_mismatches": 0,
+      "unflatten_mismatches": 0
+     },
+     "expected": {
+      "outcome": "invalid",
+      "state": "RUNNING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 5050,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "completed",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "smoke": {
+      "latency_elements": [
+       1,
+       128,
+       101770,
+       1000000
+      ],
+      "tensor_ops": 1441,
+      "final_seq": 2883,
+      "buffer_bytes_before": 4000000,
+      "buffer_bytes_after": 4000000,
+      "sum_mismatches": 0,
+      "unflatten_mismatches": 0
+     },
+     "expected": {
+      "outcome": "recorded",
+      "state": "RUNNING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 6000,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "failed",
+     "plan_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "reason_code": "TRAINER_FAILED",
+     "expected": {
+      "outcome": "invalid",
+      "state": "RUNNING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 6050,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "failed",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "reason_code": "TRAINER_FAILED",
+     "expected": {
+      "outcome": "recorded",
+      "state": "ABORTING",
+      "reason_code": "TRAINER_FAILED",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 7000,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "abort_attempt",
+      "state": "ABORTING",
+      "reason_code": "TRAINER_FAILED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 7000,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "aborted",
+     "plan_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "expected": {
+      "outcome": "invalid",
+      "state": "ABORTING",
+      "reason_code": "TRAINER_FAILED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 7050,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "aborted",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "ABORTING",
+      "reason_code": "TRAINER_FAILED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 7100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "abort_attempt",
+      "state": "ABORTING",
+      "reason_code": "TRAINER_FAILED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 7100,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000202",
+     "status": "aborted",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "ABORTED",
+      "reason_code": "TRAINER_FAILED",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-boot-change-empty-digest-on-aborted-only",
+   "description": "QA 0.11.0 (#24 proposal b, docs/collectives.md 7): both nodes reported PREPARED; node B's agent restarts (boot-2) and lost the digest. A FAILED or REJECTED with an empty plan_digest from the new boot is still INVALID_ARGUMENT and changes nothing (the boot exception is for ABORTED only: a FAILED from the new boot would abort the attempt with an unauthenticated reason); after the abort, B's empty-digest ABORTED from boot-2 is recorded and A's ABORTED with the digest ends the attempt (A's repeated PREPARED in between is a duplicate).",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000301",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "start",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000301",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000301",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "start_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "start_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000301",
+     "status": "failed",
+     "plan_digest": "",
+     "reason_code": "TRAINER_FAILED",
+     "boot_id": "boot-2",
+     "expected": {
+      "outcome": "invalid",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 2100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000301",
+     "status": "rejected",
+     "plan_digest": "",
+     "reason_code": "ATTEMPT_PLAN_INVALID",
+     "boot_id": "boot-2",
+     "expected": {
+      "outcome": "invalid",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 2200,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000301",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "duplicate",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 20000,
+     "event": "abort",
+     "reason_code": "LEASE_EXPIRED",
+     "expected": {
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 21000,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "abort_attempt",
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 21000,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000301",
+     "status": "aborted",
+     "plan_digest": "",
+     "boot_id": "boot-2",
+     "expected": {
+      "outcome": "recorded",
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 22000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "abort_attempt",
+      "state": "ABORTING",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 22000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000301",
+     "status": "aborted",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "outcome": "recorded",
+      "state": "ABORTED",
+      "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    }
+   ]
   }
  ]
 }

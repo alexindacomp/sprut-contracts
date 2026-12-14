@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/peer-auth-vector.schema.json",
+  "title": "Peer authentication test vectors",
+  "description": "Format of test-vectors/collectives/peer-auth.json (0.11.0, sprut-contracts#24 item 5; docs/collectives.md 4 and 5.4; references command_secret_verdict, probe_responder_answer, probe_reply_outcome). The secrets are fixed test values (lowercase hex of Command.peer_secret), never real ones. secret_cases: the agent's handling of Command.peer_secret per command kind (null: absent): accept, refuse with the command's rule, or discard (a secret on a command that carries none: dropped unread, the command runs). responder_cases: the responder of protocol version 2 on one listener (purpose) of a round, own round/node/bind ip and port per purpose, and a sequence of request lines on fresh connections; expected: per line the reply line, or null (closed without a reply: malformed, or a nonce already answered in this round). prober_cases: the request the prober sent (sent) and the reply line it read; expected_outcome reachable, wrong_peer or auth_failed. The hello MAC vectors are hello_cases of tensor-schemas.json.",
+  "type": "object",
+  "required": [
+    "description",
+    "secret_cases",
+    "responder_cases",
+    "prober_cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "secret_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "command",
+          "peer_secret",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "command": {
+            "enum": [
+              "network_probe",
+              "prepare_attempt",
+              "start_attempt",
+              "abort_attempt",
+              "profile_task"
+            ]
+          },
+          "peer_secret": {
+            "description": "Command.peer_secret as lowercase hex, or null when absent (0.11.0, docs/collectives.md 5.4).",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2})*$"
+              }
+            ]
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "result"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "enum": [
+                      "accept",
+                      "discard"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "result",
+                  "reason_code",
+                  "violation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "result": {
+                    "const": "refuse"
+                  },
+                  "reason_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+                  },
+                  "violation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "responder_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "peer_secret",
+          "own",
+          "purpose",
+          "requests",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "peer_secret": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{2})+$"
+          },
+          "own": {
+            "type": "object",
+            "required": [
+              "round_id",
+              "node_id",
+              "listen"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "round_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "node_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "listen": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            }
+          },
+          "purpose": {
+            "enum": [
+              "tcpstore",
+              "gloo"
+            ]
+          },
+          "requests": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "expected": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "prober_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "peer_secret",
+          "sent",
+          "reply",
+          "expected_outcome"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "peer_secret": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{2})+$"
+          },
+          "sent": {
+            "type": "object",
+            "required": [
+              "round_id",
+              "from_node_id",
+              "to_node_id",
+              "purpose",
+              "ip",
+              "port",
+              "nonce"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "round_id": {
+                "type": "string"
+              },
+              "from_node_id": {
+                "type": "string"
+              },
+              "to_node_id": {
+                "type": "string"
+              },
+              "purpose": {
+                "enum": [
+                  "tcpstore",
+                  "gloo"
+                ]
+              },
+              "ip": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "nonce": {
+                "type": "string"
+              }
+            }
+          },
+          "reply": {
+            "type": "string"
+          },
+          "expected_outcome": {
+            "enum": [
+              "reachable",
+              "wrong_peer",
+              "auth_failed"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

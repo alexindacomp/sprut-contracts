@@ -65,6 +65,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -95,7 +105,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     },
     {
      "at_ms": 12000,
@@ -199,6 +210,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -229,7 +250,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     },
     {
      "at_ms": 1000,
@@ -325,6 +347,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -355,7 +387,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     },
     {
      "at_ms": 30000,
@@ -384,7 +417,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     },
     {
      "at_ms": 84999,
@@ -517,6 +551,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -547,7 +591,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     },
     {
      "at_ms": 54999,
@@ -672,6 +717,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -715,7 +770,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -802,6 +858,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -832,7 +898,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     },
     {
      "at_ms": 1000,
@@ -861,7 +928,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 4000000000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -954,6 +1022,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -984,7 +1062,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 4000000000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1060,6 +1139,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -1090,7 +1179,8 @@
       "probe_timeout_ms": 60000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1166,6 +1256,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -1190,7 +1290,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1266,6 +1367,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -1296,7 +1407,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1372,6 +1484,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -1396,7 +1518,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1472,6 +1595,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -1502,7 +1635,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1578,6 +1712,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -1608,7 +1752,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1684,6 +1829,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -1714,7 +1869,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1790,6 +1946,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -1820,7 +1986,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1896,6 +2063,16 @@
       "interface": "enp3s0",
       "gateway": ""
      }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
     ]
    },
    "events": [
@@ -1926,7 +2103,8 @@
       "probe_timeout_ms": 2000,
       "probe_window_ms": 30000,
       "listen_ms": 55000
-     }
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1"
     }
    ],
    "expected": [
@@ -1934,6 +2112,266 @@
      "action": "refuse",
      "reason_code": "NETWORK_PROBE_INVALID",
      "violation": "probe_target_port",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "probe-secret-absent",
+   "description": "0.11.0 (#24 item 5): the NetworkProbe arrived without Command.peer_secret: refused, no responder opens.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222",
+       "33333333-3333-4333-8333-333333333333"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       },
+       {
+        "node_id": "33333333-3333-4333-8333-333333333333",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.13",
+        "port": 29500
+       },
+       {
+        "node_id": "33333333-3333-4333-8333-333333333333",
+        "purpose": "gloo",
+        "ip": "192.168.1.13",
+        "port": 40000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     },
+     "peer_secret": null
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_secret",
+     "responders": null
+    }
+   ]
+  },
+  {
+   "name": "probe-secret-long",
+   "description": "0.11.0: Command.peer_secret is 17 bytes.",
+   "own_plan": {
+    "kind": "network_plan",
+    "schema_version": 1,
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "boot_id": "b1111111-1111-4111-8111-111111111111",
+    "backend": "engine_linux",
+    "wsl_networking_mode": "unspecified",
+    "gloo_interface": "enp3s0",
+    "endpoints": [
+     {
+      "purpose": "control",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.5"
+      },
+      "bind": {
+       "kind": "unspecified",
+       "ip": ""
+      },
+      "port": 7443,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "tcpstore",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 29500,
+      "port_range_first": 0,
+      "port_range_last": 0
+     },
+     {
+      "purpose": "gloo",
+      "advertised": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "bind": {
+       "kind": "host",
+       "ip": "192.168.1.11"
+      },
+      "port": 40000,
+      "port_range_first": 32768,
+      "port_range_last": 60999
+     }
+    ],
+    "allowed_prefixes": [
+     "192.168.1.0/24"
+    ],
+    "routes": [
+     {
+      "prefix": "192.168.1.0/24",
+      "interface": "enp3s0",
+      "gateway": ""
+     }
+    ],
+    "firewall": [
+     {
+      "purpose": "tcpstore",
+      "status": "ok"
+     },
+     {
+      "purpose": "gloo",
+      "status": "ok"
+     }
+    ]
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "probe",
+     "probe": {
+      "kind": "network_probe",
+      "round_id": "c0000000-0000-4000-8000-000000000001",
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222",
+       "33333333-3333-4333-8333-333333333333"
+      ],
+      "targets": [
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.12",
+        "port": 29500
+       },
+       {
+        "node_id": "22222222-2222-4222-8222-222222222222",
+        "purpose": "gloo",
+        "ip": "192.168.1.12",
+        "port": 50000
+       },
+       {
+        "node_id": "33333333-3333-4333-8333-333333333333",
+        "purpose": "tcpstore",
+        "ip": "192.168.1.13",
+        "port": 29500
+       },
+       {
+        "node_id": "33333333-3333-4333-8333-333333333333",
+        "purpose": "gloo",
+        "ip": "192.168.1.13",
+        "port": 40000
+       }
+      ],
+      "probe_timeout_ms": 2000,
+      "probe_window_ms": 30000,
+      "listen_ms": 55000
+     },
+     "peer_secret": "5ec2e7000000000000000000000000a1ff"
+    }
+   ],
+   "expected": [
+    {
+     "action": "refuse",
+     "reason_code": "NETWORK_PROBE_INVALID",
+     "violation": "probe_secret",
      "responders": null
     }
    ]

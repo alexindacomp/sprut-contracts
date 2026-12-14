@@ -1,6 +1,7 @@
 # WSL resources (Windows, CR01–CR07)
 
-Status: normative from sprut-contracts 0.2.0; rule 5 made exact in 0.5.0. Files:
+Status: normative from sprut-contracts 0.2.0; rule 5 made exact in 0.5.0;
+`networkingMode` `mirrored` for node mode from 0.11.0 (section 3). Files:
 `schemas/wsl-resources.schema.json`, `test-vectors/wsl-resources/cases.json`.
 Sprut Desktop only; the Linux client has no WSL.
 
@@ -11,7 +12,7 @@ Sprut Desktop only; the Linux client has no WSL.
 | `wsl2.memory` | `.wslconfig` `[wsl2] memory` | positive whole number + `MB` or `GB` (`8GB`) |
 | `wsl2.processors` | `.wslconfig` `[wsl2] processors` | integer 1–1024 |
 | `wsl2.swap` | `.wslconfig` `[wsl2] swap` | `0` (no swap) or positive whole number + `MB`/`GB` |
-| `wsl2.networkingMode` | `.wslconfig` `[wsl2] networkingMode` | only `nat`; `mirrored` (node mode) is planned and refused until S2 decides Q14 |
+| `wsl2.networkingMode` | `.wslconfig` `[wsl2] networkingMode` | `nat` or `mirrored`; `mirrored` only for node mode, on Windows 11 22H2+ and after the mirrored consent (section 3) |
 | `sprut_distro.max_disk_size` | WSL tooling for the Sprut distribution only | positive whole number + `GB` or `TB` |
 
 Members under `wsl2` are the literal `.wslconfig` key names, and values are
@@ -99,3 +100,39 @@ again.
    offers to lower the limits or cancel (WSL_RESOURCES_INSUFFICIENT).
 7. **Reset** (CR07). "Reset to pre-Sprut values" restores the managed keys from
    the backup; uninstall offers it (CF92).
+
+## 3. Networking mode (0.11.0, sprut-contracts#24 item 1)
+
+Owner decision Q14: a Windows **node** uses WSL2 **mirrored** networking,
+opt-in. Under NAT the worker's Gloo binds the WSL VM address, which no peer
+can reach (docs/collectives.md section 3.2), so NAT is never used for node
+mode. Reference `wsl_networking_mode_verdict`, vectors
+`networking_mode_cases`.
+
+1. **Single mode** manages `networkingMode=nat` only (or leaves the key
+   unset); it never writes `mirrored`, whatever the build or a recorded
+   consent.
+2. **Node mode needs Windows 11 22H2 or later** (build >=
+   `mirrored_min_windows_build` of `engine_wsl2` in
+   `registry/collectives.json`, 22621). On an older build node mode is
+   **unavailable** with reason WSL_MIRRORED_UNSUPPORTED (not retryable;
+   single mode is unaffected and nothing is written).
+3. **Explicit consent.** Before the first write of `mirrored`, the client
+   shows a consent text that says the change applies to **every WSL
+   distribution of the user** (rule 3) and that WSL restarts (rule 4), and
+   records the user's answer in its state directory next to the
+   `.wslconfig` backup: `{"setting": "networkingMode=mirrored",
+   "consented_at": <RFC 3339 UTC>, "text_version": <version of the text
+   shown>}` (`$defs/mirrored_consent` of `schemas/wsl-resources.schema.json`).
+   Without a record, or with a record of another `text_version` than the
+   text the client shows now, the state is CONSENT_REQUIRED and nothing is
+   written. The write itself is the usual `write_wslconfig` step with its
+   plan consent, backup and conflict rules (sections 1 and 2), followed by
+   `restart_wsl` with its separate confirmation (rule 4).
+4. **Switching back.** When the user leaves node mode for single mode, the
+   client **offers** to restore `nat` (or the pre-Sprut value from the
+   backup, rule 7); it never changes the key without that confirmation, and
+   it never switches to NAT while a node role is active.
+5. A value set by another program (`mirrored` or anything else) is shown and
+   replaced only with confirmation, as any other managed key (rule 3,
+   WSL_CONFIG_CONFLICT).

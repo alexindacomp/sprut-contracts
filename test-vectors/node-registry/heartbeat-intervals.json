@@ -1,0 +1,54 @@
+{
+ "description": "Heartbeat interval vectors (0.11.0, sprut-contracts#24 worker question 4; docs/node-registry.md 4; reference heartbeat_interval_ms). The agent heartbeats at limits.heartbeat_interval_ms when the coordinator sends 0, otherwise at the received value clamped to limits.heartbeat_min_interval_ms .. limits.lease_ms / 2 (1000 .. 10000 with the registry values).",
+ "cases": [
+  {
+   "name": "zero-means-default",
+   "note": "proto3 default: the coordinator sent nothing",
+   "received_ms": 0,
+   "expected_ms": 5000
+  },
+  {
+   "name": "default-value-kept",
+   "received_ms": 5000,
+   "expected_ms": 5000
+  },
+  {
+   "name": "low-raised-to-minimum",
+   "note": "a 1 ms interval would flood the coordinator",
+   "received_ms": 1,
+   "expected_ms": 1000
+  },
+  {
+   "name": "just-below-minimum",
+   "received_ms": 999,
+   "expected_ms": 1000
+  },
+  {
+   "name": "minimum-kept",
+   "received_ms": 1000,
+   "expected_ms": 1000
+  },
+  {
+   "name": "half-lease-kept",
+   "note": "two heartbeats fit in one lease",
+   "received_ms": 10000,
+   "expected_ms": 10000
+  },
+  {
+   "name": "above-half-lease-lowered",
+   "received_ms": 10001,
+   "expected_ms": 10000
+  },
+  {
+   "name": "high-lowered-to-half-lease",
+   "note": "a value above the lease would let the record expire between heartbeats",
+   "received_ms": 600000,
+   "expected_ms": 10000
+  },
+  {
+   "name": "uint32-max-lowered",
+   "received_ms": 4294967295,
+   "expected_ms": 10000
+  }
+ ]
+}

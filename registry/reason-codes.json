@@ -1344,6 +1344,40 @@
       "cli_exit_code": 1,
       "platforms": ["windows", "linux"],
       "spec_refs": ["09-STAGE-2-COLLECTIVES", "CF66", "sprut-contracts docs/collectives.md"]
+    },
+    {
+      "code": "PEER_AUTH_FAILED",
+      "description": {
+        "ru": "Сообщение другого участника не прошло проверку подлинности: первое сообщение тренера или ответ сетевой проверки не подписан секретом этой попытки или раунда (подделка, повтор старого сообщения или сбой узла).",
+        "en": "A message of another member failed authentication: a trainer's first message or a network probe answer is not signed with the secret of this attempt or round (forged, an old message replayed, or a faulty node).",
+        "uk": "Повідомлення іншого учасника не пройшло перевірку автентичності: перше повідомлення тренера або відповідь мережевої перевірки не підписано секретом цієї спроби чи раунду (підробка, повтор старого повідомлення або збій вузла)."
+      },
+      "next_action": {
+        "ru": "Проверьте, кто ещё имеет доступ к порту TCPStore и портам Gloo в частной сети, и версии worker на узлах; координатор начнёт новую попытку с новым секретом.",
+        "en": "Check who else can reach the TCPStore and Gloo ports in the private network, and the worker versions on the nodes; the coordinator starts a new attempt with a new secret.",
+        "uk": "Перевірте, хто ще має доступ до порту TCPStore і портів Gloo у приватній мережі, та версії worker на вузлах; координатор почне нову спробу з новим секретом."
+      },
+      "retryable": true,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["09-STAGE-2-COLLECTIVES", "CF66", "sprut-contracts#24", "sprut-contracts docs/collectives.md"]
+    },
+    {
+      "code": "WSL_MIRRORED_UNSUPPORTED",
+      "description": {
+        "ru": "Эта сборка Windows не поддерживает зеркальный сетевой режим WSL (нужна Windows 11 22H2, сборка 22621, или новее), поэтому режим узла сети недоступен. Одиночный режим работает.",
+        "en": "This Windows build does not support WSL mirrored networking (Windows 11 22H2, build 22621, or later is required), so network node mode is unavailable. Single mode works.",
+        "uk": "Ця збірка Windows не підтримує дзеркальний мережевий режим WSL (потрібна Windows 11 22H2, збірка 22621, або новіша), тому режим вузла мережі недоступний. Одиночний режим працює."
+      },
+      "next_action": {
+        "ru": "Обновите Windows до Windows 11 22H2 или новее, чтобы использовать режим узла; одиночный режим можно использовать без изменений.",
+        "en": "Update Windows to Windows 11 22H2 or later to use node mode; single mode can be used as it is.",
+        "uk": "Оновіть Windows до Windows 11 22H2 або новішої, щоб використовувати режим вузла; одиночний режим можна використовувати без змін."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows"],
+      "spec_refs": ["CR01", "Q14", "sprut-contracts#24", "sprut-contracts docs/wsl-resources.md"]
     }
   ]
 }

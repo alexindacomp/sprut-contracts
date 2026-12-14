@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
-  "spec_refs": ["09-STAGE-2-COLLECTIVES", "02-ARCHITECTURE 3", "02-ARCHITECTURE 4", "03-CONTRACTS 2", "03-CONTRACTS 3", "03-CONTRACTS 4", "03-CONTRACTS 5", "CF66", "CR01", "Q14", "sprut-contracts docs/collectives.md"],
+  "spec_refs": ["09-STAGE-2-COLLECTIVES", "02-ARCHITECTURE 3", "02-ARCHITECTURE 4", "03-CONTRACTS 2", "03-CONTRACTS 3", "03-CONTRACTS 4", "03-CONTRACTS 5", "CF66", "CR01", "Q14", "sprut-contracts docs/collectives.md", "sprut-contracts#24"],
+  "provisional": ["limits.max_world_size", "limits.prepare_deadline_ms", "limits.run_deadline_ms", "limits.probe_timeout_ms", "limits.probe_window_ms", "timeouts.store_connect_ms.default", "timeouts.process_group_init_ms.default", "timeouts.collective_ms.default", "timeouts.watchdog_kill_ms.default", "limits.preflight_valid_ms", "limits.preflight_retry_backoff_ms", "limits.probe_penalty_window_ms", "limits.probe_penalty_rounds", "limits.probe_penalty_ms"],
   "limits": {
     "max_world_size": 16,
     "prepare_deadline_ms": 120000,
@@ -11,7 +12,26 @@
     "probe_listen_ms": 55000,
     "probe_round_deadline_ms": 60000,
     "trainer_stall_grace_ms": 5000,
-    "default_tcpstore_port": 29500
+    "default_tcpstore_port": 29500,
+    "preflight_valid_ms": 600000,
+    "preflight_retry_backoff_ms": 60000,
+    "probe_penalty_window_ms": 3600000,
+    "probe_penalty_rounds": 3,
+    "probe_penalty_ms": 3600000
+  },
+  "preflight_retry_reason_codes": ["PEER_UNREACHABLE", "RENDEZVOUS_TIMEOUT", "COLLECTIVE_TIMEOUT", "ATTEMPT_TIMEOUT"],
+  "peer_auth": {
+    "secret_bytes": 16,
+    "secret_commands": ["network_probe", "prepare_attempt"],
+    "refusals": {
+      "network_probe": {"reason_code": "NETWORK_PROBE_INVALID", "violation": "probe_secret"},
+      "prepare_attempt": {"reason_code": "ATTEMPT_PLAN_INVALID", "violation": "secret_invalid"}
+    },
+    "mac": "hmac_sha256",
+    "mac_encoding": "lowercase_hex",
+    "hello_domain": "sprut-hello-v1",
+    "hello_mac_input": "sprut-hello-v1\n{rank}\n{canonical_json}",
+    "reason_code": "PEER_AUTH_FAILED"
   },
   "timeouts": {
     "store_connect_ms": {"min": 1000, "max": 60000, "default": 30000},
@@ -48,7 +68,8 @@
       {"field": "plan_digest", "reason_code": "PLAN_CONFLICT"},
       {"field": "tensor_schema_hash", "reason_code": "TENSOR_SCHEMA_MISMATCH"}
     ],
-    "missing_hello_reason_code": "RENDEZVOUS_TIMEOUT"
+    "missing_hello_reason_code": "RENDEZVOUS_TIMEOUT",
+    "hello_auth": {"field": "mac", "reason_code": "PEER_AUTH_FAILED"}
   },
   "status_table": {
     "dtype": "int64",
@@ -67,12 +88,18 @@
   },
   "network": {
     "backends": [
-      {"backend": "engine_linux", "capabilities_backend": "docker_engine", "wsl_networking_modes": ["unspecified"], "address_kinds": ["host", "container_bridge"]},
-      {"backend": "engine_wsl2", "capabilities_backend": "docker_engine_wsl2", "wsl_networking_modes": ["nat", "mirrored"], "address_kinds": ["host", "container_bridge", "wsl_vm"]}
+      {"backend": "engine_linux", "capabilities_backend": "docker_engine", "wsl_networking_modes": ["unspecified"], "node_modes": ["unspecified"], "address_kinds": ["host", "container_bridge"]},
+      {"backend": "engine_wsl2", "capabilities_backend": "docker_engine_wsl2", "wsl_networking_modes": ["nat", "mirrored"], "node_modes": ["mirrored"], "mirrored_min_windows_build": 22621, "address_kinds": ["host", "container_bridge", "wsl_vm"]}
     ],
     "purposes": ["control", "tcpstore", "gloo"],
     "probed_purposes": ["tcpstore", "gloo"],
     "min_port": 1024,
+    "min_prefix_length": {"ipv4": 16, "ipv6": 48},
+    "operator_prefix_violations": ["operator_prefixes_empty", "operator_prefix_not_canonical", "operator_prefix_duplicate", "operator_prefix_not_private"],
+    "firewall": {
+      "statuses": ["ok", "missing", "too_broad", "unknown"],
+      "description": "Firewall check result per probed purpose, computed by the host client and reported by the agent in NetworkPlan.firewall (docs/collectives.md 3.4). ok: inbound TCP to the purpose's ports (tcpstore: its port; gloo: the probe port and port_range_first..port_range_last) is allowed only from sources inside allowed_prefixes and on no public interface/profile; missing: no rule admits it; too_broad: a rule admits it from a source outside allowed_prefixes (any or a public range) or on a public profile; unknown: the client could not read the rules. Informational for the coordinator in S2: it never rejects a plan for a status."
+    },
     "interface_pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$",
     "address_classes": [
       {"class": "unspecified", "prefixes": ["0.0.0.0/32", "::/128"]},
@@ -83,12 +110,15 @@
       {"class": "ipv4_mapped", "prefixes": ["::ffff:0:0/96"]},
       {"class": "private", "prefixes": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]}
     ],
-    "probe_outcomes": ["reachable", "refused", "timeout", "no_route", "wrong_peer"],
+    "probe_outcomes": ["reachable", "refused", "timeout", "no_route", "wrong_peer", "auth_failed"],
     "probe_protocol": {
-      "version": 1,
+      "version": 2,
       "encoding": "ascii",
-      "request": "sprut-probe 1 {round_id} {from_node_id} {to_node_id} {purpose} {port}\n",
-      "reply": "sprut-probe-ok 1 {round_id} {to_node_id}\n",
+      "request": "sprut-probe 2 {round_id} {from_node_id} {to_node_id} {purpose} {port} {nonce}\n",
+      "reply": "sprut-probe-ok 2 {round_id} {to_node_id} {mac}\n",
+      "nonce_bytes": 16,
+      "mac_domain": "sprut-probe-v1",
+      "mac_input": "sprut-probe-v1\n{round_id}\n{to_node_id}\n{from_node_id}\n{purpose}\n{ip}\n{port}\n{nonce}",
       "max_line_bytes": 256
     },
     "probe_violations": [
@@ -96,17 +126,21 @@
       {"violation": "probe_members", "reason_code": "NETWORK_PROBE_INVALID", "description": "members is not 2..limits.max_world_size strictly ascending canonical UUIDs, or does not contain the receiving node.", "checked_by": ["coordinator", "agent"]},
       {"violation": "probe_targets", "reason_code": "NETWORK_PROBE_INVALID", "description": "targets is not exactly one target per (other member, tcpstore|gloo): a target names the receiver, a non-member, a purpose twice or misses one.", "checked_by": ["coordinator", "agent"]},
       {"violation": "probe_target_address", "reason_code": "NETWORK_PROBE_INVALID", "description": "A target IP is not canonical, not of the address class private, or in none of the receiver's own allowed_prefixes.", "checked_by": ["coordinator", "agent"]},
-      {"violation": "probe_target_port", "reason_code": "NETWORK_PROBE_INVALID", "description": "A target port outside min_port..65535.", "checked_by": ["coordinator", "agent"]}
+      {"violation": "probe_target_port", "reason_code": "NETWORK_PROBE_INVALID", "description": "A target port outside min_port..65535.", "checked_by": ["coordinator", "agent"]},
+      {"violation": "probe_secret", "reason_code": "NETWORK_PROBE_INVALID", "description": "Agent only: Command.peer_secret of the NetworkProbe is absent, not peer_auth.secret_bytes long or all zero (the per-round secret travels outside the payload and its digest).", "checked_by": ["agent"]}
     ],
     "probe_rejection_reason_codes": ["NETWORK_PROBE_INVALID", "INTEGRITY_MISMATCH"],
     "violations": [
       {"violation": "schema_version", "reason_code": "VERSION_MISMATCH", "description": "schema_version is not 1."},
       {"violation": "backend_mismatch", "reason_code": "NETWORK_PLAN_INVALID", "description": "The backend is unspecified or does not match NodeCapabilities.engine.backend (capabilities_backend)."},
-      {"violation": "wsl_mode_missing", "reason_code": "NETWORK_PLAN_INVALID", "description": "engine_wsl2 without an explicit wsl_networking_mode (nat or mirrored); there is no default (Q14)."},
+      {"violation": "wsl_mode_missing", "reason_code": "NETWORK_PLAN_INVALID", "description": "engine_wsl2 without an explicit wsl_networking_mode (nat or mirrored); there is no default."},
       {"violation": "wsl_mode_not_applicable", "reason_code": "NETWORK_PLAN_INVALID", "description": "A wsl_networking_mode the backend does not have (nat or mirrored on engine_linux)."},
+      {"violation": "wsl_mode_nat_refused", "reason_code": "NETWORK_PLAN_INVALID", "description": "A wsl_networking_mode that is not one of the backend's node_modes: engine_wsl2 with nat. Under NAT the worker's Gloo binds the WSL VM address, which no peer can reach; node mode on Windows is mirrored (owner decision Q14, sprut-contracts#24 item 1)."},
       {"violation": "interface_format", "reason_code": "NETWORK_PLAN_INVALID", "description": "gloo_interface does not match interface_pattern."},
       {"violation": "prefix_invalid", "reason_code": "NETWORK_PLAN_INVALID", "description": "allowed_prefixes is empty, has a duplicate or an entry that is not a canonical CIDR prefix (network address, no host bits, no zone)."},
       {"violation": "prefix_not_private", "reason_code": "NETWORK_PLAN_INVALID", "description": "An allowed prefix is not inside one prefix of the address class private."},
+      {"violation": "prefix_too_wide", "reason_code": "NETWORK_PLAN_INVALID", "description": "An allowed prefix is wider than min_prefix_length (shorter than /16 for IPv4, /48 for IPv6)."},
+      {"violation": "prefix_outside_operator", "reason_code": "NETWORK_PLAN_INVALID", "description": "An allowed prefix is inside none of the operator_prefixes of the coordinator's configuration (so CGNAT 100.64.0.0/10 counts only where the operator lists a subnet of it; a valid operator_prefixes configuration is checked at coordinator start, network.operator_prefix_violations). The advertised and bind addresses lie inside allowed_prefixes (rules address_outside_prefixes, bind_not_private), so they lie inside the operator's prefixes too."},
       {"violation": "endpoint_missing", "reason_code": "NETWORK_PLAN_INVALID", "description": "No endpoint for one of the purposes control, tcpstore, gloo."},
       {"violation": "endpoint_duplicate", "reason_code": "NETWORK_PLAN_INVALID", "description": "Two endpoints of one purpose, or an endpoint of an unspecified purpose."},
       {"violation": "address_kind_invalid", "reason_code": "NETWORK_PLAN_INVALID", "description": "An advertised kind is unspecified; a kind the backend does not have (wsl_vm on engine_linux); a tcpstore or gloo endpoint without a bind kind; a control endpoint with a bind address. UNSPECIFIED passes the bounds of NetworkAddress.kind only because the control bind needs it; this rule refuses it everywhere else."},
@@ -116,9 +150,11 @@
       {"violation": "address_outside_prefixes", "reason_code": "NETWORK_PLAN_INVALID", "description": "The advertised address of tcpstore or gloo is in none of allowed_prefixes."},
       {"violation": "gloo_bind_not_advertised", "reason_code": "NETWORK_PLAN_INVALID", "description": "The gloo bind address is not the advertised address of kind host: Gloo announces the address it binds, so a forwarded port cannot carry it."},
       {"violation": "bind_not_private", "reason_code": "NETWORK_PLAN_INVALID", "description": "The bind address of tcpstore or gloo is not of the address class private (a wildcard 0.0.0.0 or ::, loopback, link_local, public, ...) or lies in none of allowed_prefixes. The trainer and the probe responder bind exactly this address, never a wildcard (CF66)."},
+      {"violation": "tcpstore_bind_not_advertised", "reason_code": "NETWORK_PLAN_INVALID", "description": "The tcpstore bind address is not the advertised address of kind host: with the host network (Linux) or mirrored networking (Windows) the TCPStore binds the advertised private address itself, never a container_bridge address behind a published port."},
       {"violation": "port_out_of_range", "reason_code": "NETWORK_PLAN_INVALID", "description": "control port outside 1..65535; tcpstore port outside min_port..65535; gloo not min_port <= port_range_first <= port <= port_range_last <= 65535; a port range on control or tcpstore."},
       {"violation": "port_conflict", "reason_code": "NETWORK_PLAN_INVALID", "description": "The tcpstore port lies inside the gloo port range."},
-      {"violation": "route_invalid", "reason_code": "NETWORK_PLAN_INVALID", "description": "routes do not hold exactly one route per allowed prefix via gloo_interface, or a gateway is neither empty nor a canonical IP of the prefix's family."}
+      {"violation": "route_invalid", "reason_code": "NETWORK_PLAN_INVALID", "description": "routes do not hold exactly one route per allowed prefix via gloo_interface, or a gateway is neither empty nor a canonical IP of the prefix's family."},
+      {"violation": "firewall_invalid", "reason_code": "NETWORK_PLAN_INVALID", "description": "firewall does not hold exactly one check result per probed purpose (tcpstore, gloo) with a status of firewall.statuses. The status itself is informational: no status rejects a plan in S2."}
     ]
   },
   "attempt_violations": [
@@ -133,15 +169,17 @@
     {"violation": "selected_device", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "A selected_device other than cpu (CPU Gloo in S2).", "checked_by": ["coordinator", "agent"]},
     {"violation": "not_a_member", "reason_code": "PLAN_CONFLICT", "description": "Agent only: the receiving node is not a member of the plan.", "checked_by": ["agent"]},
     {"violation": "preflight_not_passed", "reason_code": "PEER_UNREACHABLE", "description": "preflight_round_id does not name a passed network preflight round of exactly these members.", "checked_by": ["coordinator"]},
+    {"violation": "preflight_stale", "reason_code": "PEER_UNREACHABLE", "description": "The passed round was evaluated more than limits.preflight_valid_ms ago (coordinator monotonic clock), was run over other NetworkPlans than the members' network_plan_hash, or an earlier attempt of the run ended with a reason of preflight_retry_reason_codes at or after the round's evaluation (a retry after a network error or timeout needs a new round).", "checked_by": ["coordinator"]},
     {"violation": "network_plan_not_accepted", "reason_code": "PEER_UNREACHABLE", "description": "A member's NetworkPlan is not ACCEPTED.", "checked_by": ["coordinator"]},
     {"violation": "network_plan_mismatch", "reason_code": "PLAN_CONFLICT", "description": "A member's network_plan_hash is not the plan_hash of its ACCEPTED NetworkPlan.", "checked_by": ["coordinator", "agent"]},
     {"violation": "endpoint_conflict", "reason_code": "PLAN_CONFLICT", "description": "Two members advertise the same address and port (tcpstore or gloo probe port).", "checked_by": ["coordinator"]},
     {"violation": "rendezvous_mismatch", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "rendezvous_ip/rendezvous_port is not rank 0's advertised tcpstore endpoint.", "checked_by": ["coordinator"]},
-    {"violation": "rendezvous_not_allowed", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "rendezvous_ip is not canonical, not of the address class private or in none of the allowed_prefixes of every member (the agent: of its own NetworkPlan), or rendezvous_port is outside min_port..65535.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "rendezvous_not_allowed", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "rendezvous_ip is not canonical, not of the address class private or in none of the allowed_prefixes of every member (the agent: of its own NetworkPlan), or rendezvous_port is outside min_port..65535; the agent of rank 0 also refuses a rendezvous other than its own advertised tcpstore ip and port.", "checked_by": ["coordinator", "agent"]},
     {"violation": "tensor_schema", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "The tensor schema breaks a rule of tensor_schema.violations.", "checked_by": ["coordinator", "agent"]},
     {"violation": "tensor_schema_hash", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "tensor_schema_hash is not the object_hash of the tensor schema.", "checked_by": ["coordinator", "agent"]},
     {"violation": "timeouts", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "A timeout outside its [min, max] in timeouts.", "checked_by": ["coordinator", "agent"]},
-    {"violation": "smoke", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "buffer_elements empty, not strictly ascending, outside 1..max_buffer_elements or without the tensor schema's total element count; an iteration count outside its bounds; sequence_check_elements not one of buffer_elements.", "checked_by": ["coordinator", "agent"]}
+    {"violation": "smoke", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "buffer_elements empty, not strictly ascending, outside 1..max_buffer_elements or without the tensor schema's total element count; an iteration count outside its bounds; sequence_check_elements not one of buffer_elements.", "checked_by": ["coordinator", "agent"]},
+    {"violation": "secret_invalid", "reason_code": "ATTEMPT_PLAN_INVALID", "description": "Agent only: Command.peer_secret of the PrepareAttempt is absent, not peer_auth.secret_bytes long or all zero (the per-attempt secret travels outside the plan and its digest).", "checked_by": ["agent"]}
   ],
   "failures": [
     {"detected": "store_or_init_timeout", "reason_code": "RENDEZVOUS_TIMEOUT", "description": "The trainer did not connect to rank 0's TCPStore, did not read every rank's first message within store_connect_ms, or Gloo did not initialise within process_group_init_ms."},
@@ -149,6 +187,7 @@
     {"detected": "hello_attempt_differs", "reason_code": "STALE_ATTEMPT", "description": "A first message under this attempt's prefix names another attempt_id (store.hello_checks)."},
     {"detected": "hello_plan_differs", "reason_code": "PLAN_CONFLICT", "description": "First messages name another run_id or plan digest (store.hello_checks)."},
     {"detected": "hello_schema_differs", "reason_code": "TENSOR_SCHEMA_MISMATCH", "description": "First messages carry another tensor_schema_hash (store.hello_checks; T25)."},
+    {"detected": "hello_auth_failed", "reason_code": "PEER_AUTH_FAILED", "description": "A first message cannot be parsed or its mac is not the HMAC of the attempt's secret over this rank and message (store.hello_auth; checked per rank before its fields)."},
     {"detected": "collective_timeout", "reason_code": "COLLECTIVE_TIMEOUT", "description": "One collective did not finish within collective_ms (Gloo's timeout, or the agent saw no completed operation for collective_ms + trainer_stall_grace_ms)."},
     {"detected": "peer_connection_lost", "reason_code": "PEER_UNREACHABLE", "description": "Gloo lost the connection to a peer during a collective (reset, closed)."},
     {"detected": "status_table_mismatch", "reason_code": "COLLECTIVE_SEQUENCE_MISMATCH", "description": "The status table shows another sequence number or operation, or a rank's row is missing or doubled."},
@@ -194,7 +233,9 @@
       {"field": "NetworkPlan.wsl_networking_mode", "unspecified_allowed": true},
       {"field": "HeartbeatRequest.attempt_id", "empty_allowed": true},
       {"field": "NetworkAddress.kind", "unspecified_allowed": true},
-      {"field": "ReportAttemptRequest.plan_digest", "empty_allowed": true}
+      {"field": "ReportAttemptRequest.plan_digest", "empty_allowed": true},
+      {"field": "NetworkPlan.firewall", "max_items": 2},
+      {"field": "Command.peer_secret", "max_bytes": 16}
     ]
   }
 }

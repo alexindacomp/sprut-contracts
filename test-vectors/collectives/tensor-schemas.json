@@ -471,27 +471,31 @@
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "68234101ede399afa75dc78b7693217cb2ab636b8e7c3b2439e3a84a64eca0b4"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
     }
    ],
    "expected": {
     "result": "ok",
     "hello_digest": "022a8db2ed327c786ff7cf43bc3462d017927bff12e10da9791b389f9e216b25"
-   }
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
   },
   {
    "name": "rank-2-missing",
@@ -502,14 +506,16 @@
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "68234101ede399afa75dc78b7693217cb2ab636b8e7c3b2439e3a84a64eca0b4"
     },
     null
    ],
@@ -518,7 +524,8 @@
     "reason_code": "RENDEZVOUS_TIMEOUT",
     "rank": 2,
     "field": null
-   }
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
   },
   {
    "name": "rank-1-other-attempt",
@@ -529,14 +536,16 @@
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000000",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "441dda06c495e496ba580d2539480f704ef330f09e7c5ffb289c9d9cddef1d8f"
     }
    ],
    "expected": {
@@ -544,7 +553,8 @@
     "reason_code": "STALE_ATTEMPT",
     "rank": 1,
     "field": "attempt_id"
-   }
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
   },
   {
    "name": "rank-1-other-run",
@@ -555,14 +565,16 @@
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000002",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "a58ec9ab4261f333ff746932e9a65295a4ff1ec71a52cb6dc6c11864b225a9cd"
     }
    ],
    "expected": {
@@ -570,7 +582,8 @@
     "reason_code": "PLAN_CONFLICT",
     "rank": 1,
     "field": "run_id"
-   }
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
   },
   {
    "name": "rank-1-other-plan",
@@ -581,14 +594,16 @@
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "ba8340011632ad3734e7e929257c75dfc9296b4918a22a978244bc23377ce669"
     }
    ],
    "expected": {
@@ -596,7 +611,8 @@
     "reason_code": "PLAN_CONFLICT",
     "rank": 1,
     "field": "plan_digest"
-   }
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
   },
   {
    "name": "t25-rank-1-reordered-tensors",
@@ -607,21 +623,24 @@
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "c2c2b6dfa2989ce9e291ddfe09e4602fad49d284873078b9ebd7ee131a870374"
+     "tensor_schema_hash": "c2c2b6dfa2989ce9e291ddfe09e4602fad49d284873078b9ebd7ee131a870374",
+     "mac": "4306524082c6c492ef10a351273c400bb888348a174dce0402b71fdd0b61b263"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
     }
    ],
    "expected": {
@@ -629,7 +648,8 @@
     "reason_code": "TENSOR_SCHEMA_MISMATCH",
     "rank": 1,
     "field": "tensor_schema_hash"
-   }
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
   },
   {
    "name": "qa-missing-before-difference",
@@ -640,14 +660,16 @@
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000000",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "441dda06c495e496ba580d2539480f704ef330f09e7c5ffb289c9d9cddef1d8f"
     },
     null
    ],
@@ -656,7 +678,8 @@
     "reason_code": "RENDEZVOUS_TIMEOUT",
     "rank": 2,
     "field": null
-   }
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
   },
   {
    "name": "qa-rank-by-rank",
@@ -667,21 +690,24 @@
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000001",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     "tensor_schema_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "mac": "b374b5d5eb6d3fb2ed79fd8f37e89ddcd76748365d7ac8c4052fe228c3c5f245"
     },
     {
      "kind": "trainer_hello",
      "run_id": "a0000000-0000-4000-8000-000000000001",
      "attempt_id": "a1000000-0000-4000-8000-000000000000",
      "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "890da2fa583ad2f837b38cc795ab3a654313b740e74ce2ff17a2dd16143739d0"
     }
    ],
    "expected": {
@@ -689,6 +715,422 @@
     "reason_code": "TENSOR_SCHEMA_MISMATCH",
     "rank": 1,
     "field": "tensor_schema_hash"
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
+  },
+  {
+   "name": "auth-rank-1-unparseable",
+   "description": "0.11.0 (#24 item 5): rank 1's key holds text that is not a JSON trainer_hello (written by a stranger that reached the TCPStore): PEER_AUTH_FAILED.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    "{\"kind\":\"trainer_hello\",\"run_id\":",
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 1,
+    "field": "mac"
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
+  },
+  {
+   "name": "auth-rank-1-no-mac",
+   "description": "0.11.0: rank 1's first message has no mac (an old worker or a stranger).",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 1,
+    "field": "mac"
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
+  },
+  {
+   "name": "auth-rank-1-short-mac",
+   "description": "0.11.0: rank 1's mac is not 64 lowercase hex digits.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "68234101ede399afa75dc78b7693217c"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 1,
+    "field": "mac"
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
+  },
+  {
+   "name": "auth-rank-2-other-secret",
+   "description": "0.11.0: rank 2's first message is signed with another secret (another attempt's or a forger's): PEER_AUTH_FAILED for rank 2.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "68234101ede399afa75dc78b7693217cb2ab636b8e7c3b2439e3a84a64eca0b4"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "f2d503111d87569ed0691feef699af5f0524462856e5629081c3d40b63535217"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 2,
+    "field": "mac"
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
+  },
+  {
+   "name": "auth-rank-1-mac-of-rank-0",
+   "description": "0.11.0: rank 1's key holds a message signed for rank 0 (copied from rank 0's key): the MAC binds the rank, so it fails.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 1,
+    "field": "mac"
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
+  },
+  {
+   "name": "auth-checked-before-fields",
+   "description": "0.11.0: rank 1 names another attempt and carries a wrong mac: the MAC is checked first (PEER_AUTH_FAILED, not STALE_ATTEMPT).",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000009",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "4b0ace46a48a3e9342b3c7e8b636ba2bc7123967b87cd57afa993ede10143286"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 1,
+    "field": "mac"
+   },
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3"
+  },
+  {
+   "name": "qa-auth-mac-uppercase",
+   "description": "QA 0.11.0 (#24 item 5, docs/collectives.md 5.3/5.4): rank 1's mac is the right HMAC but in uppercase hex; mac_encoding is lowercase hex, so it does not verify: PEER_AUTH_FAILED (a consumer comparing case-insensitively would accept it).",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "68234101EDE399AFA75DC78B7693217CB2AB636B8E7C3B2439E3A84A64ECA0B4"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3",
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 1,
+    "field": "mac"
+   }
+  },
+  {
+   "name": "qa-auth-rank-0-wrong-key",
+   "description": "QA 0.11.0 (#24 item 5): rank 0's own first message is signed with another secret; rank 0 is checked like every rank (it is the reference of the field comparison, so an unauthenticated rank 0 must never become the reference): PEER_AUTH_FAILED rank 0.",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "9127a0b781e0c17eb065edac724b13c7201ab7a9a89dd6cb25bc5f032c1f6224"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "68234101ede399afa75dc78b7693217cb2ab636b8e7c3b2439e3a84a64eca0b4"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3",
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 0,
+    "field": "mac"
+   }
+  },
+  {
+   "name": "qa-auth-rank-0-unparseable",
+   "description": "QA 0.11.0 (#24 worker question 1, docs/collectives.md 5.3): rank 0's key holds truncated JSON: the MAC cannot be verified, so it is PEER_AUTH_FAILED for rank 0 (not RENDEZVOUS_TIMEOUT, not a field mismatch of the other ranks).",
+   "hellos": [
+    "{\"kind\":\"trainer_hello\"",
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "68234101ede399afa75dc78b7693217cb2ab636b8e7c3b2439e3a84a64eca0b4"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3",
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 0,
+    "field": "mac"
+   }
+  },
+  {
+   "name": "qa-auth-earlier-rank-field-before-later-rank-mac",
+   "description": "QA 0.11.0 (#24 item 5, brief A.3, docs/collectives.md 5.3): ranks ascending, the MAC before the fields WITHIN a rank. Rank 1 is authentic but carries another tensor_schema_hash; rank 2's MAC is wrong. Rank 1 is decided first: TENSOR_SCHEMA_MISMATCH rank 1 (not PEER_AUTH_FAILED rank 2 - all MACs are not checked before any field).",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+     "mac": "73db0e37e8d8f23c4152d83d61daf7324de008e2aa083ddf171d5e7bae7a31b0"
+    },
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "39f88ab8d820091b53393181ded0eef1627542505d10870dcdc36a01ebd4e06e"
+    }
+   ],
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3",
+   "expected": {
+    "result": "abort",
+    "reason_code": "TENSOR_SCHEMA_MISMATCH",
+    "rank": 1,
+    "field": "tensor_schema_hash"
+   }
+  },
+  {
+   "name": "qa-auth-duplicate-key",
+   "description": "QA 0.11.0 (#24 worker question 1): rank 1's raw text repeats attempt_id (first an old attempt, then this one); its mac verifies over the last-wins object. A message with a duplicate key does not parse as a trainer_hello (canonical JSON refuses duplicates), so the MAC cannot be verified: PEER_AUTH_FAILED rank 1 (a last-wins or first-wins parser would disagree with the other ranks' parser).",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    "{\"attempt_id\":\"a1000000-0000-4000-8000-000000000009\",\"attempt_id\":\"a1000000-0000-4000-8000-000000000001\",\"kind\":\"trainer_hello\",\"mac\":\"68234101ede399afa75dc78b7693217cb2ab636b8e7c3b2439e3a84a64eca0b4\",\"plan_digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"run_id\":\"a0000000-0000-4000-8000-000000000001\",\"tensor_schema_hash\":\"5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a\"}",
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3",
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 1,
+    "field": "mac"
+   }
+  },
+  {
+   "name": "qa-auth-extra-field",
+   "description": "QA 0.11.0 (#24 worker question 1): rank 1's raw text has an extra member note, and its mac is the HMAC over the message with that member. A trainer_hello has exactly its fields, so it is not a first message: PEER_AUTH_FAILED rank 1 (a consumer that ignores unknown members would accept it).",
+   "hellos": [
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "72799f15adb24d211e699556cfa9e4af9ede53a681bc67c82f84e45a2deabe67"
+    },
+    "{\"attempt_id\":\"a1000000-0000-4000-8000-000000000001\",\"kind\":\"trainer_hello\",\"mac\":\"fead24bed80eddf9e3653b4d3a531fc8ed9797721bdd9544bb76075e77e19c31\",\"note\":\"x\",\"plan_digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"run_id\":\"a0000000-0000-4000-8000-000000000001\",\"tensor_schema_hash\":\"5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a\"}",
+    {
+     "kind": "trainer_hello",
+     "run_id": "a0000000-0000-4000-8000-000000000001",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "plan_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+     "mac": "fa6f7c16fe870fd93e2a30ee6500fa849adc50a7488a5322de8c2c6c558b180e"
+    }
+   ],
+   "peer_secret": "a77e5ec2e7000000000000000000b2c3",
+   "expected": {
+    "result": "abort",
+    "reason_code": "PEER_AUTH_FAILED",
+    "rank": 1,
+    "field": "mac"
    }
   }
  ]

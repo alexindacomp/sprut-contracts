@@ -3,6 +3,7 @@
   "spec_refs": ["03-CONTRACTS 2", "03-CONTRACTS 3", "03-CONTRACTS 4", "08-STAGE-1-DISCOVERY", "21-DEVICE-AND-LOAD-POLICY", "SPRUT-CLIENT-SPECIFICATION 3 (roles), CF23, CF61, UC06", "sprut-contracts docs/node-registry.md"],
   "limits": {
     "heartbeat_interval_ms": 5000,
+    "heartbeat_min_interval_ms": 1000,
     "lease_ms": 20000,
     "rpc_deadline_ms": 5000,
     "command_poll_hold_ms": 15000,

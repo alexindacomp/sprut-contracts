@@ -1,6 +1,6 @@
 {
   "name": "wslconfig-mirrored-networking",
-  "description": "networkingMode mirrored stays refused until S2 decides Q14.",
+  "description": "0.11.0 (Q14 decided, sprut-contracts#24 item 1): networkingMode mirrored is a valid write_wslconfig value; the client builds such a step only for node mode on Windows 11 22H2+ after the recorded mirrored consent (docs/wsl-resources.md section 3).",
   "document": {
     "kind": "installation_plan",
     "schema_version": 1,
@@ -81,6 +81,15 @@
     "disk_estimate_bytes": 0,
     "hash": "b521b37f17249e3913a7f7a6ce5d7bed69f5c2c9cb99b22ff74cec89e6c1718d"
   },
-  "expected": "invalid",
-  "expected_error": "SCHEMA_VIOLATION"
+  "expected": "valid",
+  "derived": {
+    "plan_id": "b521b37f17249e3913a7f7a6ce5d7bed69f5c2c9cb99b22ff74cec89e6c1718d",
+    "plan_action_count": 3,
+    "consented_image_references": [],
+    "privileged_step_ids": [],
+    "windows_elevated_steps": [],
+    "privilege_batches": [],
+    "required_licence_ids": [],
+    "required_acknowledgements": []
+  }
 }

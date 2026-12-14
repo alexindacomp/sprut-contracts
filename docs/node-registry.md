@@ -245,6 +245,15 @@ the client, before a record exists):
   LEASE_EXPIRED (T10: the loss is detected within 20 s of the last
   renewal). The coordinator applies its timers before it handles any call
   at time `now`: first benchmark deadlines (section 6), then lease expiry.
+- **Heartbeat interval** (0.11.0, sprut-contracts#24 worker question 4;
+  reference `heartbeat_interval_ms`, vectors
+  `test-vectors/node-registry/heartbeat-intervals.json`). The agent
+  heartbeats at the `heartbeat_interval_ms` of the last RegisterNodeResponse
+  or HeartbeatResponse: 0 (not set) means `limits.heartbeat_interval_ms`
+  (5 s); any other value is clamped to `limits.heartbeat_min_interval_ms`
+  (1 s) .. `limits.lease_ms` / 2 (10 s), so a coordinator value can neither
+  flood the coordinator nor let the lease lapse between two heartbeats. The
+  coordinator sends `limits.heartbeat_interval_ms`.
 - **OFFLINE and REJECTED** are resting states without a lease; only
   `RegisterNode` leaves them. REJECTED keeps its reason code visible in
   `ListNodes` (S1 acceptance: the reasons of exclusion).

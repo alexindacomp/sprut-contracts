@@ -5,7 +5,8 @@
     {"name": "memory-in-mb", "valid": true, "value": {"wsl2": {"memory": "6144MB"}}},
     {"name": "swap-disabled", "valid": true, "value": {"wsl2": {"swap": "0"}}},
     {"name": "nat-networking", "valid": true, "value": {"wsl2": {"networkingMode": "nat"}}},
-    {"name": "mirrored-networking-refused", "note": "Q14: mirrored stays refused until S2 decides it (fail closed)", "valid": false, "value": {"wsl2": {"networkingMode": "mirrored"}}},
+    {"name": "mirrored-networking", "note": "0.11.0 (Q14 decided): mirrored is a valid value; who may write it is networking_mode_cases", "valid": true, "value": {"wsl2": {"networkingMode": "mirrored"}}},
+    {"name": "networking-mode-other-value", "valid": false, "value": {"wsl2": {"networkingMode": "bridged"}}},
     {"name": "distro-disk-only", "valid": true, "value": {"sprut_distro": {"max_disk_size": "512GB"}}},
     {"name": "distro-disk-in-tb", "valid": true, "value": {"sprut_distro": {"max_disk_size": "1TB"}}},
     {"name": "both", "valid": true, "value": {"wsl2": {"processors": 8}, "sprut_distro": {"max_disk_size": "256GB"}}},
@@ -45,5 +46,16 @@
     {"name": "effective-processors-capped-by-host", "note": "16 configured on a host with 8 logical processors", "configured": {"memory": "8GB", "processors": 16}, "observed": {"mem_total_kib": 8128000, "cpu_count": 8}, "outcome": "WSL_RESOURCES_MISMATCH", "mismatched": ["processors"]},
     {"name": "effective-both-differ", "configured": {"memory": "16GB", "processors": 12}, "observed": {"mem_total_kib": 8128000, "cpu_count": 8}, "outcome": "WSL_RESOURCES_MISMATCH", "mismatched": ["memory", "processors"]},
     {"name": "effective-nothing-configured", "note": "WSL defaults are not compared: nothing was set in .wslconfig", "configured": {}, "observed": {"mem_total_kib": 8128000, "cpu_count": 8}, "outcome": "match", "mismatched": []}
+  ],
+  "networking_mode_cases": [
+    {"name": "single-mode-nat", "note": "single mode never uses mirrored, whatever the build", "client_mode": "single", "windows_build": 22631, "consent": null, "consent_text_version": "mirrored-1", "expected": {"networkingMode": "nat"}},
+    {"name": "single-mode-nat-on-old-build", "client_mode": "single", "windows_build": 19045, "consent": null, "consent_text_version": "mirrored-1", "expected": {"networkingMode": "nat"}},
+    {"name": "single-mode-ignores-consent", "note": "a consent recorded for node mode does not make single mode mirrored", "client_mode": "single", "windows_build": 22631, "consent": {"setting": "networkingMode=mirrored", "consented_at": "2026-12-14T09:30:00Z", "text_version": "mirrored-1"}, "consent_text_version": "mirrored-1", "expected": {"networkingMode": "nat"}},
+    {"name": "node-mode-mirrored", "client_mode": "node", "windows_build": 22631, "consent": {"setting": "networkingMode=mirrored", "consented_at": "2026-12-14T09:30:00Z", "text_version": "mirrored-1"}, "consent_text_version": "mirrored-1", "expected": {"networkingMode": "mirrored"}},
+    {"name": "node-mode-build-22621", "note": "Windows 11 22H2, the first build with mirrored networking", "client_mode": "node", "windows_build": 22621, "consent": {"setting": "networkingMode=mirrored", "consented_at": "2026-12-14T09:30:00Z", "text_version": "mirrored-1"}, "consent_text_version": "mirrored-1", "expected": {"networkingMode": "mirrored"}},
+    {"name": "node-mode-build-22620-unavailable", "note": "one build below 22H2: node mode unavailable even with a consent", "client_mode": "node", "windows_build": 22620, "consent": {"setting": "networkingMode=mirrored", "consented_at": "2026-12-14T09:30:00Z", "text_version": "mirrored-1"}, "consent_text_version": "mirrored-1", "expected": {"result": "unavailable", "reason_code": "WSL_MIRRORED_UNSUPPORTED"}},
+    {"name": "node-mode-windows-10-unavailable", "note": "Windows 10 22H2 (19045); NAT is never used for node mode", "client_mode": "node", "windows_build": 19045, "consent": null, "consent_text_version": "mirrored-1", "expected": {"result": "unavailable", "reason_code": "WSL_MIRRORED_UNSUPPORTED"}},
+    {"name": "node-mode-without-consent", "client_mode": "node", "windows_build": 22631, "consent": null, "consent_text_version": "mirrored-1", "expected": {"result": "consent_required", "reason_code": "CONSENT_REQUIRED"}},
+    {"name": "node-mode-consent-for-old-text", "note": "the consent text changed since the record: ask again", "client_mode": "node", "windows_build": 22631, "consent": {"setting": "networkingMode=mirrored", "consented_at": "2026-12-14T09:30:00Z", "text_version": "mirrored-1"}, "consent_text_version": "mirrored-2", "expected": {"result": "consent_required", "reason_code": "CONSENT_REQUIRED"}}
   ]
 }

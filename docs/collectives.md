@@ -5,7 +5,8 @@ worker container, the network preflight between containers, the attempt plan,
 the tensor schema and its digest, the collective sequence with its
 status/count check, the failure path and the latency report
 (sprut-contracts#22, release 0.10.0; gap fixes sprut-contracts#25 and #23,
-release 0.10.1). Sources: `09-STAGE-2-COLLECTIVES`
+release 0.10.1; owner decisions of sprut-contracts#24, follow-ups #26 and
+sprut-coordinator#19, release 0.11.0). Sources: `09-STAGE-2-COLLECTIVES`
 (work items 1-6, tests T20-T28, acceptance), `03-CONTRACTS` sections 2-5 and
 7, `02-ARCHITECTURE` (rank 0 TCPStore, `GLOO_SOCKET_IFNAME`, PrepareAttempt
 digest, status/count collective; Gloo/TCPStore never on the internet) in
@@ -15,16 +16,22 @@ digest, status/count collective; Gloo/TCPStore never on the internet) in
 | Artifact | Content |
 |---|---|
 | `proto/sprut/v1/collective.proto` | `CollectiveService` (ReportNetworkPlan, ReportNetworkProbe, ReportAttempt) and its messages: NetworkPlan, NetworkProbe, AttemptPlan, StartAttempt, AbortAttempt, SmokeResult, CollectiveLatency |
-| `proto/sprut/v1/registry.proto` | `Command` oneof members `network_probe`, `prepare_attempt`, `start_attempt`, `abort_attempt` (additive) |
+| `proto/sprut/v1/registry.proto` | `Command` oneof members `network_probe`, `prepare_attempt`, `start_attempt`, `abort_attempt` (additive); 0.11.0: `Command.peer_secret` outside the oneof (section 5.4) |
 | `registry/collectives.json` | Limits and timing, bounded attempt timeouts, smoke parameters, tensor schema rules, TCPStore keys and first-message checks, the status table, the static NetworkPlan rules with address classes and the probe line protocol, the AttemptPlan rules, the failure -> reason code table, deadline and retry class per RPC, bounds of `collective.proto` |
 | `registry/state-machines.json` | Machines `network_plan` (coordinator record of a node's plan) and `attempt` (coordinator record of one attempt) |
-| `registry/reason-codes.json` | New: NETWORK_PLAN_INVALID, ATTEMPT_PLAN_INVALID, RENDEZVOUS_TIMEOUT, TENSOR_SCHEMA_MISMATCH, COLLECTIVE_SEQUENCE_MISMATCH, TRAINER_FAILED, ATTEMPT_TIMEOUT, NETWORK_PROBE_INVALID; reused: PEER_UNREACHABLE, COLLECTIVE_TIMEOUT, COUNT_MISMATCH, STALE_ATTEMPT, PLAN_CONFLICT, NONFINITE_GRADIENT, MEMORY_BUDGET, VERSION_MISMATCH, LEASE_EXPIRED |
-| `test-vectors/collectives/` | network-plans, network-preflight, preflight-rounds (0.10.1), attempt-plans, tensor-schemas, collective-checks, latency-reports, attempt-scenarios, agent-attempt-actions, agent-probe-actions, request-limits |
+| `registry/reason-codes.json` | New: NETWORK_PLAN_INVALID, ATTEMPT_PLAN_INVALID, RENDEZVOUS_TIMEOUT, TENSOR_SCHEMA_MISMATCH, COLLECTIVE_SEQUENCE_MISMATCH, TRAINER_FAILED, ATTEMPT_TIMEOUT, NETWORK_PROBE_INVALID; 0.11.0: PEER_AUTH_FAILED (and WSL_MIRRORED_UNSUPPORTED, docs/wsl-resources.md); reused: PEER_UNREACHABLE, COLLECTIVE_TIMEOUT, COUNT_MISMATCH, STALE_ATTEMPT, PLAN_CONFLICT, NONFINITE_GRADIENT, MEMORY_BUDGET, VERSION_MISMATCH, LEASE_EXPIRED |
+| `test-vectors/collectives/` | network-plans, network-preflight, preflight-rounds (0.10.1), attempt-plans, tensor-schemas, collective-checks, latency-reports, attempt-scenarios, agent-attempt-actions, agent-probe-actions, request-limits; 0.11.0: peer-auth |
 | `test-vectors/state-transitions/` | `network_plan.json`, `attempt.json` |
 | `test-vectors/canonical-json/` | `object-hash-network-plan.json`, `object-hash-attempt-plan.json`; 0.10.1: `object-hash-network-probe.json`, `object-hash-start-attempt.json`, `object-hash-abort-attempt.json` |
 
 Implementations read the numbers from `registry/collectives.json` and
 `registry/node-registry.json`; they are repeated below only for reading.
+The values listed in `registry/collectives.json` `provisional` (deadlines,
+probe timing, `max_world_size`, the attempt timeouts, the preflight validity,
+backoff and penalty of section 4) are **starting values, to be tuned on real
+PCs** (owner decision, sprut-contracts#24 item 11): normative until a later
+release changes them, and every implementation reads them from the registry
+instead of hard-coding them.
 Coordinator durations are measured on its **monotonic clock**
 (03-CONTRACTS 4). `tools/validate.py` holds a reference for every rule
 below (named in each section) and checks the vectors against it.
@@ -47,9 +54,15 @@ below (named in each section) and checks the vectors against it.
   failure.
 - **Host client** (Sprut Desktop on Windows, `sprut` on Linux). Prepares the
   engine and, on Windows, sets the WSL2 networking mode in `.wslconfig`
-  (CR01; docs/wsl-resources.md). It never opens a port on a public
-  interface (CF66). Firewall and port-proxy rules for the training ports are
-  not decided (Open question in section 10).
+  (CR01; docs/wsl-resources.md: `mirrored` for node mode, after consent). It
+  never opens a port on a public interface (CF66) and never adds a port
+  proxy. 0.11.0 (sprut-contracts#24 item 4): it **checks** the inbound
+  firewall rules of the training ports and hands the result to the agent
+  (worker start configuration, internal to the client and sprut-worker),
+  which reports it in `NetworkPlan.firewall` (section 3.4). In S2 the
+  **operator** applies the firewall rules with documented commands; the
+  client only checks and reports them and changes no rule. Client-managed
+  rules (UAC helper / sudo) come later with full node mode.
 
 ## 2. Transport, bounds and errors
 
@@ -85,14 +98,16 @@ below (named in each section) and checks the vectors against it.
   (a format key is defined in one file only; reference
   `field_limit_verdict`, vectors `test-vectors/collectives/request-limits.json`).
   Repeated fields: endpoints 3 (one per purpose), allowed prefixes and routes
-  16, probe members `max_world_size` (16), probe targets and results
+  16, firewall checks 2 (one per probed purpose, 0.11.0), probe members `max_world_size` (16), probe targets and results
   (16 - 1) x 2 = 30, attempt members 16, tensors 1024, dimensions 8, buffer
   sizes and latency series 8, samples per series =
   `smoke.measured_iterations.max` (1000). Strings: TensorSpec.name 128 bytes,
   dtype 16 bytes, ReportAttemptRequest.detail 1024 bytes and 256 code points;
   `text_pattern` everywhere; `run_id`, `attempt_id`, `round_id`,
   `preflight_round_id`, `to_node_id` are canonical lowercase UUIDs; hashes and
-  digests 64 lowercase hex. An `*_UNSPECIFIED` enum is invalid, except
+  digests 64 lowercase hex. Bytes (0.11.0): `Command.peer_secret` at most
+  16 bytes (`max_bytes`; the agent's own rules of section 5.4 require exactly
+  16, non-zero). An `*_UNSPECIFIED` enum is invalid, except
   `NetworkPlan.wsl_networking_mode` (`unspecified_allowed`: absent on
   Linux) and (0.10.1, sprut-contracts#25) `NetworkAddress.kind`
   (`unspecified_allowed`): the control endpoint's bind kind must be
@@ -108,7 +123,19 @@ below (named in each section) and checks the vectors against it.
   `StartAttempt.plan_digest` is never empty. Every PROPOSED NetworkPlan vector,
   every candidate plan of the eligibility vectors and every digest vector
   input is checked against these bounds, so a valid vector that no
-  implementation could receive is an error of the validator. With these bounds every message,
+  implementation could receive is an error of the validator.
+  **Absent optional message** (0.11.0, sprut-coordinator#19): the bounds
+  apply to a message **as received**. An absent scalar, enum or repeated
+  field has its default value and is checked like any other value (an absent
+  UUID is the empty string and fails its format). An absent singular
+  message field (for example `CollectiveLatency.wire` when no counter source
+  exists, `ReportAttemptRequest.smoke` on ABORTED) is **not walked**: its
+  fields are not checked. A present message, even an empty one (`wire: {}`),
+  is checked in full, its own absent fields again with defaults (an empty
+  `wire` has `source` UNSPECIFIED and is INVALID_ARGUMENT). This differs from
+  the JSON form of a digest, where an absent message is written as an empty
+  object with all its defaults (reference `received_bound_errors`, vectors
+  `request-limits.json` `message_cases`). With these bounds every message,
   including a `PollCommandsResponse` carrying the largest AttemptPlan, stays
   below `max_message_bytes` (1 MiB, 03-CONTRACTS 4); the validator computes
   the worst case.
@@ -127,11 +154,12 @@ addresses, interface, routes or ports, and after every new boot.
 | `schema_version` | 1 |
 | `node_id`, `boot_id` | the reporting node and boot |
 | `backend` | `engine_linux` (Docker Engine on Linux) or `engine_wsl2` (Docker Engine in the Sprut WSL2 distro); must match `NodeCapabilities.engine.backend` (`docker_engine` / `docker_engine_wsl2`) |
-| `wsl_networking_mode` | `nat` or `mirrored` for `engine_wsl2`, **required and explicit**; `unspecified` (absent) for `engine_linux`. There is **no default**: Q14 is open |
+| `wsl_networking_mode` | for `engine_wsl2` **required and explicit**, and since 0.11.0 `mirrored` (owner decision Q14, sprut-contracts#24 item 1: a plan stating `nat` is REJECTED); `unspecified` (absent) for `engine_linux`. There is **no default** |
 | `gloo_interface` | the interface name the trainer puts in `GLOO_SOCKET_IFNAME` |
 | `endpoints` | exactly one per purpose: `control`, `tcpstore`, `gloo` |
 | `allowed_prefixes` | the private-network boundary: CIDR prefixes the training traffic may use |
 | `routes` | one route per allowed prefix: prefix, interface, gateway (empty: on-link) |
+| `firewall` | 0.11.0: the host client's firewall check, exactly one entry per probed purpose (`tcpstore`, `gloo`) with a status `ok`, `missing`, `too_broad` or `unknown` (section 3.4); informational |
 
 An endpoint has an `advertised` and a `bind` address, each a
 `NetworkAddress` of a **kind**, plus `port` and an optional port range:
@@ -142,9 +170,16 @@ An endpoint has an `advertised` and a `bind` address, each a
   `wsl_vm` address exists only for `engine_wsl2`.
 - `control`: the coordinator endpoint the agent dials (address and port),
   recorded for the actual networking profile (T27). No bind address, no
-  range; not probed (every RPC proves it).
+  range; not probed (every RPC proves it). **Informational only**
+  (0.11.0, sprut-contracts#24 item 2, #26 SEC-5): peers and the coordinator
+  never dial it, so it gets no address class or prefix check and no rule
+  compares it with the address the coordinator sees.
 - `tcpstore`: the TCPStore endpoint if this node is rank 0. `port` is fixed
   (default `limits.default_tcpstore_port` 29500, at least `min_port` 1024).
+  0.11.0 (sprut-contracts#24 item 2, #26 SEC-5): the TCPStore binds its
+  advertised `host` address itself (rule 16a), as Gloo does: with the host
+  network (Linux) or mirrored networking (Windows) there is no published
+  port in between.
 - **Bind addresses** of `tcpstore` and `gloo` are exact addresses of the
   address class `private` inside `allowed_prefixes` (rule 16), never a
   wildcard (`0.0.0.0`, `::`). The trainer's TCPStore and Gloo listeners and
@@ -157,13 +192,21 @@ An endpoint has an `advertised` and a `bind` address, each a
   traffic. Gloo uses OS ephemeral ports; `port_range_first..port_range_last`
   records that range (the firewall must admit it from `allowed_prefixes`)
   and `port` is the fixed **probe port** inside it, used only by the network
-  preflight.
+  preflight. 0.11.0 (sprut-contracts#24 item 3): the range is the OS
+  ephemeral range (`net.ipv4.ip_local_port_range`) of the network namespace
+  the trainer runs in - on Linux the host's (host network), under WSL2
+  mirrored the WSL kernel's - read and recorded as it is. Sprut never
+  narrows it host-wide (that would change every program of the host); the
+  firewall rule of the Gloo purpose admits exactly the recorded range from
+  `allowed_prefixes`.
 
 ### 3.2 Static rules
 
 The coordinator checks the rules in the order of `network.violations` and
 answers the first failure (REJECTED, `violation`, reason code
-NETWORK_PLAN_INVALID; `schema_version` gives VERSION_MISMATCH). Addresses
+NETWORK_PLAN_INVALID; `schema_version` gives VERSION_MISMATCH). The rules
+added in 0.11.0 are numbered 4a, 7a, 7b, 16a and 19a, so the numbers of the
+0.10 rules stay valid. Addresses
 are canonical IP text (IPv4 dotted decimal, IPv6 RFC 5952 section 4
 lowercase, no zone); prefixes are canonical network addresses. An
 **IPv4-mapped** IPv6 address (`::ffff:0:0/96`) is never canonical, in any
@@ -180,10 +223,43 @@ Python version.
 1. `schema_version` is 1.
 2. `backend` is set and matches the node's capabilities.
 3. `engine_wsl2` states `nat` or `mirrored`; 4. `engine_linux` states none.
+4a. (0.11.0, `wsl_mode_nat_refused`) the mode is one of the backend's
+   `node_modes`: `engine_wsl2` states `mirrored`; `nat` is refused (owner
+   decision Q14, sprut-contracts#24 item 1; the Gloo rule below explains why
+   NAT cannot work).
 5. `gloo_interface` matches `interface_pattern`.
 6. `allowed_prefixes` is non-empty, unique, canonical; 7. each lies inside
    the address class `private`: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16,
    100.64.0.0/10 (CGNAT and VPNs such as Tailscale), fc00::/7 (ULA).
+7a. (0.11.0, `prefix_too_wide`, #24 item 6) no allowed prefix is wider than
+   `network.min_prefix_length`: /16 for IPv4, /48 for IPv6 (`10.0.0.0/8` is
+   refused; an operator names its subnets).
+7b. (0.11.0, `prefix_outside_operator`, #24 item 6) every allowed prefix lies
+    inside one of the coordinator's configured **operator prefixes** (a list
+    of private-class prefixes in the coordinator's configuration; vectors
+    give it as `context.operator_prefixes`). CGNAT 100.64.0.0/10 counts only
+    where the operator lists it (or a part of it) explicitly: on a network
+    that does not use a CGNAT VPN a plan with a 100.64 prefix is refused.
+    **Configuration rule** (0.11.0 review round 1, CR-4/SEC-5; reference
+    `operator_prefixes_verdict`, `network.operator_prefix_violations`,
+    vectors `network-plans.json` `operator_prefix_cases`): the list is
+    non-empty and every entry is canonical (rule 6 form, never IPv4-mapped),
+    unique and inside **one** prefix of the address class `private`. There
+    is no width limit for an operator entry (review round 2, CR-9): a whole
+    class such as 10.0.0.0/8, 100.64.0.0/10 or fc00::/7 is valid; the /16 and
+    /48 limit of rule 7a applies to `allowed_prefixes` only. So CGNAT is
+    covered only by an entry that is 100.64.0.0/10 or inside it; a broad
+    entry such as 100.0.0.0/8 or 0.0.0.0/0, or one that reaches beyond its
+    class such as 10.0.0.0/7, lies inside no single private prefix and is
+    invalid. The coordinator checks the
+    list at start, in that order, and with an empty list or any invalid entry
+    it **refuses to start** (it names the first failed check and the entry);
+    it never drops an entry and goes on. The
+    advertised and bind addresses lie inside `allowed_prefixes` (rules 14,
+    16), hence inside the operator's prefixes. The advertised address is
+    **not** compared with the source address of the node's mTLS connection
+    (that may come through NAT or another interface); the operator prefixes
+    are the boundary.
 8. One endpoint per purpose; 9. no duplicates and no unspecified purpose.
 10. Address kinds exist for the backend; `tcpstore` and `gloo` have a bind
     kind; `control` has none. UNSPECIFIED is refused for every advertised
@@ -203,28 +279,67 @@ Python version.
 15. Gloo binds its advertised address (kind `host`, same IP).
 16. The bind address of `tcpstore` and `gloo` is of address class `private`
     and inside `allowed_prefixes` (`bind_not_private`): a wildcard, loopback,
-    public or other-network bind is rejected, and so is a TCPStore behind a
-    published port that binds a container-bridge address (CF66).
+    public or other-network bind is rejected (CF66).
+16a. (0.11.0, `tcpstore_bind_not_advertised`, #24 item 2) the TCPStore binds
+    its advertised address (kind `host`, same IP): a TCPStore behind a
+    published port binding a container-bridge address, or binding another
+    host address than it advertises, is rejected.
 17. Ports: `control` 1..65535 without range; `tcpstore` `min_port`..65535
     without range; `gloo` `min_port` <= first <= port <= last <= 65535.
 18. The TCPStore port is outside the Gloo range.
 19. Routes cover exactly `allowed_prefixes`, all through `gloo_interface`;
     a gateway has the prefix's IP version.
+19a. (0.11.0, `firewall_invalid`, #24 item 4) `firewall` holds exactly one
+    check per probed purpose with a status of `network.firewall.statuses`.
+    The status itself rejects nothing (section 3.4).
 
 A plan passing all rules is PROPOSED with `plan_hash` = object_hash of its
 JSON form (kind `network_plan`). Reporting the same plan again returns its
 current record (state, plan_hash). Any other plan of the node, a new boot or
 the end of the registration moves the previous plan to SUPERSEDED.
 
-**Consequences of the Gloo rule** (for the owner, Q14): under WSL2 NAT the
-container's Gloo binds the WSL VM address, which is never advertisable, so
-no WSL2 NAT plan can pass rule 15 (`wsl2-nat-gloo-behind-portproxy`). Under
-WSL2 mirrored the distro shares the Windows host addresses and a plan can
-pass (`wsl2-mirrored`); docs/wsl-resources.md still refuses `mirrored` until
-Q14 is decided, so no Windows node joins a collective before that decision
-(09: Windows is required separately before claiming distributed Windows
-support). On Linux the worker container must use the host network namespace
-(`linux-gloo-on-bridge` is rejected).
+**Q14 decided: Windows nodes use WSL2 mirrored networking** (owner decision
+2026-12-11, sprut-contracts#24 item 1). Under WSL2 NAT the container's Gloo
+binds the WSL VM address, which is never advertisable, so NAT can never
+carry Gloo (`wsl2-nat-gloo-behind-portproxy`, now refused by rule 4a first).
+Under mirrored networking the distro shares the Windows host addresses and a
+plan passes (`wsl2-mirrored`). Node mode on Windows therefore requires
+Windows 11 22H2 (build 22621) or later and the user's consent to
+`networkingMode=mirrored` (docs/wsl-resources.md section 3; below that build
+node mode is unavailable, WSL_MIRRORED_UNSUPPORTED; single mode is
+unaffected). On Linux the worker container must use the host network
+namespace (`linux-gloo-on-bridge` is rejected).
+
+**Rank 0 placement** (sprut-contracts#24 item 9): by default the coordinator
+gives rank 0 (the TCPStore host) to the node on the Linux PC that runs the
+coordinator, as in 02-ARCHITECTURE (a coordinator default, not a rule). The
+contract still allows any placement: ranks are explicit in the AttemptPlan
+(any assignment of 0..world_size-1), and the rendezvous is always rank 0's
+advertised `tcpstore` endpoint.
+
+### 3.4 Firewall check (0.11.0, sprut-contracts#24 item 4)
+
+The host client checks the inbound firewall rules of the training ports and
+the agent reports the result per probed purpose in `NetworkPlan.firewall`:
+
+| Status | Meaning |
+|---|---|
+| `ok` | inbound TCP to the purpose's ports (`tcpstore`: its port; `gloo`: the probe port and `port_range_first..port_range_last`) is allowed only from sources inside `allowed_prefixes`, on no public interface or profile |
+| `missing` | no rule admits it (the preflight will fail on that purpose) |
+| `too_broad` | a rule admits it from a source outside `allowed_prefixes` (any address, a public range) or on a public interface/profile |
+| `unknown` | the client could not read the rules (no rights, unknown firewall) |
+
+The coordinator never rejects a plan for a status in S2: the network
+preflight is the proof of reachability, and the status lets the operator see
+why a path failed or why a node is exposed. The status is part of
+`plan_hash`: when the owner fixes a rule, the client reports a **new plan**,
+which needs a new preflight round. Windows: Windows Defender Firewall
+(and Hyper-V firewall) rules for the ports under mirrored networking,
+inbound to the host addresses; Linux: the host's nftables/iptables/ufw
+rules. **S2: the operator applies the rules** with documented commands
+(sprut-contracts#24 item 4); the client only checks and reports, changes no
+rule and never adds a port proxy. Client-managed rules come later with full
+node mode, contracts first.
 
 ### 3.3 Machine `network_plan`
 
@@ -285,15 +400,36 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   `private` and inside the agent's **own** `allowed_prefixes`
   (`probe_target_address`; a coordinator can never turn the members into
   port scanners of other hosts); every target port is `min_port`..65535
-  (`probe_target_port`). A refusal is reported with
+  (`probe_target_port`); 0.11.0: `Command.peer_secret` is present, 16 bytes
+  and not all zero (`probe_secret`, agent only: the round's secret, section
+  5.4). A refusal is reported with
   `ReportNetworkProbeRequest.reason_code` NETWORK_PROBE_INVALID and no
   results (INTEGRITY_MISMATCH for a digest mismatch); the agent neither
   listens nor probes.
+- **Probe protocol version 2** (0.11.0, sprut-contracts#24 item 5;
+  `network.probe_protocol`, reference `probe_responder_answer`,
+  `probe_reply_outcome`, vectors `peer-auth.json`). Version 1 answered every
+  request with the round and node names, so anyone who could reach the port
+  and had seen one answer could forge a `reachable`. Version 2 binds every
+  answer to the round's secret (section 5.4) and to a fresh nonce:
+  request `sprut-probe 2 {round_id} {from_node_id} {to_node_id} {purpose}
+  {port} {nonce}\n` with `nonce` = `nonce_bytes` (16) bytes from a CSPRNG,
+  **new per try** (review round 1, SEC-9), in lowercase hex; reply `sprut-probe-ok 2 {round_id} {to_node_id}
+  {mac}\n` with `mac` = lowercase hex HMAC-SHA256(round secret,
+  `mac_input`) over `sprut-probe-v1`, the responder's round and node, the
+  prober's node from the request, the **purpose of the listener** and the
+  responder's own **bind address and port** of that purpose, and the nonce,
+  each on its own line (UTF-8, LF, no trailing LF). The prober computes the
+  same MAC over the values it sent (target address and port of its
+  NetworkProbe, which equal the responder's bind: rules 15 and 16a).
 - **Responder.** On delivery the agent listens on exactly its own `tcpstore`
   and gloo probe bind addresses and ports (rule 16; never a wildcard). To
-  every request line it answers `sprut-probe-ok 1 {round_id} {node_id}\n`
-  with **its own** round and node, then closes. Lines are ASCII, at most
-  `max_line_bytes` (256); a longer or malformed line closes the connection.
+  every well-formed version 2 request line it answers with **its own** round
+  and node and the MAC above, then closes. It answers a nonce at most once
+  per round: a request repeating a nonce already answered in the round, a
+  malformed nonce or any other malformed line closes the connection without a
+  reply (a recorded answer cannot be harvested again). Lines are ASCII, at
+  most `max_line_bytes` (256).
   Limits (SEC-4): a connection that sends no complete line within
   `probe_timeout_ms` is closed; at most `max_world_size` x 4 connections are
   open at once (more are refused); connections from outside
@@ -306,13 +442,17 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   and prepare an attempt at once: the rank 0 TCPStore never meets a probe
   responder on its port, and a new round never collides with an old one.
 - **Prober.** From inside the container (never from the host) the agent
-  probes every target: TCP connect, send
-  `sprut-probe 1 {round_id} {from_node_id} {to_node_id} {purpose} {port}\n`,
-  read one reply line, all within `probe_timeout_ms`. Outcomes: `reachable`
-  (the reply names this round and the target node), `wrong_peer` (another
-  reply: an old round or another node behind the address), `refused`
+  probes every target: TCP connect, send the version 2 request with a fresh
+  nonce, read one reply line, all within `probe_timeout_ms`. It classifies
+  the reply in this order: not a version 2 reply line, or naming another
+  round or node -> `wrong_peer` (an old worker, an old round or another node
+  behind the address); a MAC that is missing, not 64 lowercase hex digits or
+  not the expected MAC (compared in constant time) -> `auth_failed` (a forged
+  answer, a recorded answer of an earlier try, another round's secret);
+  otherwise `reachable`. Other outcomes: `refused`
   (connection refused or reset), `no_route` (host/network unreachable),
-  `timeout` (no answer within the timeout). A failed target is tried again
+  `timeout` (no answer within the timeout). `auth_failed` fails the path
+  like `wrong_peer` (vector `forged-probe-answer`). A failed target is tried again
   every `probe_retry_interval_ms` (1 s) until it is reachable or
   `probe_window_ms` ends; the reported outcome is `reachable` if any try
   succeeded, else that of the last try; `rtt_us` is the connect-to-reply
@@ -346,12 +486,44 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   `recorded`, and the round is evaluated when every member has a recorded
   report. Without a plan change during the round, a round is replaced only by
   a later round of the same node, which can be queued only after the round
-  was evaluated (a member in VERIFYING is never rounded again). The effect of
-  a member's NetworkPlan being superseded while its round is open (the
-  machine `network_plan` allows VERIFYING -> SUPERSEDED) is open for the
-  owner (sprut-contracts#24, section 10); the round model does not model it.
+  was evaluated (a member in VERIFYING is never rounded again).
   The no-re-queue rule of a refusal applies to the
   exact sorted member set; another set with the same nodes may be queued.
+- **A plan superseded during its round** (0.11.0, sprut-contracts#24
+  proposal a; vector `round-member-superseded-during-round`). When a member
+  reports a new NetworkPlan (or re-registers with a new boot) while its round
+  is open, its old plan moves VERIFYING -> SUPERSEDED and the new one is
+  PROPOSED. The round goes on without it: the member counts as `no_report`
+  for all its paths, it gets no further delivery of the round, a report from
+  it for the round is answered `stale` and changes nothing, and the round is
+  evaluated as soon as every other member has a recorded report (or at the
+  deadline). The verdict does not touch the member's new plan. The round
+  therefore fails (its paths are unverified); the no_report paths of the
+  superseded member start no backoff (below), so a new round with the new
+  plan can be queued at once. A refusal from a plan superseded during its
+  round blocks nothing: the coordinator records only the refusals of members
+  not superseded during the round (0.11.0 review round 1, CR-1; vector
+  `round-refusal-from-superseded-plan-blocks-nothing`).
+- **Backoff and penalty** (0.11.0, sprut-contracts#24 proposal d;
+  **provisional values**; vectors `round-backoff-after-failure`,
+  `round-penalty-contradicted-reports`). Rate limit: a member marked
+  UNREACHABLE by a failed round for a path between two members whose plans
+  were not superseded joins no round for `preflight_retry_backoff_ms` (60 s)
+  after the verdict; a round with such a member is answered `backoff` and not
+  queued; the backoff ends exactly at verdict + 60 s, or at once when the
+  member reports a new NetworkPlan. This also bounds the cost of the
+  ambiguity of CR-19 (a refusal blocks only the exact member set; the
+  coordinator could otherwise cycle through subsets at once): every failed
+  round costs its UNREACHABLE members 60 s. Penalty: a member's failure
+  report for a path a -> b is **contradicted** when every other member that
+  reported (at least one, neither a nor b) reached b on that purpose (a
+  closed port fails for every prober; a single-sided failure in a two-member
+  round is never contradicted). A member with contradicted failure reports in
+  `probe_penalty_rounds` (3) failed rounds within `probe_penalty_window_ms`
+  (1 h) joins no round for `probe_penalty_ms` (1 h) from the last of them
+  (`penalized`; a new plan does not end it). Order of the queueing answers:
+  `invalid_round`, `plan_not_ready`, `refused_before`, `penalized`, `backoff`,
+  `queued`.
 - **Verdict.** At `probe_round_deadline_ms` (60 s) after queueing, or when
   every member has reported, every ordered pair (from, to) and purpose
   `tcpstore`, `gloo` is evaluated. A path is verified only when **from's
@@ -366,16 +538,15 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   claim (private class, inside its own prefixes, no wildcard). Reachability
   is proven only by the probes of section 4, run from the other members'
   containers; eligibility only avoids rounds that would be refused. The
-  minimum length of an allowed prefix (or operator-configured prefixes) is an
-  owner question (sprut-contracts#24).
+  claims are bounded by the minimum prefix length and the operator prefixes
+  (rules 7a, 7b; sprut-contracts#24 item 6).
 - **A single-sided `refused` is ambiguous** (0.10.1, SEC-5). A path is
   verified only by the prober's report, so one member that falsely reports
   `refused` (or any other failed outcome) for its paths fails the round and
   marks **both ends** UNREACHABLE, honest peers included; from the reports
   alone the coordinator cannot tell a closed port from a false report. S2
-  accepts this: the result is a failed round, never a false ACCEPTED. A rate
-  limit on rounds per node and a penalty rule for a node that keeps failing
-  rounds are owner questions (sprut-contracts#24); no number is fixed here.
+  accepts this: the result is a failed round, never a false ACCEPTED. The
+  backoff and penalty above bound how often one member can do it.
 - **T24/T28.** Control plane reachable (reports arrive) but a peer port or
   route closed: the round fails with PEER_UNREACHABLE, the plans are not
   ACCEPTED, no AttemptPlan names them and no container IP is offered as
@@ -396,11 +567,11 @@ the `prepare_attempt` command; `plan_digest` = object_hash of its JSON form
 | `plan_version` | >= 1 |
 | `workload` | `collective_smoke` (S2) |
 | `world_size`, `members` | 2..`max_world_size` (16) members **sorted by node_id**; each has `rank` (ranks are exactly 0..world_size-1, any assignment), `network_plan_hash` (its ACCEPTED plan) and `selected_device` (`cpu` in S2: CPU Gloo) |
-| `rendezvous_ip`, `rendezvous_port` | rank 0's advertised `tcpstore` endpoint from its ACCEPTED plan; rank 0 hosts the TCPStore |
+| `rendezvous_ip`, `rendezvous_port` | rank 0's advertised `tcpstore` endpoint from its ACCEPTED plan; rank 0 hosts the TCPStore (by default the node on the coordinator's PC, section 3.2) |
 | `tensor_schema`, `tensor_schema_hash` | section 5.2 |
 | `timeouts` | `store_connect_ms`, `process_group_init_ms`, `collective_ms`, `watchdog_kill_ms`, each within `timeouts.*.min..max` (collective at most 60 s, kill at most 90 s after detection; 03-CONTRACTS 4) |
 | `smoke` | section 6 |
-| `preflight_round_id` | a passed round whose members are exactly this membership |
+| `preflight_round_id` | a passed round whose members are exactly this membership, still valid (0.11.0: `preflight_stale`) |
 
 Both sides check the rules in the order of `attempt_violations`; each rule
 names who applies it (`checked_by`). The coordinator never sends an invalid
@@ -413,8 +584,34 @@ knows, `not_a_member` (the receiving node is a member), and
 `network_plan_mismatch` and `rendezvous_not_allowed` against its own current
 plan: `rendezvous_ip` must be canonical, of class `private` and inside the
 agent's own `allowed_prefixes`, `rendezvous_port` `min_port`..65535 (the
-coordinator checks the same against every member's prefixes). Nothing in S2
-assumes exactly two ranks (T22).
+coordinator checks the same against every member's prefixes). 0.11.0
+(sprut-contracts#24 worker question 3): the agent of **rank 0** also refuses
+a rendezvous other than its own advertised `tcpstore` ip and port
+(`rendezvous_not_allowed`), because it hosts the TCPStore there; and every
+agent refuses a PrepareAttempt whose `Command.peer_secret` is absent, not 16
+bytes or all zero (`secret_invalid`, agent only, the last rule; section 5.4).
+Nothing in S2 assumes exactly two ranks (T22).
+
+**Preflight validity** (0.11.0, sprut-contracts#24 item 8; coordinator rule
+`preflight_stale`, PEER_UNREACHABLE, after `preflight_not_passed`). A passed
+round serves an AttemptPlan only while all of these hold:
+
+1. it was evaluated at most `limits.preflight_valid_ms` (10 min,
+   provisional) before the plan is built, on the coordinator's monotonic
+   clock (exactly 10 min is still valid; vector `preflight-valid-at-edge`);
+2. it probed exactly the NetworkPlans the members name now
+   (`network_plan_hash` of every member = the plan hash the round probed):
+   a plan that changed after the round, even if accepted again by another
+   round, needs a round of this membership;
+3. if an earlier attempt of the run ended with a reason of
+   `preflight_retry_reason_codes` (PEER_UNREACHABLE, RENDEZVOUS_TIMEOUT,
+   COLLECTIVE_TIMEOUT, ATTEMPT_TIMEOUT: a network error or a timeout), the
+   round was evaluated **after** that attempt ended (strictly later; a round
+   evaluated at the same instant does not count). A retry after another
+   reason (for example TENSOR_SCHEMA_MISMATCH) may reuse a still valid round.
+
+Vectors `preflight-stale-*`, `preflight-fresh-after-earlier-timeout`,
+`preflight-kept-after-schema-mismatch`.
 
 ### 5.2 Tensor schema and digest
 
@@ -438,31 +635,98 @@ Reference `tensor_schema_verdict`, vectors `tensor-schemas.json`.
 
 Reference `hello_verdict`. Each trainer's **first message**, before process
 group init, is `{"kind": "trainer_hello", "run_id", "attempt_id",
-"plan_digest", "tensor_schema_hash"}`, where `tensor_schema_hash` is
+"plan_digest", "tensor_schema_hash", "mac"}`, where `tensor_schema_hash` is
 computed from the tensors the trainer **actually built**, not copied from
 the plan. It is written as canonical JSON (docs/canonical-json.md) under
 the key `sprut/{attempt_id}/hello/{rank}` of the attempt's TCPStore.
+0.11.0 (sprut-contracts#24 item 5, `store.hello_auth`, `peer_auth`): `mac`
+is the lowercase hex HMAC-SHA256 with the attempt's secret (section 5.4)
+over `peer_auth.hello_mac_input`: the domain tag `sprut-hello-v1`, the rank
+of the key it is written under (decimal) and the canonical JSON of the
+message **without** `mac`, separated by LF. The TCPStore has no
+authentication; anyone who reaches its port could write a key. The MAC makes
+a forged or copied message (another rank's, another attempt's) detectable.
 
 Every rank waits up to `store_connect_ms` for all world_size keys and
 compares every rank's message with rank 0's, field by field in the order
 of `store.hello_checks`: `attempt_id` (STALE_ATTEMPT), `run_id`
 (PLAN_CONFLICT), `plan_digest` (PLAN_CONFLICT), `tensor_schema_hash`
 (TENSOR_SCHEMA_MISMATCH). A missing key is RENDEZVOUS_TIMEOUT. **Comparison
-order** (0.10.1, sprut-contracts#23 QR-1): first every key is present (a
-missing key of any rank decides, before any field); then ranks ascending
-(rank 0 against itself first, so its own fields never differ), and within a
-rank the fields in `store.hello_checks` order; the **first** difference
+order** (0.10.1, sprut-contracts#23 QR-1; 0.11.0): first every key is
+present (a missing key of any rank decides, before any field); then ranks
+ascending (rank 0 against itself first, so its own fields never differ), and
+within a rank **first the MAC** (0.11.0: a value that does not parse as a
+JSON object with exactly the six string fields and kind `trainer_hello`, or
+whose `mac` is missing, not 64 lowercase hex digits or not the HMAC for
+**this rank**, compared in constant time, is PEER_AUTH_FAILED with field
+`mac`; vectors `auth-*`), then the fields in `store.hello_checks` order;
+the **first** difference
 decides the reason, the rank and the field (vector `qa-rank-by-rank`: a
 rank-1 `tensor_schema_hash` difference, TENSOR_SCHEMA_MISMATCH, wins over a
 rank-2 `attempt_id` difference, although `attempt_id` comes first in
-`hello_checks`).
-Every rank
+`hello_checks`; vector `auth-checked-before-fields`: a wrong MAC wins over
+a field difference of the same rank). `hello_digest` is the object_hash of
+rank 0's message without `mac`. Every rank
 computes the same verdict; on a difference no tensor collective runs (T25)
 and the trainer fails with that reason and `failed_seq` 0.
 
 All keys of an attempt live under `store.prefix` = `sprut/{attempt_id}/`
 (the process group uses a `PrefixStore` with it), so a retry never meets an
 old attempt's keys.
+
+### 5.4 Peer secret (0.11.0, sprut-contracts#24 item 5)
+
+References `peer_secret_valid`, `command_secret_verdict`, `hello_mac`,
+`probe_mac`; vectors `peer-auth.json` `secret_cases`, `attempt-plans.json`
+`agent-secret-*`, `agent-probe-actions.json` `probe-secret-*`.
+
+- **Creation.** The coordinator creates one secret per attempt (sent with
+  the `prepare_attempt` command of every member) and one per preflight round
+  (sent with the `network_probe` command of every member): 16 bytes
+  (`peer_auth.secret_bytes`) from a cryptographically secure random source,
+  never all zero, never derived from ids, never reused for another attempt or
+  round. A redelivery of the same command carries the same secret.
+- **Transport.** `Command.peer_secret` (`bytes`, field 8 of
+  `registry.proto`), **outside** the `payload` oneof. So it is never part of
+  `Command.digest`, of the AttemptPlan or NetworkProbe digest, of
+  `plan_digest`, of any report or of any other JSON form, and two members
+  still compare the same digests. It travels only inside the mTLS channel of
+  `PollCommands`. Every other command (`profile_task`, `start_attempt`,
+  `abort_attempt`) carries none; an agent that receives one anyway drops it
+  unread and runs the command as usual (an AbortAttempt is never refused).
+- **Agent checks.** A `prepare_attempt` without a valid secret (absent, not
+  16 bytes, all zero) is refused with ATTEMPT_PLAN_INVALID `secret_invalid`;
+  a `network_probe` with NETWORK_PROBE_INVALID `probe_secret`. Both rules are
+  agent only (the coordinator creates the secret).
+- **Handling rules** (normative for coordinator, agent and trainer; 0.11.0
+  review round 1, SEC-3). **Agent and trainer** keep the secret in memory
+  only, for the life of its attempt or round, and then drop it; the agent
+  hands it to its trainer child through the internal local channel (an
+  inherited pipe or a file descriptor), not through `argv` or the
+  environment. **The coordinator** persists the secret with the record of
+  its attempt or round (the same durable record as the commands and their
+  deliveries, section 9), so a redelivery after a coordinator restart
+  carries the same secret. It is stored **only there**: in a dedicated
+  field of that record, in a database or file readable only by the
+  coordinator's service user; it is deleted when the attempt or the round
+  ends (evaluated, COMPLETED or ABORTED, also at a deadline). On every side
+  the secret is **never** written to a log, a journal, a report, a backup, a
+  diagnostic bundle, an environment variable, a command line or a file
+  readable by another user, and no list, get or operator API of the
+  coordinator returns it. Logs and errors may name that a secret was absent
+  or invalid, never its value. A component that logs payloads drops
+  `Command.peer_secret` (field 8, `debug_redact`); the MACs computed with
+  the secret may be logged, the secret never.
+- **Uses.** The hello MAC (section 5.3) with the attempt's secret; the probe
+  answer MAC (section 4) with the round's secret. The two inputs start with
+  distinct domain tags (`sprut-hello-v1`, `sprut-probe-v1`), so a MAC of one
+  kind is never valid as the other. Failures: a hello MAC aborts the attempt
+  with PEER_AUTH_FAILED; a probe MAC fails the path with outcome
+  `auth_failed` (the round fails with PEER_UNREACHABLE).
+- **What it does not do.** Gloo traffic and the TCPStore protocol itself are
+  not authenticated or encrypted in S2: the secret detects a forged first
+  message and a forged probe answer; it does not stop a host inside
+  `allowed_prefixes` from connecting to the ports (section 10).
 
 ## 6. Collective sequence and status/count
 
@@ -627,10 +891,11 @@ it changes nothing), for any report but ABORTED while ABORTING, and for
 reports after the end; INVALID_ARGUMENT for a non-member, an unknown
 attempt, a report whose command was never delivered to the node (below),
 REJECTED/FAILED without a reason code, a COMPLETED without a passing
-SmokeResult (below), an empty `plan_digest` other than the one below, or a
-status out of order. Checked in the order of the reference: member, attempt
-(stale/unknown), delivery, reason code, smoke, empty digest, duplicate,
-state. An ABORTED report states that the node's trainer for the attempt is
+SmokeResult (below), an empty `plan_digest` other than the one below, a
+non-empty `plan_digest` other than the attempt's on any status but PREPARED
+(0.11.0, below), or a status out of order. Checked in the order of the
+reference: member, attempt (stale/unknown), delivery, reason code, smoke,
+empty digest, digest, duplicate, state. An ABORTED report states that the node's trainer for the attempt is
 stopped (section 7.1, SEC-7).
 
 - **Delivery** (0.10.1 review round 1, SEC-1, CR-16; scenarios
@@ -654,7 +919,9 @@ stopped (section 7.1, SEC-7).
   deadline: docs/node-registry.md section 6, "or its deadline passes"). The
   coordinator records a delivery durably before it sends the
   `PollCommandsResponse`, so an honest report is never refused after a
-  coordinator restart. Changed outcome: a report for an attempt abandoned in
+  coordinator restart; the round's or attempt's secret is stored with that
+  record, so the redelivered command carries the same secret (section 5.4).
+  Changed outcome: a report for an attempt abandoned in
   PLANNED (no command ever delivered) is INVALID_ARGUMENT, no longer `stale`
   (`plan-superseded-before-prepare`).
 - **COMPLETED needs a passing SmokeResult** (0.10.1 review round 1, SEC-2;
@@ -671,8 +938,22 @@ stopped (section 7.1, SEC-7).
   (each of them proves the node had the plan). Any other empty digest is
   INVALID_ARGUMENT and changes nothing. So a node that never received the
   PrepareAttempt confirms the abort and ABORTING ends without waiting for the
-  abort deadline. The coordinator compares a non-empty digest only on
-  PREPARED (another digest: PLAN_CONFLICT), as before.
+  abort deadline. 0.11.0 (sprut-contracts#24 proposal b; scenario
+  `abort-after-restart-empty-digest`): an empty digest on ABORTED is also
+  legal when the report's `boot_id` differs from the boot of the node's last
+  recorded report of the attempt other than ABORTED: an agent that restarted
+  after PREPARED lost the digest, never adopts the old trainer (section 7.1)
+  and confirms the abort from its new boot. A retry of that recorded
+  ABORTED is a `duplicate`. The same boot with an empty digest stays
+  INVALID_ARGUMENT.
+- **Digest on every status** (0.11.0, sprut-contracts#26 SEC-3, #24
+  proposal c; scenario `digest-compared-every-status`). A non-empty
+  `plan_digest` is compared on **every** status. PREPARED with another digest
+  is the agent's recomputation and aborts the attempt (PLAN_CONFLICT, as
+  before). STARTED, COMPLETED, FAILED, REJECTED or ABORTED with another
+  digest is INVALID_ARGUMENT and changes nothing: the agent echoes the digest
+  of the command it answers, so another digest is not a report about this
+  plan (a binding error, like a report for an undelivered command).
 - **COMPLETED while PREPARED** (0.10.1, sprut-contracts#23 CR-6; scenarios
   `completed-before-started`, `all-completed-without-started`). Reports are
   retried independently, so a node's COMPLETED can arrive while the attempt
@@ -728,63 +1009,63 @@ the recorded actual networking profile (T27).
   and the coordinator's deadlines.
 - A lost lease or a new registration of a member aborts its attempt
   (LEASE_EXPIRED) and supersedes its NetworkPlan.
+- Heartbeat interval (0.11.0, sprut-contracts#24 worker question 4;
+  docs/node-registry.md section 4): the agent heartbeats at the interval of
+  the last RegisterNodeResponse/HeartbeatResponse, 0 meaning
+  `heartbeat_interval_ms` (5 s), clamped to `heartbeat_min_interval_ms`
+  (1 s) .. `lease_ms` / 2 (10 s).
 
 ## 10. Not in S2
 
 Training steps, `start_step`, `n_i`, `microbatch_i` and profile hashes in
 the AttemptPlan, ReportProgress, checkpoints, GetRun and the run state
-(S3); CUDA/NCCL; a LinkProfile read API; the secured hub fallback of the
-09 risks section. Their messages are added in later releases, contracts
-first.
+(S3); CUDA/NCCL; a LinkProfile read API. Their messages are added in later
+releases, contracts first. **The secured hub fallback of the 09 risks
+section is out of S2** (owner decision, sprut-contracts#24 item 7): it is
+not designed here and is decided separately if it is ever needed.
 
 ### Residual risk and required mitigations
 
-TCPStore, Gloo and the probe protocol have no authentication in S2. The
-**trust assumption** is: every host that can reach the TCPStore, Gloo or
-probe ports of a member inside `allowed_prefixes` is trusted. Consequences:
+0.11.0 (sprut-contracts#24 item 5) adds a per-attempt and per-round secret
+(section 5.4): the first message and the probe answers are authenticated.
+TCPStore and Gloo traffic themselves stay **without authentication and
+encryption** in S2. The **trust assumption** is: every host that can reach
+the TCPStore or Gloo ports of a member inside `allowed_prefixes` is trusted
+not to attack the transport. Consequences:
 
-- the first message (section 5.3) detects mistakes, it is not an
-  authenticator: a host that can write to rank 0's TCPStore can pre-write a
-  `hello` key, redirect Gloo peers through store keys (and so read or alter
-  every all_reduce, in S3 the gradients), join as a rogue peer or deny
-  service;
-- a probe reply only proves that some listener answered with the expected
-  line; any listener that echoes it makes a path look reachable;
-- S2 is therefore **not safe on a shared LAN** with untrusted hosts.
+- a forged or copied first message is detected (PEER_AUTH_FAILED), and a
+  forged or replayed probe answer fails the path (`auth_failed`);
+- a host that can reach rank 0's TCPStore can still write other store keys
+  (for example Gloo's address exchange) and so redirect Gloo peers, read or
+  alter every all_reduce (in S3 the gradients), or deny service; Gloo
+  traffic can be read on the path;
+- S2 is therefore **not safe on a shared LAN** with untrusted hosts: run it
+  on a private LAN or VPN whose members the operator trusts.
 
-Required host rules (whoever installs them is the open firewall question
-below): the TCPStore port, the probe port and the Gloo range accept sources
-only from the members' advertised IPs; they are open only while an attempt
-or a preflight round of this node is active; they are never open on a
-public interface. CF66 (no training endpoint on a public interface) holds by
-construction only together with the bind rule (section 3.2 rule 16:
-private, exact, never a wildcard) and these host rules. An owner option for
-a later release (not implemented): a per-attempt random secret delivered in
-PrepareAttempt and an HMAC over the first message and the probe lines.
+Required host rules: the TCPStore port, the probe port and the Gloo range
+accept sources only from `allowed_prefixes`; they are never open on a public
+interface or profile. In S2 the operator applies them; the host client
+checks them and reports the result (section 3.4) and changes no rule. CF66 (no training endpoint on a public
+interface) holds by construction only together with the bind rules (section
+3.2 rules 16 and 16a: private, exact, never a wildcard) and these host
+rules. The advertised address is not compared with the node's mTLS source
+address (it conflicts with VPN and NAT paths); the operator prefixes bound
+what a node may claim (rules 7a, 7b) and the preflight proves reachability.
 
-Open for the owner (no default is taken here): Q14 (WSL2 networking mode
-default; with the Gloo rule only `mirrored` can pass), who installs firewall
-and port-proxy rules on Windows and Linux for the TCPStore port, the probe
-port and the Gloo ephemeral range, fixed port ranges versus the OS
-ephemeral range, TCPStore and Gloo traffic without authentication inside
-the private network, the secured hub fallback, how long a passed preflight
-round stays valid, the per-attempt secret with an HMAC first message (see
-above), whether the coordinator should require the advertised host address
-to equal the node's mTLS source address (it conflicts with VPN/NAT paths),
-and the provisional timing values (probe timings, timeout defaults,
-`max_world_size` 16) until measured on the S2 machines. Owner questions of
-0.10.1 are collected in sprut-contracts#24: a rate limit on preflight rounds
-per node and the penalty rule for false probe reports (SEC-5), the minimum
-length of an allowed prefix or operator-configured prefixes (SEC-6), and
-(0.10.1 review round 1, CR-17):
+Decided in 0.11.0 (sprut-contracts#24): Q14 (Windows nodes use WSL2
+mirrored networking; section 3.2), the firewall check (section 3.4), the
+TCPStore bind (rule 16a), rank 0 placement (section 3.2), the Gloo port
+range (section 3.1), the secured hub fallback (out of S2, above), the minimum prefix length and operator prefixes (rules
+7a, 7b), the preflight validity (section 5.1), the per-attempt secret with
+an HMAC first message and probe protocol version 2 (sections 4, 5.3, 5.4),
+a plan superseded during its round, the empty digest after a restart and
+the digest on every status (former open questions a, b and c of 0.10.1;
+sections 4 and 7.2), the backoff and penalty of preflight rounds (section
+4) and the heartbeat bounds (section 9).
 
-- (a) a member's NetworkPlan superseded while its preflight round is open
-  (`network_plan` VERIFYING -> SUPERSEDED): what happens to the round, its
-  verdict and the other members' plans (section 4; not modelled by
-  `PreflightRoundModel`);
-- (b) an agent restarted after PREPARED loses the plan digest (it never
-  adopts the earlier trainer, section 7.1), so its ABORTED with an empty
-  digest is refused (section 7.2: its PREPARED is recorded) and ABORTING
-  waits the full abort deadline;
-- (c) a non-empty `plan_digest` on any status other than PREPARED is not
-  compared to the attempt's digest (section 7.2).
+**Provisional values** (owner decision, sprut-contracts#24 item 11): the
+values listed in `registry/collectives.json` `provisional` - probe timings,
+deadlines, timeout defaults, `max_world_size` 16, `preflight_valid_ms` 10
+min, the round backoff 60 s and the penalty (3 contradicted rounds within 1
+h, excluded 1 h) - are **starting values, to be tuned on real PCs** of the
+S2 machines. A change is a registry change of a later release.

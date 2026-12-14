@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/tensor-schema-vector.schema.json",
   "title": "Tensor schema and first-message test vectors",
-  "description": "Format of test-vectors/collectives/tensor-schemas.json (0.10.0; docs/collectives.md section 5; references tensor_schema_verdict and hello_verdict). cases: an ordered tensor list and its verdict (offsets, total and tensor_schema_hash, or the first violated rule). hello_cases: each rank's first message read from the TCPStore (null: missing) and the verdict every rank computes.",
+  "description": "Format of test-vectors/collectives/tensor-schemas.json (0.10.0; docs/collectives.md section 5; references tensor_schema_verdict and hello_verdict). cases: an ordered tensor list and its verdict (offsets, total and tensor_schema_hash, or the first violated rule). hello_cases: each rank's first message read from the TCPStore (null: missing) and the verdict every rank computes. 0.11.0 (sprut-contracts#24 item 5): hello_cases carry peer_secret (the attempt's secret, hex); a first message has mac (lowercase hex HMAC-SHA256 over the domain tag, its rank and its canonical JSON without mac); a message given as a string is the raw text read from the TCPStore (it does not parse as a trainer_hello). PEER_AUTH_FAILED names the rank and field mac.",
   "type": "object",
   "required": [
     "description",
@@ -121,6 +121,7 @@
         "required": [
           "name",
           "description",
+          "peer_secret",
           "hellos",
           "expected"
         ],
@@ -140,6 +141,9 @@
               "anyOf": [
                 {
                   "type": "null"
+                },
+                {
+                  "type": "string"
                 },
                 {
                   "$ref": "#/$defs/hello"
@@ -202,6 +206,10 @@
                 }
               }
             ]
+          },
+          "peer_secret": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{2})+$"
           }
         }
       },
@@ -257,6 +265,9 @@
           "type": "string"
         },
         "tensor_schema_hash": {
+          "type": "string"
+        },
+        "mac": {
           "type": "string"
         }
       }

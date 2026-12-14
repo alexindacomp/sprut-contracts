@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/preflight-round-vector.schema.json",
   "title": "Network preflight round scenario vectors",
-  "description": "Format of test-vectors/collectives/preflight-rounds.json (0.10.1, sprut-contracts#23 QA-2; docs/collectives.md section 4; reference PreflightRoundModel). A scenario is the coordinator's preflight rounds over a set of nodes on a fake monotonic clock. plans: the state of each node's current NetworkPlan at the start. Events: queue (a round: sorted members and one NetworkProbe request_id per member, in member order), deliver (PollCommands hands the node the NetworkProbe of its latest round: delivered the first time, redelivered with the same request_id on every later poll while the round is open and the node's report is not recorded, none otherwise; 0.10.1 review round 1, CR-16), report (ReportNetworkProbe: request_id, round_id, results, optional refusal reason_code), plan_changed (the node reported a new NetworkPlan), version_changed (the coordinator's version, or with node_id that node's worker version), tick. expected: the outcome of a queue, deliver or report, the plan state of every node and the state of every round (open, passed, failed).",
+  "description": "Format of test-vectors/collectives/preflight-rounds.json (0.10.1, sprut-contracts#23 QA-2; docs/collectives.md section 4; reference PreflightRoundModel). A scenario is the coordinator's preflight rounds over a set of nodes on a fake monotonic clock. plans: the state of each node's current NetworkPlan at the start. Events: queue (a round: sorted members and one NetworkProbe request_id per member, in member order), deliver (PollCommands hands the node the NetworkProbe of its latest round: delivered the first time, redelivered with the same request_id on every later poll while the round is open and the node's report is not recorded, none otherwise; 0.10.1 review round 1, CR-16), report (ReportNetworkProbe: request_id, round_id, results, optional refusal reason_code), plan_changed (the node reported a new NetworkPlan), version_changed (the coordinator's version, or with node_id that node's worker version), tick. expected: the outcome of a queue, deliver or report, the plan state of every node and the state of every round (open, passed, failed). 0.11.0 (sprut-contracts#24 proposals a and d): queue answers backoff (a member was marked UNREACHABLE by a failed round less than preflight_retry_backoff_ms ago and has no new plan since) or penalized (a member is excluded after repeated contradicted failure reports); plan_changed of a member of an open round: the member counts as no_report, its old plan stays SUPERSEDED.",
   "type": "object",
   "required": [
     "description",
@@ -81,7 +81,9 @@
             "duplicate",
             "late",
             "stale",
-            "invalid"
+            "invalid",
+            "backoff",
+            "penalized"
           ]
         },
         "plans": {
@@ -138,6 +140,7 @@
             "timeout",
             "no_route",
             "wrong_peer",
+            "auth_failed",
             "unspecified"
           ]
         },

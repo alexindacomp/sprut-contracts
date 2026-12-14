@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/attempt-scenario-vector.schema.json",
   "title": "Attempt lifecycle scenario vectors",
-  "description": "Format of test-vectors/collectives/attempt-scenarios.json (0.10.0; docs/collectives.md section 7; reference AttemptModel). A scenario is one attempt of members on a fake monotonic clock; every event names its expected state, first reason code, the commands it queued and, for a report, the outcome. 0.10.1 review round 1 (SEC-1, SEC-2, CR-16): smoke is the AttemptPlan's CollectiveSmoke; a deliver event is a PollCommands of the node and gives the outcome delivered, redelivered (the same command again, at-least-once) or none and the command handed out; a report needs its command delivered to the node; a COMPLETED report carries a SmokeResult that passes smoke_result_verdict.",
+  "description": "Format of test-vectors/collectives/attempt-scenarios.json (0.10.0; docs/collectives.md section 7; reference AttemptModel). A scenario is one attempt of members on a fake monotonic clock; every event names its expected state, first reason code, the commands it queued and, for a report, the outcome. 0.10.1 review round 1 (SEC-1, SEC-2, CR-16): smoke is the AttemptPlan's CollectiveSmoke; a deliver event is a PollCommands of the node and gives the outcome delivered, redelivered (the same command again, at-least-once) or none and the command handed out; a report needs its command delivered to the node; a COMPLETED report carries a SmokeResult that passes smoke_result_verdict. 0.11.0 (sprut-contracts#24 proposal b): a report may name the reporting registration's boot_id (absent: boot-1, the node's first boot); an empty-digest ABORTED is accepted when it differs from the boot_id of the node's last recorded report of the attempt. A non-empty plan_digest is compared on every status (#26 SEC-3).",
   "type": "object",
   "required": [
     "description",
@@ -364,6 +364,10 @@
             },
             "expected": {
               "$ref": "#/$defs/expected"
+            },
+            "boot_id": {
+              "type": "string",
+              "minLength": 1
             }
           }
         },
