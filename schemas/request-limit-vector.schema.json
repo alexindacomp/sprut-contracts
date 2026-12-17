@@ -29,6 +29,7 @@
                "properties": {"values": {"type": "array", "items": {"type": "integer", "minimum": 0}}}},
               {"type": "object", "required": ["enum"], "additionalProperties": false,
                "properties": {"enum": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}}},
+              {"type": "object", "required": ["enum_number"], "additionalProperties": false, "properties": {"enum_number": {"description": "0.11.0 Part 2 (sprut-contracts#20 item 10): the enum number on the wire; a number that is not a value of the enum is invalid.", "type": "integer", "minimum": 0}}},
               {"type": "object", "required": ["bytes"], "additionalProperties": false, "properties": {"bytes": {"description": "0.11.0: a bytes value as lowercase hex (Command.peer_secret).", "type": "string", "pattern": "^([0-9a-f]{2})*$"}}}
             ]
           },

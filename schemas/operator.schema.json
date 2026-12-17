@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/operator.schema.json",
+  "title": "Operator service registry",
+  "description": "Format of registry/operator.json (0.11.0, sprut-contracts#24 item 10; docs/node-registry.md section 11): the RPCs of OperatorService (proto/sprut/v1/operator.proto) with caller role, deadline, retry class and idempotency kind, the answers of each RPC, the reason code of an operator cancel, the coordinator CLI commands that wrap the RPCs, the retention cap of operator request_ids and the bounds of operator.proto (merged with the bounds of registry/node-registry.json and registry/collectives.json).",
+  "type": "object",
+  "required": ["schema_version", "spec_refs", "limits", "cancel_reason_code", "rpcs", "answers", "cli", "bounds"],
+  "additionalProperties": false,
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+    "rpc": {"type": "string", "pattern": "^[A-Z][A-Za-z]*$"},
+    "answers": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/name"}}
+  },
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "spec_refs": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "limits": {
+      "type": "object",
+      "required": ["max_remembered_request_ids"],
+      "additionalProperties": false,
+      "properties": {
+        "max_remembered_request_ids": {"description": "The coordinator remembers at most this many operator request_ids with their stored first response (all operators together); beyond that the oldest is forgotten and the same request_id later is a new request (reference operator_call_answers).", "type": "integer", "minimum": 1}
+      }
+    },
+    "cancel_reason_code": {"description": "Reason code of an attempt cancelled by CancelAttempt: the attempt's reason and AbortAttempt.reason_code.", "type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+    "rpcs": {
+      "description": "Every RPC of OperatorService. idempotency: command_dedup - request_id is the request_id of the command it creates and the command dedup of docs/node-registry.md 6 applies; stored_response - a repeat with the same request_id and an equal request is answered with the stored first response, another request with that request_id is REQUEST_ID_CONFLICT, a gRPC error stores nothing.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "caller", "deadline", "retry", "idempotency"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/rpc"},
+          "caller": {"const": "operator"},
+          "deadline": {"type": "string", "minLength": 1},
+          "retry": {"enum": ["never", "safe", "idempotent"]},
+          "idempotency": {"enum": ["command_dedup", "stored_response"]}
+        }
+      }
+    },
+    "answers": {
+      "description": "The answers (the outcome enum of the RPC's response, lowercase without the prefix) per RPC. For every RPC but EnqueueProfile in the order the coordinator checks them, the success answer last; EnqueueProfile interleaves them with gRPC errors (docs/node-registry.md 6).",
+      "type": "object",
+      "required": ["EnqueueProfile", "StartPreflightRound", "PlanAttempt", "StartAttempt", "CancelAttempt"],
+      "additionalProperties": false,
+      "properties": {
+        "EnqueueProfile": {"$ref": "#/$defs/answers"},
+        "StartPreflightRound": {"$ref": "#/$defs/answers"},
+        "PlanAttempt": {"$ref": "#/$defs/answers"},
+        "StartAttempt": {"$ref": "#/$defs/answers"},
+        "CancelAttempt": {"$ref": "#/$defs/answers"}
+      }
+    },
+    "cli": {
+      "type": "object",
+      "required": ["program", "description", "commands"],
+      "additionalProperties": false,
+      "properties": {
+        "program": {"type": "string", "minLength": 1},
+        "description": {"type": "string", "minLength": 1},
+        "commands": {
+          "description": "One command per operator RPC (OperatorService and ListNodes).",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["command", "rpc"],
+            "additionalProperties": false,
+            "properties": {
+              "command": {"type": "string", "pattern": "^[a-z]+( [a-z]+)*$"},
+              "rpc": {"$ref": "#/$defs/rpc"}
+            }
+          }
+        }
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "required": ["formats", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "formats": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^\\^.*\\$$"}},
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "properties": {
+              "field": {"type": "string", "pattern": "^[A-Z][A-Za-z0-9]*[.][a-z][a-z0-9_]*$"},
+              "max_items": {"type": "integer", "minimum": 1},
+              "max_bytes": {"type": "integer", "minimum": 1},
+              "max_code_points": {"type": "integer", "minimum": 1},
+              "unspecified_allowed": {"description": "UNSPECIFIED is a valid value of this enum field (it means absent).", "const": true},
+              "empty_allowed": {"description": "An empty string is valid although the field has a format.", "const": true}
+            }
+          }
+        }
+      }
+    }
+  }
+}

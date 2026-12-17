@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/node-registry-scenario-vector.schema.json",
   "title": "Coordinator registry scenario test vectors",
-  "description": "Format of test-vectors/node-registry/scenarios.json (0.8.0, sprut-contracts#17; docs/node-registry.md sections 4-6; 08-STAGE-1-DISCOVERY T10-T14; reference RegistryModel). Each scenario starts with an empty registry and replays events on a fake monotonic clock (at_ms, never decreasing); before an event the coordinator applies its timers up to at_ms (benchmark deadlines, then lease expiry). Events are the node RPCs (register, preflight, heartbeat, poll, report_profile, drain, leave), the coordinator-internal enqueue_profile (an operator asks for a profile through the coordinator itself; no RPC; 0.9.0: its results, including those written as {outcome: error, grpc_code, reason_code}, are internal results named after gRPC codes, never sent as a gRPC status) and list (ListNodes, an operator RPC). `peer` is the identity the mTLS layer extracted (docs/node-registry.md 2): absent - the certificate the node was admitted with (node RPCs) or an admitted operator certificate (list); null - no usable identity; {node_id, fingerprint} - a node certificate; {operator} - an operator certificate. A preflight event carries the agent's `checks` and the coordinator's own verdict `coordinator_checks` (versions, from the stored capabilities). enqueue_profile names the profile_key (docs/node-registry.md 6: task_hash, model_hash, data_hash, dtype, device_type, device_id); the registry keeps the latest profile per key. `override` lowers bounds.max_profiles_per_node / max_remembered_request_ids for one scenario. `expected` is the exact result: for RPCs {outcome: ok, ...} or {outcome: error, grpc_code, reason_code (null when none)}.",
+  "description": "Format of test-vectors/node-registry/scenarios.json (0.8.0, sprut-contracts#17; docs/node-registry.md sections 4-6; 08-STAGE-1-DISCOVERY T10-T14; reference RegistryModel). Each scenario starts with an empty registry and replays events on a fake monotonic clock (at_ms, never decreasing); before an event the coordinator applies its timers up to at_ms (benchmark deadlines, then lease expiry). Events are the node RPCs (register, preflight, heartbeat, poll, report_profile, drain, leave), enqueue_profile (0.11.0 Part 2: OperatorService.EnqueueProfile, caller role operator; its errors are wire errors; before 0.11.0 a coordinator-internal call), coordinator_restart (0.11.0 Part 2) and list (ListNodes, an operator RPC). `peer` is the identity the mTLS layer extracted (docs/node-registry.md 2): absent - the certificate the node was admitted with (node RPCs) or an admitted operator certificate (list); null - no usable identity; {node_id, fingerprint} - a node certificate; {operator} - an operator certificate. A preflight event carries the agent's `checks` and the coordinator's own verdict `coordinator_checks` (versions, from the stored capabilities). enqueue_profile names the profile_key (docs/node-registry.md 6: task_hash, model_hash, data_hash, dtype, device_type, device_id); the registry keeps the latest profile per key. `override` lowers bounds.max_profiles_per_node / max_remembered_request_ids for one scenario. `expected` is the exact result: for RPCs {outcome: ok, ...} or {outcome: error, grpc_code, reason_code (null when none)}.",
   "type": "object",
   "required": ["description", "scenarios"],
   "additionalProperties": false,
@@ -62,7 +62,7 @@
       "required": ["at_ms", "event", "expected"],
       "properties": {
         "at_ms": {"type": "integer", "minimum": 0},
-        "event": {"enum": ["register", "preflight", "heartbeat", "enqueue_profile", "poll", "report_profile", "drain", "leave", "list"]},
+        "event": {"enum": ["register", "preflight", "heartbeat", "enqueue_profile", "poll", "report_profile", "drain", "leave", "list", "coordinator_restart"]},
         "note": {"type": "string", "minLength": 1}
       },
       "oneOf": [
@@ -74,6 +74,7 @@
          "properties": {"at_ms": true, "note": true, "event": {"const": "preflight"}, "node_id": {"$ref": "#/$defs/id"},
                         "boot_id": {"$ref": "#/$defs/id"}, "peer": {"$ref": "#/$defs/peer"},
                         "checks": {"type": "object", "additionalProperties": {"type": "boolean"}},
+                        "check_entries": {"description": "0.11.0 Part 2 (sprut-contracts#20 item 11): further agent entries in the order sent, on top of checks; a check reported more than once passes only if every entry passes.", "type": "array", "items": {"type": "object", "required": ["check", "passed"], "additionalProperties": false, "properties": {"check": {"type": "string", "minLength": 1}, "passed": {"type": "boolean"}}}},
                         "coordinator_checks": {"type": "object", "required": ["versions"], "additionalProperties": false,
                                                "properties": {"versions": {"type": "boolean"}}},
                         "expected": {"$ref": "#/$defs/state_result"}}},
@@ -83,7 +84,8 @@
                         "sequence": {"type": "integer", "minimum": 0}, "expected": {"$ref": "#/$defs/state_result"}}},
         {"required": ["node_id", "request_id", "digest", "deadline_ms", "profile_key"], "additionalProperties": false,
          "properties": {"at_ms": true, "note": true, "event": {"const": "enqueue_profile"}, "node_id": {"$ref": "#/$defs/id"},
-                        "profile_key": {"$ref": "#/$defs/id"},
+                        "profile_key": {"$ref": "#/$defs/id"}, "peer": {"$ref": "#/$defs/peer"},
+                        "hashable": {"description": "0.11.0 Part 2 (sprut-contracts#20 item 12): false - the task has no digest form (an integer above max_safe_integer or an UNSPECIFIED enum): INVALID_ARGUMENT before any lookup. Absent: true.", "type": "boolean"},
                         "request_id": {"$ref": "#/$defs/id"}, "digest": {"$ref": "#/$defs/digest"},
                         "deadline_ms": {"type": "integer", "minimum": 1},
                         "expected": {"anyOf": [{"$ref": "#/$defs/error"},
@@ -115,7 +117,10 @@
          "properties": {"at_ms": true, "note": true, "event": {"const": "list"}, "peer": {"$ref": "#/$defs/peer"},
                         "expected": {"anyOf": [{"$ref": "#/$defs/error"},
                                                {"type": "object", "required": ["outcome", "nodes"], "additionalProperties": false,
-                                                "properties": {"outcome": {"const": "ok"}, "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}}}}]}}}
+                                                "properties": {"outcome": {"const": "ok"}, "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}}}}]}}},
+        {"additionalProperties": false, "description": "0.11.0 Part 2 (sprut-contracts#20 item 2): the coordinator process restarts at at_ms; timers of the old process do not fire, every live record gets a full lease and every running command its full deadline from at_ms.",
+         "properties": {"at_ms": true, "note": true, "event": {"const": "coordinator_restart"},
+                        "expected": {"type": "object", "required": ["outcome"], "additionalProperties": false, "properties": {"outcome": {"const": "ok"}}}}}
       ]
     },
     "node": {

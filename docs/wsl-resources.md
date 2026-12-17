@@ -117,6 +117,23 @@ mode. Reference `wsl_networking_mode_verdict`, vectors
    `registry/collectives.json`, 22621). On an older build node mode is
    **unavailable** with reason WSL_MIRRORED_UNSUPPORTED (not retryable;
    single mode is unaffected and nothing is written).
+2a. **Node mode needs WSL 2.0.0 or later** (0.11.0 Part 2,
+   sprut-client-windows#32; `mirrored_min_wsl_version` of `engine_wsl2`).
+   An older WSL ignores `networkingMode=mirrored`. The client reads the
+   version from `wsl --version` (dotted numbers, compared number by number,
+   a missing part counting as 0: `2.3.26.0` > `2.0.0`); no version (the
+   inbox WSL without `--version`) and a version that does not parse count
+   as older (fail closed). Below 2.0.0 node mode is unavailable with the
+   existing WSL_OUTDATED, and the plan offers the WSL update only when the
+   user chooses node mode. This verdict is **node-mode only**: single mode
+   is unaffected (the probe stays WSL2_READY and a ready WSL is reused
+   without an update, invariant 9). **Order:** the Windows build first
+   (WSL_MIRRORED_UNSUPPORTED, since a WSL update would not help), then the
+   WSL version (WSL_OUTDATED), then the consent (rule 3); no consent is asked
+   while WSL is too old (vectors `node-mode-wsl-1-2-5-outdated`,
+   `node-mode-wsl-2-0-0`, `node-mode-wsl-version-unknown`,
+   `node-mode-old-build-and-old-wsl-build-first`,
+   `node-mode-outdated-wsl-before-consent`).
 3. **Explicit consent.** Before the first write of `mirrored`, the client
    shows a consent text that says the change applies to **every WSL
    distribution of the user** (rule 3) and that WSL restarts (rule 4), and
@@ -129,6 +146,30 @@ mode. Reference `wsl_networking_mode_verdict`, vectors
    written. The write itself is the usual `write_wslconfig` step with its
    plan consent, backup and conflict rules (sections 1 and 2), followed by
    `restart_wsl` with its separate confirmation (rule 4).
+3a. **Verify before every node-mode worker start** (0.11.0 Part 2,
+   sprut-client-windows#32; review round 1 CR-2). Before **every** start of
+   the worker in node mode the client reads the effective networking mode
+   inside the Sprut distribution (`effective_mode`: `mirrored`, `nat`, or
+   `unknown` when it cannot be read), whether or not the current plan wrote
+   `mirrored` or ran `restart_wsl`: `mirrored` may already be in
+   `.wslconfig` (written earlier with the restart declined, set by another
+   program) while the VM, not restarted since, still runs NAT. Anything but
+   `mirrored` means mirrored is not in effect: node mode is unavailable with
+   WSL_MIRRORED_UNSUPPORTED (result `not_effective`), and the worker is not
+   started, so the agent never reports a NAT plan that the coordinator would
+   refuse (`wsl_mode_nat_refused`, docs/collectives.md 3.2). An unreadable
+   or unread mode fails closed: "no effective mode" belongs only to the plan
+   stage (`stage` `plan`, deciding the value to write) and is never a pass
+   at the worker start (`stage` `worker_start`). Single mode does not run
+   this check (vectors `node-mode-effective-nat-after-restart`,
+   `node-mode-effective-unknown-after-restart`,
+   `node-mode-effective-mirrored-after-restart`,
+   `node-mode-effective-nat-without-restart`,
+   `node-mode-effective-not-read-at-worker-start`,
+   `single-mode-ignores-effective-mode`). WSL_MIRRORED_UNSUPPORTED is chosen
+   over a new code: the user-visible meaning is the same ("mirrored
+   networking is not available on this PC, single mode works"), and its
+   texts name both causes.
 4. **Switching back.** When the user leaves node mode for single mode, the
    client **offers** to restore `nat` (or the pre-Sprut value from the
    backup, rule 7); it never changes the key without that confirmation, and

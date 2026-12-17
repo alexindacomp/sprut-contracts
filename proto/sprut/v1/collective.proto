@@ -401,7 +401,9 @@ message StartAttempt {
 message AbortAttempt {
   string run_id = 1;
   string attempt_id = 2;
-  // Why the attempt is aborted.
+  // Why the attempt is aborted (the attempt's first reason; 0.11.0:
+  // OPERATOR_CANCELLED after OperatorService.CancelAttempt). The agent handles
+  // every reason the same way.
   string reason_code = 3;
 }
 

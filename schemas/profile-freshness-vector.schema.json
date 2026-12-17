@@ -2,12 +2,39 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/profile-freshness-vector.schema.json",
   "title": "TaskProfile freshness test vectors",
-  "description": "Format of test-vectors/task-profiles/freshness.json (0.8.0, sprut-contracts#17; docs/node-registry.md section 8; 08-STAGE-1-DISCOVERY work item 6, T17; reference profile_freshness). A stored profile (received_at_ms on the coordinator's monotonic clock and the fields it was measured with) against the current node and task (now_ms on the same clock). expected: fresh, the sorted reasons it is not (age: now_ms - received_at_ms > freshness_ms; device: device_type or device_id; threads: cpu_threads; limits: ram_bytes or vram_bytes; image: image_digest; task: task_hash, model_hash, data_hash or dtype) and PROFILE_EXPIRED when not fresh.",
+  "description": "Format of test-vectors/task-profiles/freshness.json (0.8.0, sprut-contracts#17; docs/node-registry.md section 8; 08-STAGE-1-DISCOVERY work item 6, T17; reference profile_freshness). A stored profile (received_at_ms on the coordinator's monotonic clock and the fields it was measured with) against the current node and task (now_ms on the same clock). expected: fresh, the sorted reasons it is not (age: now_ms - received_at_ms > freshness_ms; device: device_type or device_id; threads: cpu_threads; limits: ram_bytes or vram_bytes; image: image_digest; task: task_hash, model_hash, data_hash or dtype) and PROFILE_EXPIRED when not fresh. 0.11.0 Part 2 (sprut-contracts#20): profile.status (absent: ok; failed and rejected are never fresh, item 9), received_at_ms null (recorded before a coordinator restart: age, item 2); list_nodes_cases (item 7): the current values come from NodeCapabilities (reference list_nodes_current: the device only while listed available, the budget's threads and RAM, the budget's VRAM for a CUDA profile and 0 for CPU, the running image, the profile's own task fields). exclusion_cases (0.11.0 Part 2, item 8): the excluded devices ListNodes shows.",
   "type": "object",
-  "required": ["description", "cases"],
+  "required": ["description", "cases", "list_nodes_cases", "exclusion_cases"],
   "additionalProperties": false,
   "properties": {
     "description": {"type": "string", "minLength": 1},
+    "exclusion_cases": {"description": "0.11.0 Part 2 (sprut-contracts#20 item 8; docs/node-registry.md 9; reference device_exclusions): excluded_devices of ListNodes for a device policy and the NodeCapabilities devices. expected: the unavailable devices the policy considers, in capability order, with the reported unavailable_reason_code (empty stays empty: no bound violation).", "type": "array", "minItems": 1, "items": {"type": "object", "required": ["name", "device_policy", "devices", "expected"], "additionalProperties": false, "properties": {"name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}, "note": {"type": "string", "minLength": 1}, "device_policy": {"enum": ["auto", "cpu", "cuda"]}, "devices": {"type": "array", "items": {"type": "object", "required": ["device_type", "device_id", "available", "unavailable_reason_code"], "additionalProperties": false, "properties": {"device_type": {"enum": ["cpu", "cuda"]}, "device_id": {"type": "string", "minLength": 1}, "available": {"type": "boolean"}, "unavailable_reason_code": {"type": "string", "pattern": "^([A-Z][A-Z0-9]*(_[A-Z0-9]+)*)?$"}}}}, "expected": {"type": "array", "items": {"type": "object", "required": ["device_type", "device_id", "reason_code"], "additionalProperties": false, "properties": {"device_type": {"enum": ["cpu", "cuda"]}, "device_id": {"type": "string", "minLength": 1}, "reason_code": {"type": "string", "pattern": "^([A-Z][A-Z0-9]*(_[A-Z0-9]+)*)?$"}}}}}}},
+    "list_nodes_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "profile", "capabilities", "now_ms", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "profile": {"allOf": [{"$ref": "#/$defs/fields"}, {"required": ["received_at_ms"]}, {"not": {"required": ["now_ms"]}}]},
+          "capabilities": {
+            "type": "object",
+            "required": ["devices", "budget", "image_digest"],
+            "additionalProperties": false,
+            "properties": {
+              "devices": {"type": "array", "items": {"type": "object", "required": ["device_type", "device_id", "available"], "additionalProperties": false, "properties": {"device_type": {"enum": ["cpu", "cuda"]}, "device_id": {"type": "string", "minLength": 1}, "available": {"type": "boolean"}}}},
+              "budget": {"type": "object", "required": ["cpu_threads", "ram_bytes", "vram_bytes"], "additionalProperties": false, "properties": {"cpu_threads": {"type": "integer", "minimum": 1}, "ram_bytes": {"type": "integer", "minimum": 0}, "vram_bytes": {"type": "integer", "minimum": 0}}},
+              "image_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+            }
+          },
+          "now_ms": {"type": "integer", "minimum": 0},
+          "expected": {"$ref": "#/$defs/expected"}
+        }
+      }
+    },
     "cases": {
       "type": "array",
       "minItems": 1,
@@ -20,27 +47,29 @@
           "note": {"type": "string", "minLength": 1},
           "profile": {"allOf": [{"$ref": "#/$defs/fields"}, {"required": ["received_at_ms"]}, {"not": {"required": ["now_ms"]}}]},
           "current": {"allOf": [{"$ref": "#/$defs/fields"}, {"required": ["now_ms"]}, {"not": {"required": ["received_at_ms"]}}]},
-          "expected": {
-            "type": "object",
-            "required": ["fresh", "invalidated_by", "reason_code"],
-            "additionalProperties": false,
-            "properties": {
-              "fresh": {"type": "boolean"},
-              "invalidated_by": {"type": "array", "uniqueItems": true, "items": {"enum": ["age", "device", "image", "limits", "task", "threads"]}},
-              "reason_code": {"anyOf": [{"const": "PROFILE_EXPIRED"}, {"type": "null"}]}
-            }
-          }
+          "expected": {"$ref": "#/$defs/expected"}
         }
       }
     }
   },
   "$defs": {
+    "expected": {
+      "type": "object",
+      "required": ["fresh", "invalidated_by", "reason_code"],
+      "additionalProperties": false,
+      "properties": {
+        "fresh": {"type": "boolean"},
+        "invalidated_by": {"type": "array", "uniqueItems": true, "items": {"enum": ["age", "device", "image", "limits", "task", "threads"]}},
+        "reason_code": {"anyOf": [{"const": "PROFILE_EXPIRED"}, {"type": "null"}]}
+      }
+    },
     "fields": {
       "type": "object",
       "required": ["device_type", "device_id", "cpu_threads", "ram_bytes", "vram_bytes", "image_digest", "task_hash", "model_hash", "data_hash", "dtype"],
       "additionalProperties": false,
       "properties": {
-        "received_at_ms": {"type": "integer", "minimum": 0},
+        "received_at_ms": {"description": "null (0.11.0): recorded before a coordinator restart, unknown on this clock.", "anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "status": {"description": "0.11.0 (#20 item 9): the profile's status; absent: ok.", "enum": ["ok", "unstable", "failed", "rejected"]},
         "now_ms": {"type": "integer", "minimum": 0},
         "device_type": {"enum": ["cpu", "cuda"]},
         "device_id": {"type": "string", "minLength": 1},

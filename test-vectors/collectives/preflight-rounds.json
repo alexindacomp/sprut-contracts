@@ -1,5 +1,5 @@
 {
- "description": "0.10.1 (sprut-contracts#23 QA-2): the coordinator's network preflight rounds on a fake monotonic clock (docs/collectives.md 4; schemas/preflight-round-vector.schema.json; reference PreflightRoundModel in tools/validate.py). Outcomes of ReportNetworkProbe: recorded, duplicate (same request_id), late (the round was evaluated), stale (a later round of the node replaced it), invalid (INVALID_ARGUMENT); queueing outcomes: queued, invalid_round, plan_not_ready, refused_before (the no-re-queue rule after a refusal); delivery outcomes (PollCommands): delivered, redelivered (the same NetworkProbe and request_id again while the node's latest round is open and its report is not recorded), none.",
+ "description": "0.10.1 (sprut-contracts#23 QA-2): the coordinator's network preflight rounds on a fake monotonic clock (docs/collectives.md 4; schemas/preflight-round-vector.schema.json; reference PreflightRoundModel in tools/validate.py). Outcomes of ReportNetworkProbe: recorded, duplicate (same request_id), late (the round was evaluated), stale (a later round of the node replaced it), invalid (INVALID_ARGUMENT); queueing outcomes: queued, invalid_round, plan_not_ready, refused_before (the no-re-queue rule after a refusal); delivery outcomes (PollCommands): delivered, redelivered (the same NetworkProbe and request_id again while the node's latest round is open and its report is not recorded), none. 0.11.0 Part 2: a queue event may carry eligible false (the operator's member set is not eligible: outcome ineligible, checked after plan_not_ready).",
  "scenarios": [
   {
    "name": "round-passed-duplicates-and-invalid",
@@ -5733,6 +5733,4033 @@
       },
       "rounds": {
        "f1000000-0000-4000-8000-000000000331": "failed"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-penalty-window-exact-edge",
+   "description": "0.11.0 Part 2 (QA-2/QR-4, docs/collectives.md 4): the window edge. Node 3's failure reports are contradicted in rounds evaluated at 1200, 71200 and 3601200 ms: the first lies exactly probe_penalty_window_ms (3 600 000 ms) before the third and does not count (a contradicted round counts while t > at - window), so a round with node 3 is answered backoff, not penalized. A fourth contradicted round 60 s later (71200, 3601200 and itself within the window) penalizes node 3.",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED",
+    "33333333-3333-4333-8333-333333333333": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000301",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qawedge-301-1",
+      "probe-round-qawedge-301-2",
+      "probe-round-qawedge-301-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-qawedge-301-1",
+     "round_id": "f1000000-0000-4000-8000-000000000301",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-qawedge-301-2",
+     "round_id": "f1000000-0000-4000-8000-000000000301",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-qawedge-301-3",
+     "round_id": "f1000000-0000-4000-8000-000000000301",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 70000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000302",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qawedge-302-1",
+      "probe-round-qawedge-302-2",
+      "probe-round-qawedge-302-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 70100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 70100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 70100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 71000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-qawedge-302-1",
+     "round_id": "f1000000-0000-4000-8000-000000000302",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 71100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-qawedge-302-2",
+     "round_id": "f1000000-0000-4000-8000-000000000302",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 71200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-qawedge-302-3",
+     "round_id": "f1000000-0000-4000-8000-000000000302",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3600000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000303",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qawedge-303-1",
+      "probe-round-qawedge-303-2",
+      "probe-round-qawedge-303-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3600100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3600100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3600100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3601000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-qawedge-303-1",
+     "round_id": "f1000000-0000-4000-8000-000000000303",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3601100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-qawedge-303-2",
+     "round_id": "f1000000-0000-4000-8000-000000000303",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3601200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-qawedge-303-3",
+     "round_id": "f1000000-0000-4000-8000-000000000303",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3631200,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000304",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qawedge-304-1",
+      "probe-round-qawedge-304-3"
+     ],
+     "expected": {
+      "outcome": "backoff",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3661200,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000305",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qawedge-305-1",
+      "probe-round-qawedge-305-2",
+      "probe-round-qawedge-305-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed",
+       "f1000000-0000-4000-8000-000000000305": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3661300,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed",
+       "f1000000-0000-4000-8000-000000000305": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3661300,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed",
+       "f1000000-0000-4000-8000-000000000305": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3661300,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed",
+       "f1000000-0000-4000-8000-000000000305": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3662200,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-qawedge-305-1",
+     "round_id": "f1000000-0000-4000-8000-000000000305",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed",
+       "f1000000-0000-4000-8000-000000000305": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3662300,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-qawedge-305-2",
+     "round_id": "f1000000-0000-4000-8000-000000000305",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed",
+       "f1000000-0000-4000-8000-000000000305": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3662400,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-qawedge-305-3",
+     "round_id": "f1000000-0000-4000-8000-000000000305",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed",
+       "f1000000-0000-4000-8000-000000000305": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3692400,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000306",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qawedge-306-1",
+      "probe-round-qawedge-306-3"
+     ],
+     "expected": {
+      "outcome": "penalized",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed",
+       "f1000000-0000-4000-8000-000000000305": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3722400,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000307",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qawedge-307-1",
+      "probe-round-qawedge-307-3"
+     ],
+     "expected": {
+      "outcome": "penalized",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000301": "failed",
+       "f1000000-0000-4000-8000-000000000302": "failed",
+       "f1000000-0000-4000-8000-000000000303": "failed",
+       "f1000000-0000-4000-8000-000000000305": "failed"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-superseded-duplicate-before-stale",
+   "description": "0.11.0 Part 2 (QA-3, docs/collectives.md 4 report order): node 3 reports, then its plan is superseded during the round; its retry of the already-recorded report is answered duplicate (the duplicate check comes before the stale check), not stale. The recorded report is still discarded at evaluation.",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED",
+    "33333333-3333-4333-8333-333333333333": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000331",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qasupdup-331-1",
+      "probe-round-qasupdup-331-2",
+      "probe-round-qasupdup-331-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-qasupdup-331-3",
+     "round_id": "f1000000-0000-4000-8000-000000000331",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-qasupdup-331-1",
+     "round_id": "f1000000-0000-4000-8000-000000000331",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1200,
+     "event": "plan_changed",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "PROPOSED"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1250,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-qasupdup-331-3",
+     "round_id": "f1000000-0000-4000-8000-000000000331",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "duplicate",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "PROPOSED"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1300,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-qasupdup-331-2",
+     "round_id": "f1000000-0000-4000-8000-000000000331",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "PROPOSED"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "failed"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-round-ineligible",
+   "description": "0.11.0 Part 2 (sprut-contracts#24 item 10): the operator names the member set; a set in which a member would refuse the NetworkProbe built for it (preflight_round_eligibility, given as eligible false) is answered ineligible and not queued (no round, plans unchanged); an eligible set is queued.",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED",
+    "33333333-3333-4333-8333-333333333333": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000331",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qaelig-331-1",
+      "probe-round-qaelig-331-2",
+      "probe-round-qaelig-331-3"
+     ],
+     "expected": {
+      "outcome": "ineligible",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "PROPOSED",
+       "22222222-2222-4222-8222-222222222222": "PROPOSED",
+       "33333333-3333-4333-8333-333333333333": "PROPOSED"
+      },
+      "rounds": {}
+     },
+     "eligible": false
+    },
+    {
+     "at_ms": 10,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000331",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-qaelig-331-1",
+      "probe-round-qaelig-331-2",
+      "probe-round-qaelig-331-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 110,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 110,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 110,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000331": "open"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "coordinator-restart-round-timers",
+   "description": "0.11.0 Part 2 (sprut-contracts#20 item 2): instants of the old monotonic clock mean nothing after a coordinator restart. The open round queued at 0 (deadline 60000) gets its full deadline from the restart at 50000 (110000); with no report it fails then and starts the backoff of both members (until 170000); a second restart at 150000 gives that running backoff its full length again (until 210000).",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000501",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-restart-501-1",
+      "probe-restart-501-2"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000501": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 50000,
+     "event": "coordinator_restart",
+     "note": "round deadline 60000 on the old clock",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000501": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 60000,
+     "event": "tick",
+     "note": "the old round deadline does not fire",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000501": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 110000,
+     "event": "tick",
+     "note": "the full round deadline from the restart: no report, the round fails, backoff until 170000",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000501": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 150000,
+     "event": "coordinator_restart",
+     "note": "the backoff is still running: full length from the restart",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000501": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 170000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000502",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-restart-502-1",
+      "probe-restart-502-2"
+     ],
+     "expected": {
+      "outcome": "backoff",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000501": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 210000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000503",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-restart-503-1",
+      "probe-restart-503-2"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000501": "failed",
+       "f1000000-0000-4000-8000-000000000503": "open"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-operator-round-plan-not-ready-before-ineligible",
+   "description": "0.11.0 Part 2 qa (sprut-contracts#24 item 10; docs/collectives.md 4, order invalid_round, plan_not_ready, ineligible, refused_before, penalized, backoff): node 2 is VERIFYING in an open round; a StartPreflightRound over nodes 2 and 3 that also fails eligibility answers plan_not_ready.",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED",
+    "33333333-3333-4333-8333-333333333333": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000601",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-qa-order-601-1",
+      "probe-qa-order-601-2"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "PROPOSED"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000601": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 10,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000602",
+     "members": [
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-qa-order-602-2",
+      "probe-qa-order-602-3"
+     ],
+     "eligible": false,
+     "expected": {
+      "outcome": "plan_not_ready",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "PROPOSED"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000601": "open"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-operator-round-ineligible-before-refused-before",
+   "description": "0.11.0 Part 2 qa (#24 item 10; docs/collectives.md 4 order): node 1 refused the round over nodes 1 and 2 (INTEGRITY_MISMATCH) and it failed at its deadline. A StartPreflightRound over the same set that also fails eligibility answers ineligible (before refused_before and backoff); the eligible set is then refused_before (an ineligible answer queues and stores nothing).",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000001",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-r1-1",
+      "probe-r1-2"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000001": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000001": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-r1-1",
+     "round_id": "f1000000-0000-4000-8000-000000000001",
+     "results": [],
+     "reason_code": "INTEGRITY_MISMATCH",
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000001": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 60000,
+     "event": "tick",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000001": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 61000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000603",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-qa-order-603-1",
+      "probe-qa-order-603-2"
+     ],
+     "eligible": false,
+     "expected": {
+      "outcome": "ineligible",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000001": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 61100,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000604",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-qa-order-604-1",
+      "probe-qa-order-604-2"
+     ],
+     "expected": {
+      "outcome": "refused_before",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000001": "failed"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-round-refused-before-before-penalized",
+   "description": "0.11.0 Part 2 qa (#24 item 10; docs/collectives.md 4 order refused_before before penalized): node 1 refuses the round over nodes 1 and 3; afterwards node 3's failure reports are contradicted in three failed rounds over nodes 1, 2, 3 (the events of round-penalty-contradicted-reports, 200 s later), so node 3 is penalized. A round over nodes 1 and 3 answers refused_before while both hold; after node 1's new plan lifts the refusal it answers penalized.",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED",
+    "33333333-3333-4333-8333-333333333333": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000605",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-qa-order-605-1",
+      "probe-qa-order-605-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "PROPOSED",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000605": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "PROPOSED",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000605": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-qa-order-605-1",
+     "round_id": "f1000000-0000-4000-8000-000000000605",
+     "results": [],
+     "reason_code": "INTEGRITY_MISMATCH",
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "PROPOSED",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000605": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 60000,
+     "event": "tick",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "PROPOSED",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 200000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-penalt-221-1",
+      "probe-round-penalt-221-2",
+      "probe-round-penalt-221-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 200100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 200100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 200100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 201000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-penalt-221-1",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 201100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-penalt-221-2",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 201200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-penalt-221-3",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 270000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-penalt-222-1",
+      "probe-round-penalt-222-2",
+      "probe-round-penalt-222-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 270100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 270100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 270100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 271000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-penalt-222-1",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 271100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-penalt-222-2",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 271200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-penalt-222-3",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 340000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-penalt-223-1",
+      "probe-round-penalt-223-2",
+      "probe-round-penalt-223-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 340100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 340100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 340100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 341000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-penalt-223-1",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 341100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-penalt-223-2",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 341200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-penalt-223-3",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 401200,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000606",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-qa-order-606-1",
+      "probe-qa-order-606-3"
+     ],
+     "expected": {
+      "outcome": "refused_before",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 401300,
+     "event": "plan_changed",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "PROPOSED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 401400,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000607",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-qa-order-607-1",
+      "probe-qa-order-607-3"
+     ],
+     "expected": {
+      "outcome": "penalized",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "PROPOSED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed",
+       "f1000000-0000-4000-8000-000000000605": "failed"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-restart-penalty-rebased",
+   "description": "0.11.0 Part 2 qa (sprut-contracts#20 item 2; docs/collectives.md 4 Coordinator restart: a penalty still running gets its full length again from the restart, never shortened): node 3 is penalized at 141200 until 3741200 (round-penalty-contradicted-reports); the coordinator restarts at 3000000, so the penalty runs until 3000000 + probe_penalty_ms = 6600000: penalized at 3741200 and 6599999, queued at 6600000. Node 3's ended backoff stays ended.",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED",
+    "33333333-3333-4333-8333-333333333333": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-penalt-221-1",
+      "probe-round-penalt-221-2",
+      "probe-round-penalt-221-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-penalt-221-1",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-penalt-221-2",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-penalt-221-3",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 70000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-penalt-222-1",
+      "probe-round-penalt-222-2",
+      "probe-round-penalt-222-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 70100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 70100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 70100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 71000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-penalt-222-1",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 71100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-penalt-222-2",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 71200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-penalt-222-3",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 140000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-penalt-223-1",
+      "probe-round-penalt-223-2",
+      "probe-round-penalt-223-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 140100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 140100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 140100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 141000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-penalt-223-1",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 141100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-penalt-223-2",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 141200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-penalt-223-3",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3000000,
+     "event": "coordinator_restart",
+     "note": "node 3's penalty (until 3741200 on the old clock) is still running",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3741200,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000608",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-qa-restart-608-1",
+      "probe-qa-restart-608-3"
+     ],
+     "expected": {
+      "outcome": "penalized",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 6599999,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000609",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-qa-restart-609-1",
+      "probe-qa-restart-609-3"
+     ],
+     "expected": {
+      "outcome": "penalized",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 6600000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000610",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-qa-restart-610-1",
+      "probe-qa-restart-610-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed",
+       "f1000000-0000-4000-8000-000000000610": "open"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-restart-ended-backoff-stays-ended",
+   "description": "0.11.0 Part 2 qa (#20 item 2; docs/collectives.md 4 Coordinator restart: ended backoffs and penalties stay ended): the round over nodes 1 and 2 fails at its deadline (60000) without reports, so both are in backoff until 120000; the coordinator restarts at 130000, after the backoff ended; a round over the same set is queued at once.",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000611",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-qa-restart-611-1",
+      "probe-qa-restart-611-2"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000611": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 60000,
+     "event": "tick",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000611": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 100000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000612",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-qa-restart-612-1",
+      "probe-qa-restart-612-2"
+     ],
+     "expected": {
+      "outcome": "backoff",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000611": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 130000,
+     "event": "coordinator_restart",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "UNREACHABLE",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000611": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 130000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000613",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "request_ids": [
+      "probe-qa-restart-613-1",
+      "probe-qa-restart-613-2"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000611": "failed",
+       "f1000000-0000-4000-8000-000000000613": "open"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-restart-contradicted-reports-rebased",
+   "description": "0.11.0 Part 2 qa (#20 item 2; docs/collectives.md 4 Coordinator restart: a contradicted failure report inside the penalty window counts as made at the restart): node 3's reports are contradicted in the rounds evaluated at 1200 and 71200; the coordinator restarts at 3000000; the third contradicted round is evaluated at 3701200, more than probe_penalty_window_ms after the first two on the old clock but inside the window from the restart, so node 3 is penalized (three rounds) and the round over nodes 1 and 3 answers penalized.",
+   "plans": {
+    "11111111-1111-4111-8111-111111111111": "PROPOSED",
+    "22222222-2222-4222-8222-222222222222": "PROPOSED",
+    "33333333-3333-4333-8333-333333333333": "PROPOSED"
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-penalt-221-1",
+      "probe-round-penalt-221-2",
+      "probe-round-penalt-221-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-penalt-221-1",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-penalt-221-2",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 1200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-penalt-221-3",
+     "round_id": "f1000000-0000-4000-8000-000000000221",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 70000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-penalt-222-1",
+      "probe-round-penalt-222-2",
+      "probe-round-penalt-222-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 70100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 70100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 70100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 71000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-penalt-222-1",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 71100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-penalt-222-2",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 71200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-penalt-222-3",
+     "round_id": "f1000000-0000-4000-8000-000000000222",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3000000,
+     "event": "coordinator_restart",
+     "note": "node 3's contradicted failure reports of the rounds evaluated at 1200 and 71200 are inside the penalty window: they count as made at 3000000",
+     "expected": {
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3700000,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-round-penalt-223-1",
+      "probe-round-penalt-223-2",
+      "probe-round-penalt-223-3"
+     ],
+     "expected": {
+      "outcome": "queued",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3700100,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3700100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3700100,
+     "event": "deliver",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "expected": {
+      "outcome": "delivered",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3701000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "request_id": "probe-round-penalt-223-1",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "results": [
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3701100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "request_id": "probe-round-penalt-223-2",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "33333333-3333-4333-8333-333333333333",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "VERIFYING",
+       "22222222-2222-4222-8222-222222222222": "VERIFYING",
+       "33333333-3333-4333-8333-333333333333": "VERIFYING"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "open"
+      }
+     }
+    },
+    {
+     "at_ms": 3701200,
+     "event": "report",
+     "node_id": "33333333-3333-4333-8333-333333333333",
+     "request_id": "probe-round-penalt-223-3",
+     "round_id": "f1000000-0000-4000-8000-000000000223",
+     "results": [
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "11111111-1111-4111-8111-111111111111",
+       "purpose": "gloo",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "tcpstore",
+       "outcome": "reachable",
+       "rtt_us": 400
+      },
+      {
+       "to_node_id": "22222222-2222-4222-8222-222222222222",
+       "purpose": "gloo",
+       "outcome": "timeout",
+       "rtt_us": 0
+      }
+     ],
+     "expected": {
+      "outcome": "recorded",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed"
+      }
+     }
+    },
+    {
+     "at_ms": 3761200,
+     "event": "queue",
+     "round_id": "f1000000-0000-4000-8000-000000000614",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333"
+     ],
+     "request_ids": [
+      "probe-qa-restart-614-1",
+      "probe-qa-restart-614-3"
+     ],
+     "expected": {
+      "outcome": "penalized",
+      "plans": {
+       "11111111-1111-4111-8111-111111111111": "ACCEPTED",
+       "22222222-2222-4222-8222-222222222222": "UNREACHABLE",
+       "33333333-3333-4333-8333-333333333333": "UNREACHABLE"
+      },
+      "rounds": {
+       "f1000000-0000-4000-8000-000000000221": "failed",
+       "f1000000-0000-4000-8000-000000000222": "failed",
+       "f1000000-0000-4000-8000-000000000223": "failed"
       }
      }
     }

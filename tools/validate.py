@@ -185,7 +185,9 @@ CONTRACT_REASON_CODES_0_10 = ["NETWORK_PLAN_INVALID", "ATTEMPT_PLAN_INVALID", "R
                               "ATTEMPT_TIMEOUT", "NETWORK_PROBE_INVALID"]
 # sprut-contracts 0.11.0 (#24 items 1 and 5): peer authentication of the first message and the probe answers; a
 # Windows build without WSL mirrored networking (node mode unavailable).
-CONTRACT_REASON_CODES_0_11 = ["PEER_AUTH_FAILED", "WSL_MIRRORED_UNSUPPORTED"]
+CONTRACT_REASON_CODES_0_11 = ["PEER_AUTH_FAILED", "WSL_MIRRORED_UNSUPPORTED",
+                              # Part 2 (#24 item 10): an attempt cancelled by the operator
+                              "OPERATOR_CANCELLED"]
 RAW_INVISIBLE = re.compile("[\u0000-\u001f\u007f-\u009f​-‏ -‮⁦-⁩﻿]")
 # Plan and ownership rules that --self-test switches off to prove the vectors notice.
 RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_replaced": True,
@@ -3466,6 +3468,10 @@ def check_wsl_resources(ctx: dict, report: Report) -> None:
         if case["consent"] is not None and (consent_def is None or schema_errors(case["consent"], consent_def, schema)):
             report.error(where, "consent is not a mirrored_consent record of schemas/wsl-resources.schema.json")
             continue
+        if case.get("stage", "plan") == "plan" and case.get("effective_mode") is not None:
+            report.error(where, "effective_mode belongs to stage worker_start (the plan stage only decides the value to "
+                                "write; review round 1 CR-2)")
+            continue
         got = wsl_networking_mode_verdict(coll, case)
         if got != case["expected"]:
             report.error(where, f"expected {json.dumps(case['expected'])}, the rule gives {json.dumps(got)}")
@@ -3474,10 +3480,25 @@ def check_wsl_resources(ctx: dict, report: Report) -> None:
         seen.add(f"{case['client_mode']}:{got.get('networkingMode') or got['reason_code']}")
         if case["windows_build"] in (SPEC_MIRRORED_MIN_BUILD - 1, SPEC_MIRRORED_MIN_BUILD) and case["client_mode"] == "node":
             seen.add(f"build:{case['windows_build']}")
+        # 0.11.0 Part 2 (sprut-client-windows#32): the WSL version boundary, the order build-then-WSL, the effective mode
+        if case["client_mode"] == "node" and case["wsl_version"] in ("1.2.5", SPEC_MIRRORED_MIN_WSL, None):
+            seen.add(f"wsl:{case['wsl_version']}:{got.get('networkingMode') or got['reason_code']}")
+        if got.get("reason_code") == "WSL_MIRRORED_UNSUPPORTED" and case["wsl_version"] is not None \
+                and wsl_version_key(case["wsl_version"]) < wsl_version_key(SPEC_MIRRORED_MIN_WSL):
+            seen.add("order:build_before_wsl")
+        if got.get("result") == "not_effective":
+            seen.add(f"effective:{case.get('effective_mode')}")
+            if not case.get("restarted_in_plan"):
+                seen.add("effective:without_restart")  # review round 1 (CR-2)
+        if case.get("effective_mode") == "mirrored" and got.get("networkingMode") == "mirrored":
+            seen.add("effective:mirrored")
         if case["consent"] is not None and case["consent"]["text_version"] != case["consent_text_version"]:
             seen.add("consent:old_text")
     for need in ("single:nat", "node:mirrored", "node:WSL_MIRRORED_UNSUPPORTED", "node:CONSENT_REQUIRED",
-                 f"build:{SPEC_MIRRORED_MIN_BUILD - 1}", f"build:{SPEC_MIRRORED_MIN_BUILD}", "consent:old_text"):
+                 f"build:{SPEC_MIRRORED_MIN_BUILD - 1}", f"build:{SPEC_MIRRORED_MIN_BUILD}", "consent:old_text",
+                 "node:WSL_OUTDATED", "wsl:1.2.5:WSL_OUTDATED", f"wsl:{SPEC_MIRRORED_MIN_WSL}:mirrored",
+                 "wsl:None:WSL_OUTDATED", "order:build_before_wsl", "effective:nat", "effective:unknown",
+                 "effective:mirrored", "effective:None", "effective:without_restart"):
         if need not in seen:
             report.error(P_WSL_VECTORS, f"no networking_mode case covering {need}")
 
@@ -3493,11 +3514,33 @@ def wsl_networking_mode_verdict(coll: dict, case: dict) -> dict:
     wsl2 = next(b for b in coll["network"]["backends"] if b["backend"] == "engine_wsl2")
     if RULE_SWITCHES["mirrored_build_checked"] and case["windows_build"] < wsl2["mirrored_min_windows_build"]:
         return {"result": "unavailable", "reason_code": "WSL_MIRRORED_UNSUPPORTED"}
+    # 0.11.0 Part 2 (sprut-client-windows#32): an older WSL ignores networkingMode=mirrored, so node mode also needs
+    # WSL >= mirrored_min_wsl_version, checked after the build; the existing WSL_OUTDATED (update WSL in the plan). An
+    # unknown version (null: `wsl --version` unavailable, the inbox WSL) counts as outdated.
+    if RULE_SWITCHES["mirrored_wsl_version_checked"] and (
+            case["wsl_version"] is None or wsl_version_key(case["wsl_version"])
+            < wsl_version_key(wsl2["mirrored_min_wsl_version"])):
+        return {"result": "unavailable", "reason_code": "WSL_OUTDATED"}
     consent = case["consent"]
     if RULE_SWITCHES["mirrored_consent_checked"] and (consent is None
                                                        or consent["text_version"] != case["consent_text_version"]):
         return {"result": "consent_required", "reason_code": "CONSENT_REQUIRED"}
+    # Review round 1 (CR-2): before EVERY node-mode worker start (stage worker_start), whether or not this plan wrote
+    # mirrored or restarted WSL (mirrored written earlier and the restart declined, set by another program, the VM not
+    # restarted since), the client reads the effective mode inside the Sprut distro; anything but mirrored (nat,
+    # unknown, or not read: null) means mirrored is not in effect: node mode is unavailable with
+    # WSL_MIRRORED_UNSUPPORTED, before the agent could report a NAT plan (wsl_mode_nat_refused). Stage plan (the value
+    # to write) has no effective mode.
+    if case.get("stage", "plan") == "worker_start" and case.get("effective_mode") != "mirrored" \
+            and RULE_SWITCHES["mirrored_effective_checked"]:
+        return {"result": "not_effective", "reason_code": "WSL_MIRRORED_UNSUPPORTED"}
     return {"networkingMode": "mirrored"}
+
+
+def wsl_version_key(text: str) -> tuple:
+    """Dotted WSL version (wsl --version: 2.0.0, 2.3.26.0) as a comparable tuple; missing parts count as 0."""
+    parts = [int(x) for x in text.split(".")]
+    return tuple(parts + [0] * (4 - len(parts)))
 
 
 # CR05 (0.5.0): MemTotal inside the VM is below the configured memory by what the kernel reserves.
@@ -4141,17 +4184,26 @@ SPEC_RPC_ERRORS = {("AUTH_REJECTED", "UNAUTHENTICATED"), ("AUTH_REJECTED", "PERM
                    ("REQUEST_ID_CONFLICT", "ALREADY_EXISTS"), (None, "INVALID_ARGUMENT"),
                    (None, "RESOURCE_EXHAUSTED")}
 SPEC_RETRY_CODES = ["UNAVAILABLE", "DEADLINE_EXCEEDED"]
+# 0.11.0 Part 2 (#20 item 4, sprut-worker#4 CR-2): TaskProfile reason codes per status; REJECTED adds
+# INTEGRITY_MISMATCH (a ProfileTask whose payload does not match Command.digest).
+SPEC_PROFILE_REASON_CODES = {"ok": [], "unstable": [], "failed": ["BENCHMARK_FAILED", "MEMORY_BUDGET"],
+                             "rejected": ["VERSION_MISMATCH", "DATA_HASH_MISMATCH", "MEMORY_BUDGET",
+                                          "DEVICE_UNAVAILABLE", "INTEGRITY_MISMATCH"]}
 # Scenario vectors that must exist (08-STAGE-1-DISCOVERY T10-T14, 03-CONTRACTS 3, review #17).
 SPEC_SCENARIOS = {"t10-two-nodes-and-lease-expiry", "t11-repeated-register", "t12-foreign-certificate",
                   "t13-preflight-rejected", "t14-benchmark-timeout", "t14-benchmark-out-of-memory",
                   "heartbeat-sequence", "profile-request-dedup", "version-mismatch-at-register",
                   "drain-and-leave", "preflight-versions-from-coordinator", "operator-role",
-                  "foreign-node-id-carriers", "profile-retention"}
+                  "foreign-node-id-carriers", "profile-retention",
+                  # 0.11.0 Part 2 (#20 items 2, 11, 12; #24 item 10)
+                  "enqueue-check-order", "preflight-duplicate-check-fails-closed", "coordinator-restart-rebase"}
 NR_LIVE = ("REGISTERED", "PROFILING", "READY", "BUSY", "DRAINING")
 # Scenario event -> RPC (the caller role comes from registry rpcs[].caller).
 NR_EVENT_RPC = {"register": "RegisterNode", "preflight": "ReportPreflight", "heartbeat": "Heartbeat",
                 "poll": "PollCommands", "report_profile": "ReportProfile", "drain": "DrainNode",
-                "leave": "LeaveNode", "list": "ListNodes"}
+                "leave": "LeaveNode", "list": "ListNodes",
+                # 0.11.0 Part 2 (#24 item 10): OperatorService.EnqueueProfile (caller operator, registry/operator.json)
+                "enqueue_profile": "EnqueueProfile"}
 
 _PROTO_COMMENT = re.compile(r"//[^\n]*")
 _PROTO_MESSAGE = re.compile(r"^message\s+(\w+)\s*\{(?:\}|(.*?)^\})", re.M | re.S)
@@ -4309,6 +4361,15 @@ def field_limit_verdict(reg: dict, msgs: dict, enums: dict, field: str, value: d
             raise ValueError("enum value is not a member of the field's enum")
         ok = (not value["enum"].endswith("_UNSPECIFIED") or not RULE_SWITCHES["enum_unspecified_rejected"]
               or bool(lim.get("unspecified_allowed")))  # 0.10.0: NetworkPlan.wsl_networking_mode on Linux
+    elif "enum_number" in value:
+        # 0.11.0 Part 2 (sprut-contracts#20 item 10): the number on the wire. Every sprut.v1 enum is numbered 0..n-1 in
+        # declaration order; a number that is not a value of the enum (an open-enum unknown value) is INVALID_ARGUMENT
+        # like UNSPECIFIED, never stored or passed on.
+        if ftype not in enums:
+            raise ValueError("enum_number for a non-enum field")
+        n = value["enum_number"]
+        known = n < len(enums[ftype]) or not RULE_SWITCHES["enum_unknown_rejected"]
+        ok = known and (n != 0 or bool(lim.get("unspecified_allowed")))
     else:
         raise ValueError("unknown value descriptor")
     return "valid" if ok else "invalid"
@@ -4436,6 +4497,7 @@ class RegistryModel:
         caps.update(override or {})
         self.max_profiles, self.max_request_ids = caps["max_profiles_per_node"], caps["max_remembered_request_ids"]
         self.callers = {r["name"]: r["caller"] for r in reg["rpcs"]}
+        self.callers["EnqueueProfile"] = "operator"  # 0.11.0: OperatorService (registry/operator.json: operator only)
         self.pinned: dict = {}
         self.records: dict = {}
         self.errors: list = []
@@ -4514,16 +4576,35 @@ class RegistryModel:
             return None
         return r
 
+    def restart(self, t: int) -> dict:
+        """0.11.0 Part 2 (sprut-contracts#20 item 2): the coordinator process restarts at t. Monotonic instants of the
+        previous process mean nothing on the new clock, so every live record gets a full lease from t and every
+        running command its full deadline from t (stored profiles are not fresh until re-measured: their received_at
+        is unknown, reference profile_freshness)."""
+        for r in self.records.values():
+            if r["state"] not in NR_LIVE:
+                continue
+            if RULE_SWITCHES["restart_full_lease"]:
+                r["lease_until"] = t + self.lease_ms
+            for c in r["commands"].values():
+                if c["phase"] == "running" and RULE_SWITCHES["restart_full_deadline"]:
+                    c["deadline_at"] = t + c["deadline_ms"]
+        return {"outcome": "ok"}
+
     def apply(self, ev: dict) -> dict:
-        self.settle(ev["at_ms"])
         kind = ev["event"]
-        if kind == "enqueue_profile":
+        if kind == "coordinator_restart":
+            return self.restart(ev["at_ms"])  # timers of the old process do not fire across a restart
+        self.settle(ev["at_ms"])
+        if kind == "enqueue_profile" and not RULE_SWITCHES["enqueue_role_checked"]:
             return self._enqueue(ev)
         err = self._identity(ev, self.callers.get(NR_EVENT_RPC[kind]))
         if err:
             return err
         if kind == "list":
             return self._list()
+        if kind == "enqueue_profile":
+            return self._enqueue(ev)
         return getattr(self, "_" + kind)(ev)
 
     def _register(self, ev: dict) -> dict:
@@ -4566,9 +4647,20 @@ class RegistryModel:
         if r is None:
             return _rpc_error("FAILED_PRECONDITION", "LEASE_EXPIRED")
         if r["state"] == "REGISTERED":
+            agent = dict(ev["checks"])
+            # 0.11.0 Part 2 (sprut-contracts#20 item 11): check_entries is the request's list as sent; a check reported
+            # more than once passes only if every entry passes (fail closed).
+            for entry in ev.get("check_entries", []):
+                name = entry["check"]
+                if name not in agent:
+                    agent[name] = entry["passed"]
+                elif RULE_SWITCHES["preflight_duplicate_fails_closed"]:
+                    agent[name] = agent[name] and entry["passed"]
+                else:
+                    agent[name] = entry["passed"]  # self-test only: the last entry wins
             for check in self.reg["preflight_checks"]:
                 by_coordinator = check["evaluated_by"] == "coordinator" and RULE_SWITCHES["versions_from_coordinator"]
-                source = ev["coordinator_checks"] if by_coordinator else ev["checks"]
+                source = ev["coordinator_checks"] if by_coordinator else agent
                 passed = source.get(check["check"])
                 if passed is None and not RULE_SWITCHES["preflight_missing_fails"]:
                     passed = True  # self-test only: a missing check counted as passed
@@ -4581,8 +4673,14 @@ class RegistryModel:
         return {"outcome": "ok", "state": r["state"], "reason_code": r["reason_code"]}
 
     def _enqueue(self, ev: dict) -> dict:
-        """Coordinator-internal, no RPC (docs/node-registry.md 6, 0.9.0): the error results are internal results
-        written with gRPC code names as labels (ALREADY_EXISTS + REQUEST_ID_CONFLICT, INVALID_ARGUMENT), not wire errors."""
+        """0.11.0 Part 2: OperatorService.EnqueueProfile (docs/node-registry.md 6 and 11; before 0.11.0 a coordinator-
+        internal call). The caller role is checked first (apply). Order (sprut-contracts#20 item 12, as the coordinator
+        implements it): a task that cannot be hashed (hashable false: an integer above max_safe_integer or an UNSPECIFIED
+        enum, so there is no digest) is INVALID_ARGUMENT before any lookup; no record of the node: refused; a known
+        request_id: duplicate (same digest) or ALREADY_EXISTS + REQUEST_ID_CONFLICT; a task outside its other bounds:
+        INVALID_ARGUMENT; a node that is not READY or has an outstanding command: refused; else queued."""
+        if ev.get("hashable") is False and RULE_SWITCHES["enqueue_unhashable_first"]:
+            return _rpc_error("INVALID_ARGUMENT")
         r = self.records.get(ev["node_id"])
         if r is None:
             return {"outcome": "refused"}
@@ -4591,7 +4689,7 @@ class RegistryModel:
             if known["digest"] == ev["digest"]:
                 return {"outcome": "duplicate"}
             return _rpc_error("ALREADY_EXISTS", "REQUEST_ID_CONFLICT")
-        if ev["deadline_ms"] > self.reg["limits"]["profile_deadline_max_ms"]:
+        if ev["deadline_ms"] > self.reg["limits"]["profile_deadline_max_ms"] or ev.get("hashable") is False:
             return _rpc_error("INVALID_ARGUMENT")
         if r["state"] != "READY" or any(c["phase"] in ("queued", "running") for c in r["commands"].values()):
             return {"outcome": "refused"}
@@ -4708,15 +4806,62 @@ FRESHNESS_FIELDS = {"device": ("device_type", "device_id"), "threads": ("cpu_thr
 
 
 def profile_freshness(profiling: dict, profile: dict, current: dict) -> dict:
+    """docs/node-registry.md 8. 0.11.0 Part 2 (sprut-contracts#20): received_at_ms null - recorded before a coordinator
+    restart, unknown on this monotonic clock: `age` until re-measured (item 2); status failed or rejected - never fresh
+    (fresh false, invalidated_by still computed; item 9). Absent status: ok."""
     reasons = set()
-    if current["now_ms"] - profile["received_at_ms"] > profiling["freshness_ms"]:
+    received = profile["received_at_ms"]
+    if received is None:
+        if RULE_SWITCHES["restart_profiles_stale"]:
+            reasons.add("age")
+    elif current["now_ms"] - received > profiling["freshness_ms"]:
         reasons.add("age")
     for reason, fields in FRESHNESS_FIELDS.items():
         if reason == "threads" and not RULE_SWITCHES["freshness_threads_compared"]:
             continue
         if any(profile[f] != current[f] for f in fields):
             reasons.add(reason)
-    return {"fresh": not reasons, "invalidated_by": sorted(reasons), "reason_code": "PROFILE_EXPIRED" if reasons else None}
+    usable = profile.get("status", "ok") in ("ok", "unstable") or not RULE_SWITCHES["failed_profile_not_fresh"]
+    return {"fresh": usable and not reasons, "invalidated_by": sorted(reasons),
+            "reason_code": "PROFILE_EXPIRED" if reasons else None}
+
+
+def device_exclusions(policy: str, devices: list) -> list:
+    """0.11.0 Part 2 (sprut-contracts#20 item 8, as the coordinator implements it; docs/node-registry.md 9):
+    excluded_devices of ListNodes - every device of NodeCapabilities with available false whose type the node's
+    device policy considers (auto: cpu and cuda; cpu: cpu; cuda: cuda), in capability order, with the agent's
+    unavailable_reason_code as reported. An empty reason code is no bound violation: the device is listed with an empty
+    reason_code. A device that is available, or that the policy does not consider, is not listed."""
+    considered = {"auto": ("cpu", "cuda"), "cpu": ("cpu",), "cuda": ("cuda",)}[policy]
+    out = []
+    for d in devices:
+        if d["available"]:
+            continue
+        if d["device_type"] not in considered and RULE_SWITCHES["exclusion_policy_filtered"]:
+            continue
+        if d["unavailable_reason_code"] == "" and not RULE_SWITCHES["exclusion_empty_reason_listed"]:
+            continue
+        out.append({"device_type": d["device_type"], "device_id": d["device_id"],
+                    "reason_code": d["unavailable_reason_code"]})
+    return out
+
+
+def list_nodes_current(profile: dict, caps: dict) -> dict:
+    """0.11.0 Part 2 (sprut-contracts#20 item 7, as the coordinator implements it): the "current" values ListNodes
+    compares a stored profile with. Device: the profile's device only while NodeCapabilities lists it with
+    available true (otherwise unspecified/"" so `device` invalidates it); cpu_threads and ram_bytes: the budget;
+    vram_bytes: the budget's for a CUDA profile, 0 for a CPU profile (ResourceBudget.vram_bytes is 0 for CPU); image:
+    the running worker image; the task fields are the profile's own (compared only when a task is chosen)."""
+    present = any(d["device_type"] == profile["device_type"] and d["device_id"] == profile["device_id"]
+                  and (d["available"] or not RULE_SWITCHES["list_nodes_device_available"]) for d in caps["devices"])
+    cur = {k: profile[k] for k in FRESHNESS_FIELDS["task"]}
+    cur.update(device_type=profile["device_type"] if present else "unspecified",
+               device_id=profile["device_id"] if present else "",
+               cpu_threads=caps["budget"]["cpu_threads"], ram_bytes=caps["budget"]["ram_bytes"],
+               vram_bytes=caps["budget"]["vram_bytes"]
+               if profile["device_type"] == "cuda" or not RULE_SWITCHES["list_nodes_vram_cuda_only"] else 0,
+               image_digest=caps["image_digest"])
+    return cur
 
 
 def device_selection(inp: dict) -> dict:
@@ -4791,6 +4936,21 @@ def _check_registry_params(reg: dict, ctx: dict, report: Report) -> None:
     for rc, _ in errors:
         if rc is not None and rc not in rcs:
             report.error(name, f"rpc_errors uses unknown reason code {rc}")
+    # 0.11.0 Part 2 (sprut-contracts#20 item 1): grpc-go rejects an oversize message before any interceptor, so
+    # RESOURCE_EXHAUSTED is code only (no fixed message, no RpcErrorDetail); every other rejection has both.
+    for e in reg["rpc_errors"]:
+        code_only = e["grpc_code"] == "RESOURCE_EXHAUSTED"
+        if code_only != (e["message"] is None) or code_only != (e.get("error_detail") is False):
+            report.error(name, f"rpc_errors {e['grpc_code']}: message null and error_detail false for "
+                               "RESOURCE_EXHAUSTED only (code only, #20 item 1); a fixed message and a detail otherwise")
+    # 0.11.0 Part 2 (#20 item 4, worker question 2): the reason codes of a TaskProfile per status
+    prc = reg["profile_reason_codes"]
+    if prc != SPEC_PROFILE_REASON_CODES:
+        report.error(name, f"profile_reason_codes must be {SPEC_PROFILE_REASON_CODES} (docs/node-registry.md 7)")
+    for codes in prc.values():
+        for rc in codes:
+            if rc not in rcs:
+                report.error(name, f"profile_reason_codes uses unknown reason code {rc}")
     if reg["retry_on_grpc_codes"] != SPEC_RETRY_CODES or {g for _, g in errors} & set(SPEC_RETRY_CODES):
         report.error(name, f"retry_on_grpc_codes must be {SPEC_RETRY_CODES} and no rejection may use them")
     rpcs = {r["name"]: r for r in reg["rpcs"]}
@@ -4870,7 +5030,8 @@ def _check_registry_bounds(reg: dict, ctx: dict, report: Report) -> None:
         report.error(name, "bounds.max_safe_integer must be 2^53-1 (docs/canonical-json.md)")
     max_bytes = reg["limits"]["max_message_bytes"]
     rpcs = proto_rpcs(proto).get("NodeRegistryService", []) + proto_rpcs(
-        ctx.get("proto", {}).get(P_COLLECTIVE_PROTO, "")).get("CollectiveService", [])
+        ctx.get("proto", {}).get(P_COLLECTIVE_PROTO, "")).get("CollectiveService", []) + proto_rpcs(
+        ctx.get("proto", {}).get(P_OPERATOR_PROTO, "")).get("OperatorService", [])
     for rpc, req, resp in rpcs:
         for m in (req, resp):
             try:
@@ -5077,6 +5238,10 @@ def _check_profile_vectors(reg: dict, ctx: dict, report: Report) -> None:
                 got = {"status": status, "series": stats}
             elif path == P_FRESHNESS_VECTORS:
                 got = profile_freshness(prof, case["profile"], case["current"])
+                if got["fresh"] is False and case["profile"].get("status") in ("failed", "rejected"):
+                    seen.add(f"status:{case['profile']['status']}")
+                if case["profile"]["received_at_ms"] is None:
+                    seen.add("received:restart")
             else:
                 got = device_selection(case["input"])
                 for d in got["excluded"]:
@@ -5086,6 +5251,37 @@ def _check_profile_vectors(reg: dict, ctx: dict, report: Report) -> None:
                 report.error(where, f"expected {json.dumps(case['expected'])}, the rule gives {json.dumps(got)}")
             else:
                 report.ok()
+        if path == P_FRESHNESS_VECTORS:
+            # 0.11.0 Part 2 (#20 item 7): ListNodes compares against these current values
+            for i, case in enumerate(vec.get("list_nodes_cases", [])):
+                where = f"{path}: list_nodes_cases[{i}] {case['name']}"
+                cur = dict(list_nodes_current(case["profile"], case["capabilities"]), now_ms=case["now_ms"])
+                got = profile_freshness(prof, case["profile"], cur)
+                if got != case["expected"]:
+                    report.error(where, f"expected {json.dumps(case['expected'])}, the rule gives {json.dumps(got)}")
+                    continue
+                report.ok()
+                seen.add("list_nodes:" + ",".join(got["invalidated_by"]))  # "list_nodes:" = fresh
+            # 0.11.0 Part 2 (#20 item 8): excluded_devices of ListNodes
+            for i, case in enumerate(vec.get("exclusion_cases", [])):
+                where = f"{path}: exclusion_cases[{i}] {case['name']}"
+                got = device_exclusions(case["device_policy"], case["devices"])
+                if got != case["expected"]:
+                    report.error(where, f"expected {json.dumps(case['expected'])}, the rule gives {json.dumps(got)}")
+                    continue
+                report.ok()
+                if any(e["reason_code"] == "" for e in got):
+                    seen.add("exclusion:empty_reason")
+                if any(not d["available"] for d in case["devices"]) and len(got) < sum(
+                        1 for d in case["devices"] if not d["available"]):
+                    seen.add("exclusion:policy_filtered")
+                if case["device_policy"] == "auto" and {e["device_type"] for e in got} == {"cpu", "cuda"}:
+                    seen.add("exclusion:auto_both")
+            for need in ("status:failed", "status:rejected", "received:restart", "list_nodes:", "list_nodes:device",
+                         "list_nodes:limits", "list_nodes:image", "list_nodes:threads", "exclusion:empty_reason",
+                         "exclusion:policy_filtered", "exclusion:auto_both"):
+                if need not in seen:
+                    report.error(path, f"no case covering {need} (0.11.0, sprut-contracts#20 items 2, 5, 7, 8, 9)")
 
 
 def check_node_registry(ctx: dict, report: Report) -> None:
@@ -5104,6 +5300,8 @@ def check_node_registry(ctx: dict, report: Report) -> None:
     _check_agent_command_vectors(ctx, report)
     _check_profile_vectors(reg, ctx, report)
     _check_heartbeat_vectors(reg, ctx, report)
+    _check_poll_vectors(reg, ctx, report)  # 0.11.0 Part 2 (#20 item 3)
+    _check_versions_vectors(ctx, report)  # 0.11.0 Part 2 (#20 worker item 3)
 
 
 def heartbeat_interval_ms(reg: dict, received: int) -> int:
@@ -5179,6 +5377,8 @@ SPEC_FIREWALL_STATUSES = ["ok", "missing", "too_broad", "unknown"]
 SPEC_PREFLIGHT_VALID_MS = 600000
 # 0.11.0 (#24 item 1): WSL mirrored networking needs Windows 11 22H2 (build 22621) or later.
 SPEC_MIRRORED_MIN_BUILD = 22621
+# 0.11.0 Part 2 (sprut-client-windows#32): WSL before 2.0.0 ignores networkingMode=mirrored.
+SPEC_MIRRORED_MIN_WSL = "2.0.0"
 # 0.10.0 review round 1 (SEC-2): the agent's checks of a delivered NetworkProbe, in order.
 SPEC_PROBE_VIOLATIONS = ["probe_timing", "probe_members", "probe_targets", "probe_target_address", "probe_target_port",
                          "probe_secret"]
@@ -5216,7 +5416,15 @@ SPEC_ATTEMPT_SCENARIOS = {"two-ranks-complete", "three-ranks-complete", "prepare
                           "completed-without-start-delivered", "report-before-delivery-refused",
                           "commands-redelivered-until-report", "completed-smoke-required",
                           # 0.11.0 (#24 proposals b and c, #26 SEC-3)
-                          "abort-after-restart-empty-digest", "digest-compared-every-status"}
+                          "abort-after-restart-empty-digest", "digest-compared-every-status",
+                          # 0.11.0 Part 2 (#24 item 10): operator start and cancel
+                          "operator-cancel-planned", "operator-start-then-cancel-preparing", "operator-cancel-prepared",
+                          "operator-cancel-running", "operator-cancel-keeps-first-reason", "operator-cancel-completed",
+                          # 0.11.0 Part 2 (#20 item 2): deadlines after a coordinator restart
+                          "coordinator-restart-attempt-deadline",
+                          # 0.11.0 Part 2 review round 1 (CR-1): StartAttempt re-checks the round's validity
+                          "operator-start-at-valid-edge", "operator-start-preflight-stale",
+                          "operator-start-stale-after-restart"}
 # 0.10.1 review round 1: the delivery and smoke cases the attempt scenarios must show (SEC-1: every status refused
 # without its command, COMPLETED also when only PrepareAttempt was delivered; SEC-2; CR-16).
 SPEC_ATTEMPT_COVERAGE = {"deliver:delivered", "deliver:redelivered", "deliver:none",
@@ -5226,9 +5434,17 @@ SPEC_ATTEMPT_COVERAGE = {"deliver:delivered", "deliver:redelivered", "deliver:no
                          # 0.11.0: a non-empty digest compared on every status (SEC-3); an empty-digest ABORTED after
                          # the node's boot_id changed (proposal b), and refused without the change
                          "digest:started", "digest:completed", "digest:failed", "digest:aborted",
-                         "empty_digest:boot_changed", "empty_digest:same_boot"}
+                         "empty_digest:boot_changed", "empty_digest:same_boot",
+                         # 0.11.0 Part 2 (#24 item 10): every operator answer and a cancel in every state it can meet
+                         "operator_start:started", "operator_start:not_planned", "operator_start:members_not_ready",
+                         "operator_start:preflight_stale", "operator_start:preflight_stale:restart",
+                         "operator_start:started:at_valid_edge",
+                         "operator_cancel:cancelled", "operator_cancel:already_aborting", "operator_cancel:already_ended",
+                         "operator_cancel:PLANNED", "operator_cancel:PREPARING", "operator_cancel:PREPARED",
+                         "operator_cancel:RUNNING", "operator_cancel:ABORTING", "operator_cancel:COMPLETED",
+                         "operator_cancel:ABORTED"}
 # 0.10.1 (sprut-contracts#23 QA-2): the outcomes of PreflightRoundModel every scenario file must show.
-SPEC_ROUND_OUTCOMES = {"queued", "invalid_round", "plan_not_ready", "refused_before", "delivered", "redelivered",
+SPEC_ROUND_OUTCOMES = {"queued", "invalid_round", "plan_not_ready", "ineligible", "refused_before", "delivered", "redelivered",
                        "none", "recorded", "duplicate", "late", "stale", "invalid",
                        # 0.11.0 (#24 proposal d): backoff after a failed round, penalty for contradicted reports
                        "backoff", "penalized"}
@@ -5258,6 +5474,12 @@ P_ABORT_ATTEMPT_HASH_VECTOR = "test-vectors/canonical-json/object-hash-abort-att
 P_PEER_AUTH_VECTORS = D_COLLECTIVE_VECTORS + "peer-auth.json"
 # 0.11.0 (#24 worker question 4): the heartbeat interval the agent uses.
 P_HEARTBEAT_VECTORS = "test-vectors/node-registry/heartbeat-intervals.json"
+# 0.11.0 Part 2 (#24 item 10): the operator service; (#20 item 3) poll pacing.
+P_OPERATOR = "registry/operator.json"
+P_OPERATOR_PROTO = "proto/sprut/v1/operator.proto"
+P_OPERATOR_VECTORS = "test-vectors/operator/cases.json"
+P_POLL_VECTORS = "test-vectors/node-registry/poll-pacing.json"
+P_VERSIONS_VECTORS = "test-vectors/node-registry/versions-check.json"
 UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 # Rules that --self-test switches off (0.10.0).
 RULE_SWITCHES.update({"advertised_kind_checked": True, "gloo_bind_checked": True, "wsl_mode_required": True,
@@ -5289,7 +5511,24 @@ RULE_SWITCHES.update({"hello_mac_checked": True, "probe_mac_checked": True, "pro
                       "probe_penalty_applied": True, "boot_change_empty_digest": True,
                       "digest_compared_every_status": True, "absent_message_skipped": True,
                       "heartbeat_interval_clamped": True, "mirrored_build_checked": True,
-                      "mirrored_consent_checked": True, "mirrored_node_only": True})
+                      "mirrored_consent_checked": True, "mirrored_node_only": True,
+                      # Part 2 (#24 item 10, #20, sprut-client-windows#32)
+                      "operator_repeat_answered": True, "operator_conflict_checked": True,
+                      "operator_errors_not_stored": True, "operator_request_ids_capped": True,
+                      "enqueue_unhashable_first": True, "enqueue_role_checked": True,
+                      "round_eligibility_answered": True, "cancel_keeps_first_reason": True,
+                      "start_needs_ready_members": True, "plan_answer_order": True,
+                      "start_rechecks_preflight": True,
+                      "restart_full_lease": True, "restart_full_deadline": True, "restart_profiles_stale": True,
+                      "restart_round_stale": True, "failed_profile_not_fresh": True,
+                      "list_nodes_device_available": True, "list_nodes_vram_cuda_only": True,
+                      "enum_unknown_rejected": True, "preflight_duplicate_fails_closed": True,
+                      "poll_redelivery_paced": True, "poll_newer_supersedes": True, "agent_poll_paced": True,
+                      "mirrored_wsl_version_checked": True, "mirrored_effective_checked": True,
+                      "penalty_window_exclusive": True, "duplicate_before_stale": True,
+                      "torchless_worker_refused": True,
+                      "restart_attempt_deadline_full": True, "restart_round_timers_full": True,
+                      "exclusion_policy_filtered": True, "exclusion_empty_reason_listed": True})
 _RULE_SWITCHES_DEFAULT.update({k: True for k in RULE_SWITCHES if k not in _RULE_SWITCHES_DEFAULT})
 
 
@@ -5301,17 +5540,18 @@ def registry_view(ctx: dict):
     if reg is None:
         return None
     view = copy.deepcopy(reg)
-    if isinstance(coll, dict) and isinstance(coll.get("bounds"), dict):
-        view["bounds"]["fields"] = view["bounds"]["fields"] + coll["bounds"].get("fields", [])
-        for k, v in coll["bounds"].get("formats", {}).items():
-            view["bounds"]["formats"].setdefault(k, v)
+    for extra in (coll, ctx["files"].get(P_OPERATOR)):  # 0.11.0 Part 2: operator.proto bounds
+        if isinstance(extra, dict) and isinstance(extra.get("bounds"), dict):
+            view["bounds"]["fields"] = view["bounds"]["fields"] + extra["bounds"].get("fields", [])
+            for k, v in extra["bounds"].get("formats", {}).items():
+                view["bounds"]["formats"].setdefault(k, v)
     return view
 
 
 def proto_set(ctx: dict):
-    """Messages and enums of registry.proto and collective.proto together (one package)."""
+    """Messages and enums of registry.proto, collective.proto and (0.11.0) operator.proto together (one package)."""
     msgs, enums = {}, {}
-    for path in (P_REGISTRY_PROTO, P_COLLECTIVE_PROTO):
+    for path in (P_REGISTRY_PROTO, P_COLLECTIVE_PROTO, P_OPERATOR_PROTO):
         text = ctx.get("proto", {}).get(path, "")
         msgs.update(proto_messages(text))
         enums.update(proto_enums(text))
@@ -6167,6 +6407,10 @@ def attempt_plan_verdict(coll: dict, reg: dict, plan: dict, context: dict | None
         the coordinator's monotonic clock), was run over exactly these NetworkPlans, and - when an earlier attempt of
         the run ended with a network or timeout reason (preflight_retry_reason_codes) - was evaluated after that
         attempt ended."""
+        if rnd["evaluated_at_ms"] is None:
+            # 0.11.0 Part 2 (#20 item 2): evaluated before a coordinator restart, so its instant is unknown on this
+            # monotonic clock: never valid (like a profile's freshness after a restart)
+            return RULE_SWITCHES["restart_round_stale"]
         if RULE_SWITCHES["preflight_age_checked"] \
                 and context["now_ms"] - rnd["evaluated_at_ms"] > coll["limits"]["preflight_valid_ms"]:
             return True
@@ -6301,6 +6545,7 @@ class AttemptModel:
         self.tmo = sc["timeouts"]
         self.smoke = sc["smoke"]
         self.state, self.reason, self.deadline = "PLANNED", None, None
+        self.deadline_len = None
         self.recorded = {n: set() for n in self.members}
         self.outstanding: dict = {}
         self.delivered = {n: set() for n in self.members}
@@ -6309,12 +6554,19 @@ class AttemptModel:
         self.errors: list = []
         self.boots: dict = {}  # 0.11.0 (#24 proposal b): node -> boot_id of its last recorded report other than ABORTED
         self.empty_after_boot = False
+        # 0.11.0 Part 2 (#24 item 10): the reason of an operator cancel (registry/operator.json cancel_reason_code)
+        self.cancel_reason = "OPERATOR_CANCELLED"
+        # 0.11.0 Part 2 review round 1 (CR-1, #24 item 8): the instant the passed round the attempt was planned from was
+        # evaluated, on the coordinator's monotonic clock (absent: 0); None after a coordinator restart (no instant on
+        # the new clock). StartAttempt re-applies the round validity of docs/collectives.md 5.1.
+        self.round_evaluated = sc.get("round_evaluated_at_ms", 0)
 
     def _move(self, to, at, deadline_ms=None):
         if (self.state, to) not in self.pairs:
             self.errors.append(f"model moved {self.state}->{to}, which is not a transition of attempt")
         self.state = to
         self.deadline = None if deadline_ms is None else at + deadline_ms
+        self.deadline_len = deadline_ms  # 0.11.0 Part 2 (#20 item 2): the full length, given again after a restart
         if to in ("COMPLETED", "ABORTED"):
             self.outstanding = {}  # the attempt ended: its commands are no longer delivered
 
@@ -6346,10 +6598,26 @@ class AttemptModel:
     def apply(self, ev: dict) -> dict:
         at = ev["at_ms"]
         self.queue = []
+        # 0.11.0 Part 1 qa (QA-1): the refusal markers belong to one event; reset them for every event, so a check of a
+        # non-report event never reads the marker of an earlier report.
+        self.refused_by = None
+        self.empty_after_boot = False
+        kind = ev["event"]
+        if kind == "coordinator_restart":
+            # 0.11.0 Part 2 (sprut-contracts#20 item 2): the coordinator process restarts at at. The deadline of the
+            # attempt's state is an instant of the old monotonic clock: it gets its full length again from at, and the
+            # old timer never fires (no timers run before the restart).
+            if self.deadline is not None and RULE_SWITCHES["restart_attempt_deadline_full"]:
+                self.deadline = at + self.deadline_len
+            self._restart_round()
+            return {"state": self.state, "reason_code": self.reason, "queue": []}
         self._timers(at)
         out = {}
-        kind = ev["event"]
-        if kind == "start":
+        if kind == "operator_start":
+            out["outcome"] = self._operator_start(ev, at)
+        elif kind == "operator_cancel":
+            out["outcome"] = self._operator_cancel(at)
+        elif kind == "start":
             if self.state == "PLANNED":
                 self._move("PREPARING", at, self.coll["limits"]["prepare_deadline_ms"])
                 self._queue_all("prepare_attempt")
@@ -6360,8 +6628,6 @@ class AttemptModel:
             elif self.state in ("PREPARING", "PREPARED", "RUNNING"):
                 self._abort(ev["reason_code"], at)
         elif kind == "report":
-            self.refused_by = None
-            self.empty_after_boot = False
             out["outcome"] = self._report(ev, at)
             if out["outcome"] == "recorded" and ev["status"] != "aborted":
                 self.boots[ev["node_id"]] = ev.get("boot_id", self.DEFAULT_BOOT)
@@ -6371,6 +6637,48 @@ class AttemptModel:
             raise ValueError(f"unknown event {kind}")
         out.update({"state": self.state, "reason_code": self.reason, "queue": sorted(self.queue)})
         return out
+
+    def _operator_start(self, ev, at) -> str:
+        """0.11.0 Part 2 (#24 item 10): OperatorService.StartAttempt. Only a PLANNED attempt starts; review round 1 (CR-1):
+        only while the round it was planned from is still valid (docs/collectives.md 5.1: evaluated at most
+        preflight_valid_ms before the start, exactly that is still valid, never before a coordinator restart;
+        preflight_stale otherwise); and only when every member is READY without an outstanding command and still has the ACCEPTED plan the attempt names
+        (members_ready false: one is not); otherwise nothing changes. unknown_attempt is the service's answer for an
+        attempt_id without a record (the model holds one attempt)."""
+        if self.state != "PLANNED":
+            return "not_planned"
+        if RULE_SWITCHES["start_rechecks_preflight"] and (
+                self.round_evaluated is None
+                or at - self.round_evaluated > self.coll["limits"]["preflight_valid_ms"]):
+            return "preflight_stale"
+        if ev.get("members_ready") is False and RULE_SWITCHES["start_needs_ready_members"]:
+            return "members_not_ready"
+        self._move("PREPARING", at, self.coll["limits"]["prepare_deadline_ms"])
+        self._queue_all("prepare_attempt")
+        return "started"
+
+    def _restart_round(self):
+        """0.11.0 Part 2 review round 1 (CR-1, #20 item 2): a round evaluated before a coordinator restart has no instant
+        on the new clock and is never valid again."""
+        self.round_evaluated = None
+
+    def _operator_cancel(self, at) -> str:
+        """0.11.0 Part 2 (#24 item 10): OperatorService.CancelAttempt with the cancel reason (OPERATOR_CANCELLED).
+        Ended (COMPLETED, ABORTED): already_ended, nothing changes; ABORTING: already_aborting, the first reason stays;
+        PLANNED: ABORTED at once (no command was queued); PREPARING, PREPARED, RUNNING: ABORTING with AbortAttempt for
+        every member. The coordinator's timers run first, so a deadline at the same instant wins."""
+        if self.state in ("COMPLETED", "ABORTED"):
+            return "already_ended"
+        if self.state == "ABORTING":
+            if not RULE_SWITCHES["cancel_keeps_first_reason"]:
+                self.reason = self.cancel_reason
+            return "already_aborting"
+        if self.state == "PLANNED":
+            self.reason = self.cancel_reason
+            self._move("ABORTED", at)
+        else:
+            self._abort(self.cancel_reason, at)
+        return "cancelled"
 
     def _deliver(self, node) -> tuple:
         """PollCommands of node: (delivered | redelivered | none, the command handed out or None)."""
@@ -6504,9 +6812,12 @@ class PreflightRoundModel:
 
     def apply(self, ev: dict) -> dict:
         at = ev["at_ms"]
-        self._timers(at)
         out = {}
         kind = ev["event"]
+        if kind == "coordinator_restart":
+            self._restart(at)  # the old process's timers do not fire across a restart
+        else:
+            self._timers(at)
         if kind == "queue":
             out["outcome"] = self._queue(ev, at)
         elif kind == "deliver":
@@ -6533,11 +6844,27 @@ class PreflightRoundModel:
                 self._evaluate(rid, at)
         elif kind == "version_changed":
             self._unblock(ev.get("node_id"))
-        elif kind != "tick":
+        elif kind not in ("tick", "coordinator_restart"):
             raise ValueError(f"unknown event {kind}")
         out["plans"] = dict(sorted(self.plans.items()))
         out["rounds"] = {rid: r["state"] for rid, r in sorted(self.rounds.items())}
         return out
+
+    def _restart(self, t) -> None:
+        """0.11.0 Part 2 (sprut-contracts#20 item 2, docs/collectives.md 4): the coordinator restarts at t. Its timers are
+        instants of the old monotonic clock, so every one still running gets its full length again from t: an open
+        round's deadline, a backoff, a penalty; a contradicted failure report inside the penalty window counts as made
+        at t (its age cannot be proven). Ended backoffs and penalties stay ended; the refusals are kept."""
+        if not RULE_SWITCHES["restart_round_timers_full"]:
+            return
+        lim = self.coll["limits"]
+        for r in self.rounds.values():
+            if r["state"] == "open":
+                r["deadline"] = t + lim["probe_round_deadline_ms"]
+        self.backoff_until = {n: t + lim["preflight_retry_backoff_ms"] for n, u in self.backoff_until.items() if u > t}
+        self.penalty_until = {n: t + lim["probe_penalty_ms"] for n, u in self.penalty_until.items() if u > t}
+        window = lim["probe_penalty_window_ms"]
+        self.contradicted = {n: [t for x in times if x > t - window] for n, times in self.contradicted.items()}
 
     def _unblock(self, node) -> None:
         if not RULE_SWITCHES["refused_set_not_requeued"]:
@@ -6561,6 +6888,11 @@ class PreflightRoundModel:
             return "invalid_round"
         if any(self.plans.get(n) not in self.READY_PLANS for n in members):
             return "plan_not_ready"
+        # 0.11.0 Part 2 (#24 item 10): the operator names the member set; a set in which a member would refuse the
+        # NetworkProbe built for it (preflight_round_eligibility; the event gives its result as eligible false) is
+        # answered ineligible and not queued.
+        if ev.get("eligible") is False and RULE_SWITCHES["round_eligibility_answered"]:
+            return "ineligible"
         if RULE_SWITCHES["refused_set_not_requeued"] and tuple(members) in self.refusals:
             return "refused_before"
         if RULE_SWITCHES["probe_penalty_applied"] and any(self.penalty_until.get(n, -1) > at for n in members):
@@ -6594,10 +6926,13 @@ class PreflightRoundModel:
         if r is None or node not in r["members"] or r["request_ids"][node] != ev["request_id"] \
                 or node not in r["delivered"]:
             return "invalid"  # SEC-5: no NetworkProbe of this round was delivered to this node with this request_id
-        if node in r["reports"]:
+        # 0.11.0 Part 2 (QA-3): a superseded member's already-recorded report is a duplicate (duplicate before stale)
+        if node in r["reports"] and RULE_SWITCHES["duplicate_before_stale"]:
             return "duplicate"
         if node in r["superseded"]:
             return "stale"  # 0.11.0 (#24 proposal a): its plan was superseded during the round
+        if node in r["reports"]:
+            return "duplicate"
         if r["state"] != "open":
             replaced = RULE_SWITCHES["replaced_round_stale"] and self.latest[node] != rid
             return "stale" if replaced else "late"
@@ -6636,7 +6971,10 @@ class PreflightRoundModel:
         # probe_penalty_rounds failed rounds within probe_penalty_window_ms, is excluded for probe_penalty_ms.
         if RULE_SWITCHES["probe_penalty_applied"]:
             for n in contradicted_reporters(self.coll, r["members"], reports, refused):
-                times = [t for t in self.contradicted.get(n, []) if t > at - lim["probe_penalty_window_ms"]] + [at]
+                # 0.11.0 Part 2 (QA-2): a round exactly probe_penalty_window_ms before does not count
+                edge = at - lim["probe_penalty_window_ms"]
+                times = [t for t in self.contradicted.get(n, [])
+                         if (t > edge if RULE_SWITCHES["penalty_window_exclusive"] else t >= edge)] + [at]
                 self.contradicted[n] = times
                 if len(times) >= lim["probe_penalty_rounds"]:
                     self.penalty_until[n] = at + lim["probe_penalty_ms"]
@@ -6757,6 +7095,9 @@ def _check_collective_params(coll: dict, ctx: dict, report: Report) -> None:
     wsl2 = next((b for b in net["backends"] if b["backend"] == "engine_wsl2"), {})
     if wsl2.get("mirrored_min_windows_build") != SPEC_MIRRORED_MIN_BUILD:
         report.error(name, f"engine_wsl2 mirrored_min_windows_build must be {SPEC_MIRRORED_MIN_BUILD} (Windows 11 22H2)")
+    # 0.11.0 Part 2 (sprut-client-windows#32): WSL before 2.0.0 ignores networkingMode=mirrored
+    if wsl2.get("mirrored_min_wsl_version") != SPEC_MIRRORED_MIN_WSL:
+        report.error(name, f"engine_wsl2 mirrored_min_wsl_version must be {SPEC_MIRRORED_MIN_WSL}")
     if net["min_prefix_length"] != SPEC_MIN_PREFIX_LENGTH:
         report.error(name, f"network.min_prefix_length must be {SPEC_MIN_PREFIX_LENGTH} (#24 item 6)")
     if net["firewall"]["statuses"] != SPEC_FIREWALL_STATUSES:
@@ -7215,18 +7556,22 @@ def _check_attempt_plan_vectors(coll: dict, ctx: dict, report: Report) -> None:
         if got == case["expected"] and got.get("violation") == "preflight_stale":
             ctx_ = case["context"]
             rnd = ctx_["preflight_round"]
-            if ctx_["now_ms"] - rnd["evaluated_at_ms"] > coll["limits"]["preflight_valid_ms"]:
+            if rnd["evaluated_at_ms"] is None:
+                seen.add("stale:restart")  # 0.11.0 Part 2 (#20 item 2)
+            elif ctx_["now_ms"] - rnd["evaluated_at_ms"] > coll["limits"]["preflight_valid_ms"]:
                 seen.add("stale:age")
             elif rnd["plan_hashes"] != {m["node_id"]: m["network_plan_hash"] for m in case["plan"]["members"]}:
                 seen.add("stale:plans")
             else:
                 seen.add("stale:retry")
-        if got == case["expected"] and got["result"] == "valid" and case["context"]["now_ms"] \
+        if got == case["expected"] and got["result"] == "valid" \
+                and case["context"]["preflight_round"]["evaluated_at_ms"] is not None and case["context"]["now_ms"] \
                 - case["context"]["preflight_round"]["evaluated_at_ms"] == coll["limits"]["preflight_valid_ms"]:
             seen.add("fresh:edge")
     for need in [v for v in SPEC_ATTEMPT_VIOLATIONS if v not in SPEC_ATTEMPT_AGENT_ONLY] + ["valid:2", "valid:3",
                                                                                           "stale:age", "stale:plans",
-                                                                                          "stale:retry", "fresh:edge"]:
+                                                                                          "stale:retry", "fresh:edge",
+                                                                                          "stale:restart"]:
         if need not in seen:
             report.error(P_ATTEMPT_PLAN_VECTORS, f"no case covering {need}")
     seen = set()
@@ -7258,9 +7603,11 @@ def _check_attempt_scenarios(coll: dict, ctx: dict, report: Report) -> None:
     for missing in sorted(SPEC_ATTEMPT_SCENARIOS - {s["name"] for s in vec["scenarios"]}):
         report.error(P_ATTEMPT_SCENARIOS, f"required scenario {missing} is missing")
     seen = set()
+    cancel_reason = ctx["files"].get(P_OPERATOR, {}).get("cancel_reason_code", SPEC_OPERATOR_CANCEL_REASON)
     for s in vec["scenarios"]:
         model = AttemptModel(coll, reg, s, machine["pairs"])
-        last = 0
+        model.cancel_reason = cancel_reason  # 0.11.0 Part 2: registry/operator.json
+        last, prev_state = 0, model.state
         for i, ev in enumerate(s["events"]):
             where = f"{P_ATTEMPT_SCENARIOS}: {s['name']} events[{i}] {ev['event']}"
             if ev["at_ms"] < last:
@@ -7271,6 +7618,17 @@ def _check_attempt_scenarios(coll: dict, ctx: dict, report: Report) -> None:
                 report.error(where, f"expected {json.dumps(ev['expected'])}, the model gives {json.dumps(got)}")
                 break
             report.ok()
+            if ev["event"] in ("operator_start", "operator_cancel"):
+                # 0.11.0 Part 2 (#24 item 10): every answer; a cancel per state it can meet
+                seen.add(f"{ev['event']}:{got['outcome']}")
+                if ev["event"] == "operator_start" and got["outcome"] == "preflight_stale" and model.round_evaluated is None:
+                    seen.add("operator_start:preflight_stale:restart")  # review round 1 (CR-1)
+                if ev["event"] == "operator_start" and got["outcome"] == "started" and model.round_evaluated is not None \
+                        and ev["at_ms"] - model.round_evaluated == coll["limits"]["preflight_valid_ms"]:
+                    seen.add("operator_start:started:at_valid_edge")
+                if ev["event"] == "operator_cancel":
+                    seen.add(f"operator_cancel:{prev_state}")
+            prev_state = model.state
             # 0.10.1 review round 1 (SEC-1, SEC-2, CR-16): coverage of delivery and the smoke rule
             if ev["event"] == "deliver":
                 seen.add(f"deliver:{got['outcome']}")
@@ -7332,6 +7690,11 @@ def _check_round_scenarios(coll: dict, ctx: dict, report: Report) -> None:
                 seen.add("evaluated_when_all_reported")
         for e in model.errors:
             report.error(f"{P_ROUND_SCENARIOS}: {s['name']}", e)
+    # 0.11.0 Part 2 (QA-2, QA-3, #24 item 10)
+    for missing in sorted({"qa-penalty-window-exact-edge", "qa-superseded-duplicate-before-stale",
+                           "operator-round-ineligible", "coordinator-restart-round-timers"}
+                          - {s["name"] for s in vec["scenarios"]}):
+        report.error(P_ROUND_SCENARIOS, f"required scenario {missing} is missing")
     for need in sorted(SPEC_ROUND_OUTCOMES | {"requeued_after_plan_changed", "requeued_after_version_changed",
                                               "evaluated_at_deadline", "evaluated_when_all_reported",
                                               "superseded_during_round", "queued_after_backoff",
@@ -7543,6 +7906,341 @@ def _check_peer_auth_vectors(coll: dict, ctx: dict, report: Report) -> None:
                                                                    "prober's request")
 
 
+# --------------------------------------------------------------------------
+# Operator service (0.11.0 Part 2, sprut-contracts#24 item 10; docs/node-registry.md 11) and poll pacing (#20 item 3)
+# --------------------------------------------------------------------------
+
+SPEC_OPERATOR_RPCS = ["EnqueueProfile", "StartPreflightRound", "PlanAttempt", "StartAttempt", "CancelAttempt"]
+SPEC_OPERATOR_ANSWERS = {
+    "EnqueueProfile": ["refused", "duplicate", "queued"],
+    "StartPreflightRound": ["invalid_round", "plan_not_ready", "ineligible", "refused_before", "penalized", "backoff",
+                            "queued"],
+    "PlanAttempt": ["run_not_retryable", "member_busy", "rank0_not_member", "violation", "planned"],
+    "StartAttempt": ["unknown_attempt", "not_planned", "preflight_stale", "members_not_ready", "started"],
+    "CancelAttempt": ["unknown_attempt", "already_ended", "already_aborting", "cancelled"],
+}
+# The response outcome enum of each operator RPC (operator.proto).
+SPEC_OPERATOR_ENUMS = {"EnqueueProfile": "EnqueueOutcome", "StartPreflightRound": "PreflightQueueOutcome",
+                       "PlanAttempt": "PlanAttemptOutcome", "StartAttempt": "StartAttemptOutcome",
+                       "CancelAttempt": "CancelAttemptOutcome"}
+SPEC_OPERATOR_CANCEL_REASON = "OPERATOR_CANCELLED"
+# docs/node-registry.md 11, Idempotency: at most 1024 request_ids are remembered, the oldest forgotten first.
+SPEC_OPERATOR_MAX_REMEMBERED = 1024
+SPEC_OPERATOR_CLI = {"nodes list": "ListNodes", "profile enqueue": "EnqueueProfile",
+                     "preflight start": "StartPreflightRound", "attempt plan": "PlanAttempt",
+                     "attempt start": "StartAttempt", "attempt cancel": "CancelAttempt"}
+
+
+def operator_request_key(call: dict) -> tuple:
+    """0.11.0 Part 2 review round 1 (CR-3, docs/node-registry.md 11): what a repeat is compared on - the RPC and every
+    field of its request. The same request_id on another RPC (even with equal fields) is another request."""
+    return call["rpc"], call["request"]
+
+
+def operator_call_answers(limit: int, calls: list) -> list:
+    """0.11.0 Part 2 (docs/node-registry.md 11): the answers of a sequence of stored_response operator calls
+    (StartPreflightRound, PlanAttempt, StartAttempt, CancelAttempt) at one coordinator. Order per call: a caller that
+    is not an operator gets PERMISSION_DENIED + AUTH_REJECTED, a request outside its bounds (valid false)
+    INVALID_ARGUMENT - both before the request_id is looked up and both store nothing; a remembered request_id with an
+    equal request (operator_request_key: the same RPC and every field equal) is answered with the stored first
+    response (whatever the operation would answer now), with another request ALREADY_EXISTS + REQUEST_ID_CONFLICT; otherwise the operation runs (fresh: what it answers now) and a
+    response that is not a gRPC error is stored. At most limit request_ids are remembered; the oldest is forgotten."""
+    stored: dict = {}
+    order: list = []
+    out = []
+    for call in calls:
+        if call.get("peer", "operator") != "operator":
+            out.append(_rpc_error("PERMISSION_DENIED", "AUTH_REJECTED"))
+            continue
+        if call.get("valid") is False:
+            out.append(_rpc_error("INVALID_ARGUMENT"))
+            continue
+        rid = call["request_id"]
+        if rid in stored:
+            request, answer = stored[rid]
+            if request == operator_request_key(call) and RULE_SWITCHES["operator_repeat_answered"]:
+                out.append(answer)
+                continue
+            if request != operator_request_key(call) and RULE_SWITCHES["operator_conflict_checked"]:
+                out.append(_rpc_error("ALREADY_EXISTS", "REQUEST_ID_CONFLICT"))
+                continue
+        answer = call["fresh"]
+        out.append(answer)
+        if answer.get("outcome") == "error" and RULE_SWITCHES["operator_errors_not_stored"]:
+            continue
+        if rid in stored:
+            order.remove(rid)
+        stored[rid] = (operator_request_key(call), answer)
+        order.append(rid)
+        while RULE_SWITCHES["operator_request_ids_capped"] and len(order) > limit:
+            del stored[order.pop(0)]
+    return out
+
+
+def plan_attempt_answer(op: dict, coll: dict, case: dict) -> dict:
+    """0.11.0 Part 2 (docs/collectives.md 7.2): the answer of PlanAttempt - the first answer of operator.json
+    answers.PlanAttempt whose condition holds: run_not_retryable (the run has an attempt that has not ended, or a
+    COMPLETED one), member_busy (a member of the round is in another attempt that has not ended), rank0_not_member
+    (rank0_node_id set and not a member), violation (the built plan breaks a coordinator rule of attempt_violations;
+    the first one, attempt_plan_verdict), else planned."""
+    reasons = {v["violation"]: v["reason_code"] for v in coll["attempt_violations"]}
+    run = case["run"]
+    holds = {"run_not_retryable": run["open_attempt"] or run["completed"],
+             "member_busy": bool(set(case["busy_members"]) & set(case["members"])),
+             "rank0_not_member": case["rank0_node_id"] != "" and case["rank0_node_id"] not in case["members"],
+             "violation": case["violation"] is not None, "planned": True}
+    answers = op["answers"]["PlanAttempt"]
+    if not RULE_SWITCHES["plan_answer_order"]:
+        answers = list(reversed(answers[:-1])) + answers[-1:]
+    first = next(a for a in answers if holds[a])
+    if first == "violation":
+        return {"outcome": "violation", "violation": case["violation"], "reason_code": reasons[case["violation"]]}
+    return {"outcome": first}
+
+
+def coordinator_poll_answer(reg: dict, case: dict) -> dict:
+    """0.11.0 Part 2 (sprut-contracts#20 item 3, owner decision 2026-12-14): how the coordinator answers a PollCommands
+    at now_ms. One open poll per node: a held older poll of the node is answered empty at once (older_poll). A queued
+    command the node's state allows is delivered at once; a command already handed out (running, or an attempt or probe
+    command until its report or end) is handed out again at once only when the last hand-out is at least
+    command_poll_hold_ms ago, otherwise the poll is held (and answered at the end of its hold: the command again if it
+    is still outstanding, empty if it ended; at once if a new command arrives). Nothing to deliver: held."""
+    hold = reg["limits"]["command_poll_hold_ms"]
+    older = "answered_empty" if case["older_poll_held"] and RULE_SWITCHES["poll_newer_supersedes"] else None
+    cmd = case["command"]
+    if cmd is None or (cmd["phase"] == "queued" and not cmd["deliverable"]):
+        answer = "hold"
+    elif cmd["phase"] == "queued":
+        answer = "deliver"
+    else:
+        last = cmd["last_handout_ms"]
+        paced = RULE_SWITCHES["poll_redelivery_paced"] and case["now_ms"] - last < hold
+        answer = "hold" if paced else "redeliver"
+    return {"answer": answer, "older_poll": older}
+
+
+def agent_poll_wait_ms(reg: dict, case: dict) -> dict:
+    """0.11.0 Part 2 (#20 item 3): when the agent starts its next poll (it keeps one poll open at a time). After a new
+    command or an empty answer at the end of the hold: at once. After an answer that holds only commands it already has
+    (redeliveries) or an empty answer before the hold ended (a newer poll took over): not before command_poll_hold_ms
+    after the start of the answered poll. After an error: the retry backoff (full jitter, docs/node-registry.md 3)."""
+    if case["answer"] == "error":
+        return {"wait": "retry_backoff"}
+    wait = 0
+    if case["answer"] in ("redelivery_only", "empty_early") and RULE_SWITCHES["agent_poll_paced"]:
+        wait = max(0, case["poll_started_ms"] + reg["limits"]["command_poll_hold_ms"] - case["answered_ms"])
+    return {"wait_ms": wait}
+
+
+VERSIONS_FIELDS = ("image_digest", "python_version", "torch_version", "torchvision_version")
+
+
+def versions_check(accepted: list, worker: dict) -> str:
+    """0.11.0 Part 2 (sprut-contracts#20 worker item 3; docs/node-registry.md 5): the coordinator's versions check.
+    An accepted entry with an empty torch_version or torchvision_version is invalid configuration (config_invalid: the
+    coordinator refuses it at start). A worker passes when its image digest and Python, torch and torchvision versions
+    equal one accepted entry; a torch-less worker (empty versions) therefore never passes (VERSION_MISMATCH)."""
+    if RULE_SWITCHES["torchless_worker_refused"] and any(
+            e["torch_version"] == "" or e["torchvision_version"] == "" for e in accepted):
+        return "config_invalid"
+    return "pass" if any(all(e[k] == worker[k] for k in VERSIONS_FIELDS) for e in accepted) else "fail"
+
+
+def _check_versions_vectors(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_VERSIONS_VECTORS)
+    if vec is None:
+        report.error(P_VERSIONS_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/versions-check-vector.schema.json", P_VERSIONS_VECTORS, ctx, report):
+        return
+    seen = set()
+    for case in vec["cases"]:
+        got = versions_check(case["accepted"], case["worker"])
+        if got != case["expected"]:
+            report.error(f"{P_VERSIONS_VECTORS}: {case['name']}", f"expected {case['expected']}, the rule gives {got}")
+            continue
+        report.ok()
+        seen.add(got)
+        if got == "fail" and case["worker"]["torch_version"] == "":
+            seen.add("torchless")
+    for need in ("config_invalid", "pass", "fail", "torchless"):
+        if need not in seen:
+            report.error(P_VERSIONS_VECTORS, f"no case covering {need}")
+
+
+def _check_poll_vectors(reg: dict, ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_POLL_VECTORS)
+    if vec is None:
+        report.error(P_POLL_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/poll-pacing-vector.schema.json", P_POLL_VECTORS, ctx, report):
+        return
+    hold = reg["limits"]["command_poll_hold_ms"]
+    seen, names = set(), set()
+    for key, fn in (("coordinator_cases", coordinator_poll_answer), ("agent_cases", agent_poll_wait_ms)):
+        for case in vec[key]:
+            where = f"{P_POLL_VECTORS}: {key} {case['name']}"
+            if case["name"] in names:
+                report.error(where, "duplicate case name")
+            names.add(case["name"])
+            got = fn(reg, case)
+            if got != case["expected"]:
+                report.error(where, f"expected {json.dumps(case['expected'])}, the rule gives {json.dumps(got)}")
+                continue
+            report.ok()
+            if key == "coordinator_cases":
+                seen.add(f"coordinator:{got['answer']}")
+                cmd = case["command"]
+                if cmd and cmd["phase"] == "running" and case["now_ms"] - cmd["last_handout_ms"] in (hold - 1, hold):
+                    seen.add(f"coordinator:edge:{case['now_ms'] - cmd['last_handout_ms']}")
+                if got["older_poll"]:
+                    seen.add("coordinator:older_poll")
+            else:
+                seen.add(f"agent:{case['answer']}:{'wait' if got.get('wait_ms') else 'now'}")
+    for need in ("coordinator:deliver", "coordinator:redeliver", "coordinator:hold", f"coordinator:edge:{hold - 1}",
+                 f"coordinator:edge:{hold}", "coordinator:older_poll", "agent:new_command:now",
+                 "agent:empty_at_hold_end:now", "agent:redelivery_only:wait", "agent:empty_early:wait",
+                 "agent:error:now"):
+        if need not in seen:
+            report.error(P_POLL_VECTORS, f"no case covering {need}")
+
+
+def check_operator(ctx: dict, report: Report) -> None:
+    """0.11.0 Part 2: registry/operator.json against operator.proto, the reason codes, the bounds coverage and the
+    operator vectors (request_id idempotency, the PlanAttempt answer order)."""
+    op = ctx["files"].get(P_OPERATOR)
+    if op is None:
+        report.error(P_OPERATOR, "missing")
+        return
+    if not validate_against(op, "schemas/operator.schema.json", P_OPERATOR, ctx, report):
+        return
+    name = P_OPERATOR
+    text = ctx.get("proto", {}).get(P_OPERATOR_PROTO)
+    if text is None:
+        report.error(P_OPERATOR_PROTO, "missing")
+        return
+    rcs = ctx.get("reason_codes", {})
+    for line in proto_unparsed_lines(text):
+        report.error(P_OPERATOR_PROTO, f"a message line that is not a plain field (map fields are not supported): {line}")
+    rpcs = proto_rpcs(text).get("OperatorService", [])
+    if [r[0] for r in rpcs] != SPEC_OPERATOR_RPCS or [r["name"] for r in op["rpcs"]] != SPEC_OPERATOR_RPCS:
+        report.error(name, f"OperatorService RPCs and operator.json rpcs must be {SPEC_OPERATOR_RPCS} (#24 item 10)")
+    for r in op["rpcs"]:
+        idem = "command_dedup" if r["name"] == "EnqueueProfile" else "stored_response"
+        if (r["caller"], r["deadline"], r["retry"], r["idempotency"]) != ("operator", "rpc_deadline_ms", "idempotent", idem):
+            report.error(name, f"rpc {r['name']}: caller operator, deadline rpc_deadline_ms, retry idempotent "
+                               f"(every call carries a request_id), idempotency {idem}")
+    msgs = proto_messages(text)
+    enums = proto_enums(text)
+    for rpc, req, resp in rpcs:
+        if (msgs.get(req) or [None])[0] != ("request_id", "string", False):
+            report.error(P_OPERATOR_PROTO, f"{req}: the first field must be string request_id (idempotency)")
+        enum = SPEC_OPERATOR_ENUMS.get(rpc)
+        if enum is None or (msgs.get(resp) or [None])[0] != ("outcome", enum, False):
+            report.error(P_OPERATOR_PROTO, f"{resp}: the first field must be {enum} outcome")
+            continue
+        prefix = re.sub(r"(?<!^)(?=[A-Z])", "_", enum).upper() + "_"
+        values = [v[len(prefix):].lower() for v in enums.get(enum, []) if v.startswith(prefix)]
+        if values[:1] != ["unspecified"] or sorted(values[1:]) != sorted(op["answers"].get(rpc, [])):
+            report.error(name, f"answers.{rpc} must be the values of {enum} (without UNSPECIFIED)")
+    for msg, fields in msgs.items():
+        for fname, ftype, _ in fields:
+            if (fname.endswith("reason_code") or fname == "state") and ftype != "string":
+                report.error(P_OPERATOR_PROTO, f"{msg}.{fname} must be a string (registry value)")
+    if op["answers"] != SPEC_OPERATOR_ANSWERS:
+        report.error(name, f"answers must be {SPEC_OPERATOR_ANSWERS} (docs/node-registry.md 11, collectives.md 4, 7.2)")
+    if op["cancel_reason_code"] != SPEC_OPERATOR_CANCEL_REASON or op["cancel_reason_code"] not in rcs:
+        report.error(name, f"cancel_reason_code must be the registered {SPEC_OPERATOR_CANCEL_REASON} (#24 item 10: "
+                           "cancel has its own reason code)")
+    reg = ctx["files"].get(P_NODE_REGISTRY, {})
+    operator_rpcs = SPEC_OPERATOR_RPCS + [r["name"] for r in reg.get("rpcs", []) if r.get("caller") == "operator"]
+    cli = {c["command"]: c["rpc"] for c in op["cli"]["commands"]}
+    if cli != SPEC_OPERATOR_CLI or len(cli) != len(op["cli"]["commands"]) \
+            or sorted(cli.values()) != sorted(operator_rpcs):
+        report.error(name, f"cli.commands must be one command per operator RPC: {SPEC_OPERATOR_CLI}")
+    if op["bounds"]["fields"] and any(x["field"].partition(".")[0] not in msgs for x in op["bounds"]["fields"]):
+        report.error(name, "bounds.fields name only messages of operator.proto")
+    for k in op["bounds"]["formats"]:
+        if k in reg.get("bounds", {}).get("formats", {}) or k in ctx["files"].get(P_COLLECTIVES, {}).get(
+                "bounds", {}).get("formats", {}):
+            report.error(name, f"bounds.formats.{k} is defined in another registry (one file per format key)")
+    if op["limits"]["max_remembered_request_ids"] != SPEC_OPERATOR_MAX_REMEMBERED:
+        report.error(name, f"limits.max_remembered_request_ids must be {SPEC_OPERATOR_MAX_REMEMBERED} "
+                           "(#24 item 10; docs/node-registry.md 11, Idempotency)")
+    report.ok()
+    # bounds coverage: every operator bound and format has a valid and an invalid request-limit case
+    lim_vec = ctx["files"].get(P_REQUEST_LIMIT_VECTORS, {})
+    covered = {(c["field"], c["expected"]) for c in lim_vec.get("cases", [])}
+    for x in op["bounds"]["fields"]:
+        for want in ("valid", "invalid"):
+            if (x["field"], want) not in covered:
+                report.error(P_REQUEST_LIMIT_VECTORS, f"no {want} case for {x['field']} (operator.json bounds)")
+    # vectors
+    vec = _cases(ctx, P_OPERATOR_VECTORS, "operator-vector", report, key="request_cases")
+    coll = ctx["files"].get(P_COLLECTIVES)
+    if vec is None or coll is None:
+        return
+    seen = set()
+    for case in vec["request_cases"]:
+        limit = case.get("limit", op["limits"]["max_remembered_request_ids"])
+        got = operator_call_answers(limit, case["calls"])
+        want = [c["expected"] for c in case["calls"]]
+        if got != want:
+            report.error(f"{P_OPERATOR_VECTORS}: {case['name']}", f"expected {json.dumps(want)}, the rule gives "
+                                                                  f"{json.dumps(got)}")
+            continue
+        report.ok()
+        stored, errored = {}, set()
+        for c, a in zip(case["calls"], got):
+            rid = c["request_id"]
+            if c.get("peer", "operator") != "operator":
+                seen.add("role_before_lookup" if rid in stored else "role")
+                continue
+            if c.get("valid") is False:
+                seen.add("bounds_before_lookup" if rid in stored else "bounds")
+                continue
+            if a.get("reason_code") == "REQUEST_ID_CONFLICT":
+                seen.add("conflict")
+                if rid in stored and stored[rid][0][0] != c["rpc"]:
+                    seen.add("conflict_other_rpc")  # review round 1 (CR-3)
+            elif rid in stored and stored[rid][0] == (c["rpc"], c["request"]) and a == stored[rid][1] \
+                    and a != c["fresh"]:
+                seen.add("repeat_answered")
+            elif rid in stored and stored[rid][0] != (c["rpc"], c["request"]) and a == c["fresh"]:
+                seen.add("forgotten")
+            elif rid in errored and a == c["fresh"] and a.get("outcome") != "error":
+                seen.add("error_not_stored")
+            if a.get("outcome") == "error":
+                errored.add(rid)
+            elif a.get("reason_code") != "REQUEST_ID_CONFLICT" and rid not in stored or a == c["fresh"]:
+                stored[rid] = ((c["rpc"], c["request"]), a)
+    for need in ("role", "role_before_lookup", "bounds", "bounds_before_lookup", "repeat_answered", "conflict",
+                 "conflict_other_rpc", "forgotten", "error_not_stored"):
+        if need not in seen:
+            report.error(P_OPERATOR_VECTORS, f"no request case covering {need}")
+    seen = set()
+    coordinator_rules = {v["violation"] for v in coll["attempt_violations"] if "coordinator" in v.get("checked_by", [])}
+    for case in vec["plan_cases"]:
+        where = f"{P_OPERATOR_VECTORS}: plan_cases {case['name']}"
+        if case["violation"] is not None and case["violation"] not in coordinator_rules:
+            report.error(where, f"{case['violation']} is not a coordinator rule of attempt_violations")
+            continue
+        got = plan_attempt_answer(op, coll, case)
+        if got != case["expected"]:
+            report.error(where, f"expected {json.dumps(case['expected'])}, the rule gives {json.dumps(got)}")
+            continue
+        report.ok()
+        held = sum(1 for k in (case["run"]["open_attempt"] or case["run"]["completed"],
+                               bool(set(case["busy_members"]) & set(case["members"])),
+                               case["rank0_node_id"] not in ("",) + tuple(case["members"]),
+                               case["violation"] is not None) if k)
+        seen.add(got["outcome"] + (":order" if held > 1 else ""))
+    for need in SPEC_OPERATOR_ANSWERS["PlanAttempt"] + ["run_not_retryable:order", "member_busy:order",
+                                                        "rank0_not_member:order"]:
+        if need not in seen:
+            report.error(P_OPERATOR_VECTORS, f"no plan case covering {need}")
+
+
 def run_checks(ctx: dict, report: Report) -> None:
     check_version(ctx, report)
     check_schemas(ctx, report)
@@ -7578,6 +8276,7 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_journal_read(ctx, report)
     check_node_registry(ctx, report)
     check_collectives(ctx, report)
+    check_operator(ctx, report)
 
 
 # --------------------------------------------------------------------------
@@ -11607,6 +12306,489 @@ SELF_TEST_MUTATIONS += [
     ("0.11 qa #24-b: after a boot change an empty digest accepted on any status "
      "(qa-boot-change-empty-digest-on-aborted-only)",
      _reference_set("AttemptModel", _QaAttemptBootAnyStatus), "all"),
+]
+
+
+# 0.11.0 Part 2 (sprut-contracts#24 item 10, #20, sprut-client-windows#32, Part 1 qa ride-alongs): each mutation breaks
+# one new rule; the new vectors or checks notice it.
+_REFERENCE_DEFAULTS.update({name: globals()[name] for name in (
+    "operator_call_answers", "plan_attempt_answer", "coordinator_poll_answer", "agent_poll_wait_ms", "versions_check",
+    "operator_request_key")})
+
+
+def _op_lookup_first(limit: int, calls: list) -> list:
+    """Consumer bug: the request_id is looked up before the role and the bounds are checked (a node certificate or a
+    malformed repeat learns the stored answer)."""
+    stored, out = {}, []
+    for call in calls:
+        rid = call["request_id"]
+        if rid in stored and stored[rid][0] == operator_request_key(call):
+            out.append(stored[rid][1])
+            continue
+        if call.get("peer", "operator") != "operator":
+            out.append(_rpc_error("PERMISSION_DENIED", "AUTH_REJECTED"))
+            continue
+        if call.get("valid") is False:
+            out.append(_rpc_error("INVALID_ARGUMENT"))
+            continue
+        if rid in stored:
+            out.append(_rpc_error("ALREADY_EXISTS", "REQUEST_ID_CONFLICT"))
+            continue
+        out.append(call["fresh"])
+        if call["fresh"].get("outcome") != "error":
+            stored[rid] = (operator_request_key(call), call["fresh"])
+    return out
+
+
+class _AttemptCancelPlannedAborting(AttemptModel):
+    """Consumer bug: a cancel of a PLANNED attempt goes through ABORTING and sends AbortAttempt to nodes that never got
+    a command."""
+
+    def _operator_cancel(self, at):
+        if self.state == "PLANNED":
+            self.state = "PREPARING"
+            self._abort(self.cancel_reason, at)
+            return "cancelled"
+        return super()._operator_cancel(at)
+
+
+class _AttemptStartKeepsRoundOverRestart(AttemptModel):
+    """Consumer bug (CR-1): a round evaluated before a coordinator restart keeps its old instant, so StartAttempt after
+    the restart starts on it."""
+
+    def _restart_round(self):
+        pass
+
+
+class _AttemptStartAnyState(AttemptModel):
+    """Consumer bug: StartAttempt of an attempt that is not PLANNED answers started (and changes nothing)."""
+
+    def _operator_start(self, ev, at):
+        got = super()._operator_start(ev, at)
+        return "started" if got == "not_planned" else got
+
+
+def _wsl_version_before_build(reference):
+    def mutated(wsl2, case):
+        if case["client_mode"] == "node" and case["wsl_version"] is not None and wsl_version_key(
+                case["wsl_version"]) < wsl_version_key(SPEC_MIRRORED_MIN_WSL):
+            return {"result": "unavailable", "reason_code": "WSL_OUTDATED"}
+        return reference(wsl2, case)
+    return mutated
+
+
+def _wsl_effective_any_mode(reference):
+    def mutated(wsl2, case):
+        if case.get("stage") == "worker_start" and case.get("effective_mode") != "mirrored":
+            return {"result": "not_effective", "reason_code": "WSL_MIRRORED_UNSUPPORTED"}
+        return reference(wsl2, case)
+    return mutated
+
+
+def _wsl_effective_unknown_trusted(reference):
+    def mutated(wsl2, case):
+        if case.get("effective_mode") == "unknown":
+            case = dict(case, effective_mode="mirrored")
+        return reference(wsl2, case)
+    return mutated
+
+
+def _wsl_effective_only_after_restart(reference):
+    """Consumer bug (CR-2): the effective mode is read only after a restart_wsl of this plan; a worker start without one
+    trusts the configured mirrored."""
+    def mutated(wsl2, case):
+        if case.get("stage") == "worker_start" and not case.get("restarted_in_plan"):
+            case = dict(case, stage="plan", effective_mode=None)
+        return reference(wsl2, case)
+    return mutated
+
+
+def _wsl_effective_null_passes(reference):
+    """Consumer bug (CR-2): an effective mode that was not read (null) passes at the worker start."""
+    def mutated(wsl2, case):
+        if case.get("stage") == "worker_start" and case.get("effective_mode") is None:
+            case = dict(case, effective_mode="mirrored")
+        return reference(wsl2, case)
+    return mutated
+
+
+def _poll_hold_inclusive(reference):
+    def mutated(reg, case):
+        cmd = case["command"]
+        if cmd and cmd["phase"] == "running":
+            case = dict(case, now_ms=case["now_ms"] - 1)
+        return reference(reg, case)
+    return mutated
+
+
+def _agent_wait_from_answer(reference):
+    def mutated(reg, case):
+        return reference(reg, dict(case, poll_started_ms=case["answered_ms"]))
+    return mutated
+
+
+def _plan_answer_violation_first(reference):
+    def mutated(op, coll, case):
+        if case["violation"] is not None:
+            reasons = {v["violation"]: v["reason_code"] for v in coll["attempt_violations"]}
+            return {"outcome": "violation", "violation": case["violation"], "reason_code": reasons[case["violation"]]}
+        return reference(op, coll, case)
+    return mutated
+
+
+def _operator_edit(fn):
+    def apply(ctx):
+        fn(ctx["files"][P_OPERATOR])
+    return apply
+
+
+def _reg_rpc_error_edit(code, **kw):
+    def apply(ctx):
+        for e in ctx["files"][P_NODE_REGISTRY]["rpc_errors"]:
+            if e["grpc_code"] == code:
+                e.update(kw)
+    return apply
+
+
+SELF_TEST_MUTATIONS += [(f"0.11 part 2 switch: {name} off", _switch_off(name), "all") for name in (
+    "operator_repeat_answered", "operator_conflict_checked", "operator_errors_not_stored",
+    "operator_request_ids_capped", "enqueue_unhashable_first", "enqueue_role_checked", "round_eligibility_answered",
+    "cancel_keeps_first_reason", "start_needs_ready_members", "start_rechecks_preflight", "plan_answer_order",
+    "restart_full_lease",
+    "restart_full_deadline", "restart_profiles_stale", "restart_round_stale", "failed_profile_not_fresh",
+    "list_nodes_device_available", "list_nodes_vram_cuda_only", "enum_unknown_rejected",
+    "preflight_duplicate_fails_closed", "poll_redelivery_paced", "poll_newer_supersedes", "agent_poll_paced",
+    "mirrored_wsl_version_checked", "mirrored_effective_checked", "penalty_window_exclusive", "duplicate_before_stale",
+    "torchless_worker_refused", "restart_attempt_deadline_full", "restart_round_timers_full",
+    "exclusion_policy_filtered", "exclusion_empty_reason_listed")]
+
+SELF_TEST_MUTATIONS += [
+    # #24 item 10: the operator service
+    ("0.11 part 2 #24-10: OPERATOR_CANCELLED dropped from the registry", _drop_reason_code("OPERATOR_CANCELLED"), "all"),
+    ("0.11 part 2 #24-10: cancel with a timeout reason",
+     _operator_edit(lambda o: o.update(cancel_reason_code="ATTEMPT_TIMEOUT")), "all"),
+    ("0.11 part 2 #24-10: CancelAttempt callable by a node",
+     _operator_edit(lambda o: o["rpcs"][4].update(caller="node")), "all"),
+    ("0.11 part 2 #24-10: PlanAttempt deduplicated like a command",
+     _operator_edit(lambda o: o["rpcs"][2].update(idempotency="command_dedup")), "all"),
+    ("0.11 part 2 #24-10: PlanAttempt answers checked violation first",
+     _operator_edit(lambda o: o["answers"].update(PlanAttempt=["violation", "run_not_retryable", "member_busy",
+                                                               "rank0_not_member", "planned"])), "all"),
+    ("0.11 part 2 #24-10: StartPreflightRound backoff checked before refused_before",
+     _operator_edit(lambda o: o["answers"].update(StartPreflightRound=[
+         "invalid_round", "plan_not_ready", "ineligible", "backoff", "refused_before", "penalized", "queued"])), "all"),
+    ("0.11 part 2 #24-10: no CLI command for CancelAttempt",
+     _operator_edit(lambda o: o["cli"]["commands"].pop()), "all"),
+    ("0.11 part 2 #24-10: members bound 17", _operator_edit(
+        lambda o: o["bounds"]["fields"][0].update(max_items=17)), "all"),
+    ("0.11 part 2 #24-10: CancelAttemptRequest without request_id",
+     _proto_edit(P_OPERATOR_PROTO, "message CancelAttemptRequest {\n  string request_id = 1;",
+                 "message CancelAttemptRequest {\n  string id = 1;"), "all"),
+    ("0.11 part 2 #24-10: CancelAttempt RPC missing from the proto",
+     _proto_edit(P_OPERATOR_PROTO, "  rpc CancelAttempt(CancelAttemptRequest) returns (CancelAttemptResponse);\n", ""),
+     "all"),
+    ("0.11 part 2 #24-10: request_id looked up before the role and the bounds",
+     _reference_set("operator_call_answers", _op_lookup_first), "all"),
+    ("0.11 part 2 r1 CR-3: a repeat compared on the request fields only, not the RPC",
+     _reference_set("operator_request_key", lambda call: call["request"]), "all"),
+    ("0.11 part 2 #24-10: PlanAttempt plan rules checked before the run and the members",
+     _reference_wrapped("plan_attempt_answer", _plan_answer_violation_first), "all"),
+    ("0.11 part 2 #24-10: cancel of a PLANNED attempt goes through ABORTING",
+     _reference_set("AttemptModel", _AttemptCancelPlannedAborting), "all"),
+    ("0.11 part 2 #24-10: StartAttempt answers started in any state",
+     _reference_set("AttemptModel", _AttemptStartAnyState), "all"),
+    ("0.11 part 2 r1 CR-1: StartAttempt starts on a round evaluated before a coordinator restart",
+     _reference_set("AttemptModel", _AttemptStartKeepsRoundOverRestart), "all"),
+    # #20
+    ("0.11 part 2 #20-1: RESOURCE_EXHAUSTED with a fixed message",
+     _reg_rpc_error_edit("RESOURCE_EXHAUSTED", message="message too large"), "all"),
+    ("0.11 part 2 #20-1: RESOURCE_EXHAUSTED with an RpcErrorDetail",
+     _reg_rpc_error_edit("RESOURCE_EXHAUSTED", error_detail=True), "all"),
+    ("0.11 part 2 #20-4: INTEGRITY_MISMATCH not a REJECTED profile code",
+     lambda ctx: ctx["files"][P_NODE_REGISTRY]["profile_reason_codes"]["rejected"].remove("INTEGRITY_MISMATCH"), "all"),
+    ("0.11 part 2 #20-3: redelivery already at command_poll_hold_ms - 1",
+     _reference_wrapped("coordinator_poll_answer", _poll_hold_inclusive), "all"),
+    ("0.11 part 2 #20-3: the agent waits a full hold from the answer",
+     _reference_wrapped("agent_poll_wait_ms", _agent_wait_from_answer), "all"),
+    # sprut-client-windows#32
+    ("0.11 part 2 windows#32: mirrored_min_wsl_version 2.1.0",
+     _coll_edit(lambda c: c["network"]["backends"][1].update(mirrored_min_wsl_version="2.1.0")), "all"),
+    ("0.11 part 2 windows#32: the WSL version checked before the build",
+     _reference_wrapped("wsl_networking_mode_verdict", _wsl_version_before_build), "all"),
+    ("0.11 part 2 windows#32: the effective mode checked in single mode too",
+     _reference_wrapped("wsl_networking_mode_verdict", _wsl_effective_any_mode), "all"),
+    ("0.11 part 2 windows#32: an unreadable effective mode trusted",
+     _reference_wrapped("wsl_networking_mode_verdict", _wsl_effective_unknown_trusted), "all"),
+    ("0.11 part 2 r1 CR-2: the effective mode checked only after a restart in this plan",
+     _reference_wrapped("wsl_networking_mode_verdict", _wsl_effective_only_after_restart), "all"),
+    ("0.11 part 2 r1 CR-2: an effective mode not read passes at the worker start",
+     _reference_wrapped("wsl_networking_mode_verdict", _wsl_effective_null_passes), "all"),
+]
+
+
+# 0.11.0 Part 2 qa: consumer bugs the Part 2 vectors did not notice; the qa-* vectors added with them do.
+_REFERENCE_DEFAULTS.update({"RegistryModel": RegistryModel})
+
+
+def _op_rejections_stored(limit: int, calls: list) -> list:
+    """Consumer bug: the role and the bounds are checked first, but their error answer is stored under the
+    request_id, so the operator's later call with that request_id gets the stored error or a conflict."""
+    stored, order, out = {}, [], []
+    for call in calls:
+        rid, key = call["request_id"], operator_request_key(call)
+        if call.get("peer", "operator") != "operator":
+            answer = _rpc_error("PERMISSION_DENIED", "AUTH_REJECTED")
+        elif call.get("valid") is False:
+            answer = _rpc_error("INVALID_ARGUMENT")
+        elif rid in stored:
+            out.append(stored[rid][1] if stored[rid][0] == key else _rpc_error("ALREADY_EXISTS", "REQUEST_ID_CONFLICT"))
+            continue
+        else:
+            answer = call["fresh"]
+        out.append(answer)
+        if answer is call["fresh"] and answer.get("outcome") == "error":
+            continue
+        if rid not in stored:
+            stored[rid] = (key, answer)
+            order.append(rid)
+        while len(order) > limit:
+            del stored[order.pop(0)]
+    return out
+
+
+class _RegistryNodeBeforeUnhashable(RegistryModel):
+    """Consumer bug (#20 item 12): EnqueueProfile looks the node up before the unhashable check."""
+
+    def _enqueue(self, ev):
+        if ev["node_id"] not in self.records:
+            return {"outcome": "refused"}
+        return super()._enqueue(ev)
+
+
+class _RegistryUnhashableBeforeRole(RegistryModel):
+    """Consumer bug (#20 item 12): EnqueueProfile rejects an unhashable task before it checks the caller role."""
+
+    def apply(self, ev):
+        if ev["event"] == "enqueue_profile" and ev.get("hashable") is False:
+            self.settle(ev["at_ms"])
+            return _rpc_error("INVALID_ARGUMENT")
+        return super().apply(ev)
+
+
+class _RegistryDuplicateCheckFirstWins(RegistryModel):
+    """Consumer bug (#20 item 11): of a check reported twice only the first entry counts."""
+
+    def _preflight(self, ev):
+        if "check_entries" in ev:
+            names, entries = set(), []
+            for e in ev["check_entries"]:
+                if e["check"] not in names:
+                    names.add(e["check"])
+                    entries.append(e)
+            ev = dict(ev, check_entries=entries)
+        return super()._preflight(ev)
+
+
+class _RegistryRestartLeaseOpenEnded(RegistryModel):
+    """Consumer bug (#20 item 2): after a coordinator restart a live lease never ends until the next heartbeat."""
+
+    def restart(self, t):
+        out = super().restart(t)
+        for r in self.records.values():
+            if r["state"] in NR_LIVE:
+                r["lease_until"] = 2 ** 62
+        return out
+
+
+def _versions_compared_on(fields):
+    """Consumer bug (#20 worker item 3): the versions check compares only some of the fields."""
+    def check(accepted, worker):
+        if any(e["torch_version"] == "" or e["torchvision_version"] == "" for e in accepted):
+            return "config_invalid"
+        return "pass" if any(all(e[k] == worker[k] for k in fields) for e in accepted) else "fail"
+    return check
+
+
+def _wsl_effective_before(after_build_only):
+    """Consumer bug (windows#32): the effective mode is checked right after the build (before the WSL version and the
+    consent), or after the build and the WSL version but before the consent."""
+    def wrap(reference):
+        def mutated(wsl2, case):
+            new_wsl = case["wsl_version"] is not None and wsl_version_key(case["wsl_version"]) >= wsl_version_key(
+                SPEC_MIRRORED_MIN_WSL)
+            if case["client_mode"] == "node" and case.get("stage") == "worker_start" \
+                    and case.get("effective_mode") != "mirrored" and case["windows_build"] >= SPEC_MIRRORED_MIN_BUILD \
+                    and (after_build_only or new_wsl):
+                return {"result": "not_effective", "reason_code": "WSL_MIRRORED_UNSUPPORTED"}
+            return reference(wsl2, case)
+        return mutated
+    return wrap
+
+
+def _wsl_version_as_text(reference):
+    """Consumer bug (windows#32): the WSL version is compared as text, so 10.0.1 sorts below 2.0.0."""
+    def mutated(wsl2, case):
+        if case["client_mode"] == "node" and case["wsl_version"] is not None \
+                and case["windows_build"] >= SPEC_MIRRORED_MIN_BUILD and case["wsl_version"] < SPEC_MIRRORED_MIN_WSL:
+            return {"result": "unavailable", "reason_code": "WSL_OUTDATED"}
+        return reference(wsl2, case)
+    return mutated
+
+
+class _AttemptCancelBeforeTimers(AttemptModel):
+    """Consumer bug (#24 item 10): CancelAttempt is applied before the coordinator's timers, so it beats a deadline at
+    the same instant."""
+    _cancel_first = False
+
+    def apply(self, ev):
+        self._cancel_first = ev["event"] == "operator_cancel"
+        return super().apply(ev)
+
+    def _timers(self, at):
+        if self._cancel_first:
+            self._early = super()._operator_cancel(at)
+        super()._timers(at)
+
+    def _operator_cancel(self, at):
+        if self._cancel_first:
+            self._cancel_first = False
+            return self._early
+        return super()._operator_cancel(at)
+
+
+class _AttemptStartValidityBeforeState(AttemptModel):
+    """Consumer bug (#24 item 10): StartAttempt checks the round's validity before the attempt's state."""
+
+    def _operator_start(self, ev, at):
+        if self.round_evaluated is None or at - self.round_evaluated > self.coll["limits"]["preflight_valid_ms"]:
+            return "preflight_stale"
+        return super()._operator_start(ev, at)
+
+
+class _AttemptAbortTimeoutOverwritesCancel(AttemptModel):
+    """Consumer bug (#24 item 10): an operator-cancelled attempt that ends at the abort deadline is recorded with
+    ATTEMPT_TIMEOUT instead of OPERATOR_CANCELLED."""
+
+    def _timers(self, at):
+        state, reason = self.state, self.reason
+        super()._timers(at)
+        if state == "ABORTING" and self.state == "ABORTED" and reason == self.cancel_reason:
+            self.reason = "ATTEMPT_TIMEOUT"
+
+
+def _round_answer_order(order):
+    """Consumer bug (#24 item 10, docs/collectives.md 4): StartPreflightRound checks its answers in another order."""
+    class Reordered(PreflightRoundModel):
+        def _queue(self, ev, at):
+            members = ev["members"]
+            holds = {"invalid_round": preflight_round_verdict(self.coll, members, {}).get("result") == "invalid_round",
+                     "plan_not_ready": any(self.plans.get(n) not in self.READY_PLANS for n in members),
+                     "ineligible": ev.get("eligible") is False,
+                     "refused_before": tuple(members) in self.refusals,
+                     "penalized": any(self.penalty_until.get(n, -1) > at for n in members),
+                     "backoff": any(self.backoff_until.get(n, -1) > at for n in members)}
+            first = next((a for a in order if holds[a]), None)
+            return first if first is not None else super()._queue(ev, at)
+    return Reordered
+
+
+class _RoundRestartRevivesEndedBackoff(PreflightRoundModel):
+    """Consumer bug (#20 item 2): a restart gives every node that ever had a backoff a full backoff again, also when
+    it had ended."""
+
+    def _restart(self, t):
+        super()._restart(t)
+        for n in getattr(self, "_had_backoff", set()):
+            self.backoff_until[n] = t + self.coll["limits"]["preflight_retry_backoff_ms"]
+
+    def apply(self, ev):
+        out = super().apply(ev)
+        self._had_backoff = getattr(self, "_had_backoff", set()) | set(self.backoff_until)
+        return out
+
+
+class _RoundRestartKeepsPenalty(PreflightRoundModel):
+    """Consumer bug (#20 item 2): a running penalty keeps its instant of the old clock over a restart."""
+
+    def _restart(self, t):
+        kept = dict(self.penalty_until)
+        super()._restart(t)
+        self.penalty_until = kept
+
+
+class _RoundRestartKeepsContradicted(PreflightRoundModel):
+    """Consumer bug (#20 item 2): contradicted failure reports keep their instants of the old clock over a restart."""
+
+    def _restart(self, t):
+        kept = copy.deepcopy(self.contradicted)
+        super()._restart(t)
+        self.contradicted = kept
+
+
+def _enum_number_count_inclusive(reference):
+    """Consumer bug (#20 item 10): an enum number equal to the count of values (one past the last) is accepted."""
+    def mutated(reg, msgs, enums, field, value, *args, **kwargs):
+        if "enum_number" in value:
+            msg, _, fname = field.partition(".")
+            ftype = next((t for f, t, _ in msgs.get(msg, []) if f == fname), None)
+            if ftype in enums and value["enum_number"] == len(enums[ftype]):
+                return "valid"
+        return reference(reg, msgs, enums, field, value, *args, **kwargs)
+    return mutated
+
+
+SELF_TEST_MUTATIONS += [
+    ("0.11 part 2 qa #24-10: max_remembered_request_ids 1023",
+     _operator_edit(lambda o: o["limits"].update(max_remembered_request_ids=1023)), "all"),
+    ("0.11 part 2 qa #24-10: max_remembered_request_ids 1025",
+     _operator_edit(lambda o: o["limits"].update(max_remembered_request_ids=1025)), "all"),
+    ("0.11 part 2 qa #24-10: a role or bounds rejection stored under its request_id",
+     _reference_set("operator_call_answers", _op_rejections_stored), "all"),
+    ("0.11 part 2 qa #20-12: EnqueueProfile looks the node up before the unhashable check",
+     _reference_set("RegistryModel", _RegistryNodeBeforeUnhashable), "all"),
+    ("0.11 part 2 qa #20-12: EnqueueProfile checks hashability before the caller role",
+     _reference_set("RegistryModel", _RegistryUnhashableBeforeRole), "all"),
+    ("0.11 part 2 qa #20-11: the first entry of a check reported twice wins",
+     _reference_set("RegistryModel", _RegistryDuplicateCheckFirstWins), "all"),
+    ("0.11 part 2 qa #20-2: a lease after a coordinator restart never ends without a heartbeat",
+     _reference_set("RegistryModel", _RegistryRestartLeaseOpenEnded), "all"),
+    ("0.11 part 2 qa #20 worker-3: the versions check ignores the Python version",
+     _reference_set("versions_check", _versions_compared_on(("image_digest", "torch_version", "torchvision_version"))),
+     "all"),
+    ("0.11 part 2 qa #20 worker-3: the versions check ignores the torchvision version",
+     _reference_set("versions_check", _versions_compared_on(("image_digest", "python_version", "torch_version"))),
+     "all"),
+    ("0.11 part 2 qa windows#32: the effective mode checked before the consent",
+     _reference_wrapped("wsl_networking_mode_verdict", _wsl_effective_before(False)), "all"),
+    ("0.11 part 2 qa windows#32: the effective mode checked right after the build check",
+     _reference_wrapped("wsl_networking_mode_verdict", _wsl_effective_before(True)), "all"),
+    ("0.11 part 2 qa windows#32: the WSL version compared as text",
+     _reference_wrapped("wsl_networking_mode_verdict", _wsl_version_as_text), "all"),
+    ("0.11 part 2 qa #24-10: CancelAttempt applied before a deadline at the same instant",
+     _reference_set("AttemptModel", _AttemptCancelBeforeTimers), "all"),
+    ("0.11 part 2 qa #24-10: StartAttempt checks the round's validity before the state",
+     _reference_set("AttemptModel", _AttemptStartValidityBeforeState), "all"),
+    ("0.11 part 2 qa #24-10: an operator cancel ending at the abort deadline recorded as ATTEMPT_TIMEOUT",
+     _reference_set("AttemptModel", _AttemptAbortTimeoutOverwritesCancel), "all"),
+    ("0.11 part 2 qa #24-10: OPERATOR_CANCELLED a retry reason needing a new round",
+     _coll_edit(lambda c: c["preflight_retry_reason_codes"].append("OPERATOR_CANCELLED")), "all"),
+    ("0.11 part 2 qa #24-10: StartPreflightRound ineligible before plan_not_ready",
+     _reference_set("PreflightRoundModel", _round_answer_order(
+         ["invalid_round", "ineligible", "plan_not_ready", "refused_before", "penalized", "backoff"])), "all"),
+    ("0.11 part 2 qa #24-10: StartPreflightRound refused_before before ineligible",
+     _reference_set("PreflightRoundModel", _round_answer_order(
+         ["invalid_round", "plan_not_ready", "refused_before", "ineligible", "penalized", "backoff"])), "all"),
+    ("0.11 part 2 qa #24-10: StartPreflightRound penalized before refused_before",
+     _reference_set("PreflightRoundModel", _round_answer_order(
+         ["invalid_round", "plan_not_ready", "ineligible", "penalized", "refused_before", "backoff"])), "all"),
+    ("0.11 part 2 qa #20-2: a restart revives an ended backoff",
+     _reference_set("PreflightRoundModel", _RoundRestartRevivesEndedBackoff), "all"),
+    ("0.11 part 2 qa #20-2: a running penalty keeps its old-clock end over a restart",
+     _reference_set("PreflightRoundModel", _RoundRestartKeepsPenalty), "all"),
+    ("0.11 part 2 qa #20-2: contradicted reports keep their old-clock instants over a restart",
+     _reference_set("PreflightRoundModel", _RoundRestartKeepsContradicted), "all"),
+    ("0.11 part 2 qa #20-10: an enum number one past the last value accepted",
+     _reference_wrapped("field_limit_verdict", _enum_number_count_inclusive), "all"),
 ]
 
 

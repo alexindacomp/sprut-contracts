@@ -1,14 +1,18 @@
 # Changelog
 
-## 0.11.0 — S2 owner decisions (sprut-contracts#24): mirrored networking, peer secret and HMAC, firewall check, address trust, preflight validity, round backoff and penalty
+## 0.11.0 — S2 owner decisions (sprut-contracts#24): mirrored networking, peer secret and HMAC, firewall check, address trust, preflight validity, round backoff and penalty, operator trigger and cancel; S1 registry rules (sprut-contracts#20)
 
 MINOR for the owner decisions of sprut-contracts#24 (comments of 2026-12-11
-and 2026-12-14), the follow-ups of sprut-contracts#26 and the contract gap
-of sprut-coordinator#19; tracking issue sprut-contracts#27. **Protobuf
-additions only** (`buf breaking` against v0.10.1 is clean). This section
-holds **Part 1 (collectives)**; Part 2 (operator trigger and cancel, #24
-item 10; the S1 registry items of sprut-contracts#20; worker question 2)
-is added to this release before the tag.
+and 2026-12-14), the S1 registry gaps of sprut-contracts#20, the
+follow-ups of sprut-contracts#26, the contract gap of
+sprut-coordinator#19 and the Windows mirrored gate of
+sprut-client-windows#32; tracking issue sprut-contracts#27. **Protobuf
+additions only** (`buf breaking` against v0.10.1 is clean). Part 1
+(collectives) and Part 2 (operator trigger and cancel, the #20 registry
+rules, the WSL version and effective-mode gate, Part 1 qa ride-alongs) are
+one release. With it **every item of sprut-contracts#24 (items 1-11 and the
+four v0.10.1 proposals) and of sprut-contracts#20 (items 1-13 and the three
+worker questions) is encoded.**
 
 ### Networking (#24 items 1-4, 6, 9)
 
@@ -126,11 +130,172 @@ is added to this release before the tag.
   `max_world_size`, preflight validity, backoff, penalty).
 - **Secured hub fallback** (item 7): out of S2 (doc).
 
+### Part 2: operator trigger and cancel (#24 item 10, sprut-coordinator#15, #17 CR-7)
+
+- New **`OperatorService`** (`proto/sprut/v1/operator.proto`, new file):
+  `EnqueueProfile`, `StartPreflightRound`, `PlanAttempt`, `StartAttempt`,
+  `CancelAttempt`, with request/response messages and the outcome enums
+  `EnqueueOutcome`, `PreflightQueueOutcome`, `PlanAttemptOutcome`,
+  `StartAttemptOutcome`, `CancelAttemptOutcome`. Caller role `operator` only
+  (a node certificate: PERMISSION_DENIED + AUTH_REJECTED, as on
+  `ListNodes`); a separate service so that no node-facing service carries a
+  mutating operator method. docs/node-registry.md section 11 (new).
+- New **`registry/operator.json`** (`schemas/operator.schema.json`): per RPC
+  caller, deadline `rpc_deadline_ms`, retry `idempotent`, idempotency
+  (`command_dedup` for EnqueueProfile, `stored_response` for the others);
+  the answers in check order; `cancel_reason_code`; the coordinator CLI
+  commands (`nodes list`, `profile enqueue`, `preflight start`, `attempt
+  plan`, `attempt start`, `attempt cancel`; thin wrappers, output owned by
+  the coordinator); `limits.max_remembered_request_ids` 1024; bounds
+  (`members` max 16, `rank0_node_id` UUID or empty, response ids empty
+  unless set).
+- **Idempotency**: every call carries a client `request_id`; a repeat with an
+  equal request (same RPC, every field equal) answers the stored first response (stored with the action,
+  durable), another request with that id is ALREADY_EXISTS +
+  REQUEST_ID_CONFLICT; role and bounds before the lookup; errors store
+  nothing. EnqueueProfile uses the S1 command dedup. Review round 1: every
+  operator action, timer and report on one attempt runs in one transaction
+  on the attempt record, the answer computed from the state it read
+  (SEC-5); every mutating operator call is recorded with the operator name
+  from the certificate SAN, the RPC, the request_id and the outcome (SEC-1).
+- New reason code **OPERATOR_CANCELLED** (windows + linux, exit 1, not
+  retryable): the attempt's reason and `AbortAttempt.reason_code` after
+  `CancelAttempt` (review round 1 CR-9: its text also fits a cancelled
+  PLANNED attempt, where no member got a command). Machine `attempt`: transition notes name the operator
+  start and cancel (no new state or transition).
+- **Hand-started only**: no automatic enqueue, round, plan, start, retry or
+  cancel. A failed round is retried only after its backoff (`backoff`
+  answer, never queued early). New round answer **`ineligible`** (the named
+  set fails eligibility), between `plan_not_ready` and `refused_before`.
+- **Attempts**: PlanAttempt answers `run_not_retryable`, `member_busy`,
+  `rank0_not_member`, `violation` (first coordinator rule of
+  `attempt_violations`), `planned`; StartAttempt `unknown_attempt`,
+  `not_planned`, `preflight_stale` (review round 1 CR-1: the round fails the
+  validity age rule at the start - older than `preflight_valid_ms`, or
+  evaluated before a coordinator restart; nothing changes; new enum value
+  `START_ATTEMPT_OUTCOME_PREFLIGHT_STALE` = 5; a PLANNED attempt still has no
+  deadline), `members_not_ready`, `started`; CancelAttempt
+  `unknown_attempt`, `already_ended`, `already_aborting` (first reason
+  kept), `cancelled` (PLANNED -> ABORTED without commands; PREPARING,
+  PREPARED, RUNNING -> ABORTING with AbortAttempt). docs/collectives.md 7.2.
+- References `operator_call_answers`, `plan_attempt_answer`,
+  `AttemptModel` events `operator_start`/`operator_cancel`,
+  `PreflightRoundModel` `eligible`; vectors
+  `test-vectors/operator/cases.json` (new,
+  `schemas/operator-vector.schema.json`; review round 1 CR-3: every call
+  names its `rpc`, and a repeat is equal only with the same RPC and every
+  field equal - case `same-request-id-other-rpc`), attempt scenarios
+  `operator-*` (review round 1: scenario field `round_evaluated_at_ms`,
+  `operator-start-at-valid-edge`, `operator-start-preflight-stale`,
+  `operator-start-stale-after-restart`),
+  round scenario `operator-round-ineligible`, request-limit cases
+  `operator-*`; node registry scenario `enqueue-check-order`.
+
+### Part 2: S1 registry rules (sprut-contracts#20, owner decision 2026-12-14 and the coordinator's conservative variants)
+
+- **Item 1, oversize message**: `RESOURCE_EXHAUSTED` is code only:
+  `rpc_errors[]` `message` null and new `error_detail` false (schema now
+  admits both for this row only). The library limits are the coordinator's
+  receive limit and a client's send and receive limits.
+- **Item 2, coordinator restart**: live records get a full lease from the
+  restart, running commands their full deadline, stored profiles are stale
+  (`age`) until re-measured; S2: an open round's deadline, an attempt state's
+  deadline, a running backoff and penalty restart in full, a round evaluated
+  before the restart is not valid (`preflight_stale`). Scenarios
+  `coordinator-restart-rebase`, `coordinator-restart-attempt-deadline`,
+  `coordinator-restart-round-timers`; freshness and attempt-plan vectors
+  with a null instant.
+- **Item 3, polling**: a running or outstanding command is handed out again
+  at most once per `command_poll_hold_ms`, otherwise the poll is held; one
+  open poll per node (an older held poll is answered empty); the agent waits
+  the rest of the hold after a redelivery-only or early empty answer.
+  References `coordinator_poll_answer`, `agent_poll_wait_ms`; new vectors
+  `test-vectors/node-registry/poll-pacing.json`
+  (`schemas/poll-pacing-vector.schema.json`).
+- **Items 4-6, TaskProfile** (as the coordinator implements them): new
+  `profile_reason_codes` in `registry/node-registry.json` (REJECTED adds
+  **INTEGRITY_MISMATCH**, worker question 2: a ProfileTask whose payload does
+  not match `Command.digest`, `benchmark_config_hash` = the digest; the
+  INTEGRITY_MISMATCH texts name that case); a pair outside the table, the
+  descriptive fields and `schema_version` are stored as reported (not
+  refused); freshness in `ListNodes` exposes a device, image or budget
+  mismatch.
+- **Item 7, current values in ListNodes**: the device only while listed
+  available, the budget's threads and RAM, the budget's VRAM for CUDA and 0
+  for CPU, the running image. Reference `list_nodes_current`,
+  `freshness.json` `list_nodes_cases`.
+- **Item 8**: an unavailable device with an empty reason code is listed in
+  `excluded_devices` with an empty reason (no bound violation). Reference
+  `device_exclusions`, `freshness.json` `exclusion_cases` (new, required).
+- **Item 9**: FAILED and REJECTED profiles are listed with `fresh` false.
+- **Item 10**: an enum number that is not a value of its enum is
+  INVALID_ARGUMENT (request-limit cases with `enum_number`).
+- **Item 11**: a preflight check reported twice passes only if every entry
+  passes (scenario `preflight-duplicate-check-fails-closed`).
+- **Item 12**: enqueue check order: role, un-hashable task
+  (INVALID_ARGUMENT before any lookup), unknown node, known request_id,
+  other bounds, node state (scenario `enqueue-check-order`).
+- **Item 13**: uint64 fields outside ProfileTask keep their full typed range
+  (the coordinator accepts it today; no cap).
+- **Worker question 3**: an accepted worker with an empty torch or
+  torchvision version is invalid configuration (the coordinator refuses to
+  start), so a worker without torch never passes `versions`. Reference
+  `versions_check`, new vectors `test-vectors/node-registry/versions-check.json`
+  (`schemas/versions-check-vector.schema.json`).
+
+### Part 2: Windows mirrored gate (sprut-client-windows#32, Part 1 review CR-5)
+
+- Node mode also needs **WSL 2.0.0** (`engine_wsl2`
+  `mirrored_min_wsl_version`); an older or unknown WSL version is the
+  existing **WSL_OUTDATED**, checked after the Windows build and before the
+  consent (node mode only: single mode is unaffected, the probe stays
+  WSL2_READY and a ready WSL is reused; the update is offered only when the
+  user chooses node mode; an unparseable version counts as outdated; review
+  round 1 CR-5). Before **every** node-mode worker start (review round 1
+  CR-2: not only after a `restart_wsl` of this plan - mirrored may be in
+  `.wslconfig` while the VM still runs NAT) the client checks the effective
+  networking mode; `nat`, `unknown` or not read is
+  **WSL_MIRRORED_UNSUPPORTED** (`not_effective`) instead of a NetworkPlan
+  the coordinator would refuse. WSL_MIRRORED_UNSUPPORTED
+  texts name both causes. Vectors: `wsl_version` (required) and
+  `effective_mode` in `networking_mode_cases`, the 1.2.5 / 2.0.0 boundary,
+  build-first order, effective `nat`/`unknown`/`mirrored`; review round 1:
+  `stage` (`plan`, default, has no effective mode; `worker_start`) and the
+  informative `restarted_in_plan`, cases
+  `node-mode-effective-nat-without-restart`,
+  `node-mode-effective-not-read-at-worker-start`.
+  docs/wsl-resources.md section 3 rules 2a and 3a.
+
+### Part 2: Part 1 qa ride-alongs
+
+- QA-1: `AttemptModel` resets the refusal markers for every event (no
+  KeyError after a refused report followed by another event).
+- QA-2 / QR-4: the penalty window is open at its far end: a contradicted
+  round exactly `probe_penalty_window_ms` (3 600 000 ms) before does not
+  count (scenario `qa-penalty-window-exact-edge`).
+- QA-3: a superseded member's already recorded report answers `duplicate`
+  (duplicate before stale; scenario `qa-superseded-duplicate-before-stale`).
+- QR-1: a probe reply naming the right round and node with more or fewer
+  than five tokens is `auth_failed` (doc).
+
+### Provisional values
+
+Starting values, to be tuned on real PCs (owner decision #24 item 11):
+the `registry/collectives.json` `provisional` list of Part 1 (probe
+2 s/answer and 30 s/round, TCPStore 30 s, process-group init 60 s,
+collective 60 s, kill 30 s, prepare 120 s, run 600 s, `max_world_size` 16,
+preflight validity 10 min, backoff 60 s, penalty 3 contradicted rounds in
+1 h -> 1 h). Part 2 adds the developer value
+`registry/operator.json` `limits.max_remembered_request_ids` 1024; the poll
+pacing reuses `command_poll_hold_ms` (15 s).
+
 ### Tooling
 
 - `tools/validate.py --self-test` runs its mutations in a process pool
-  (`os.cpu_count()`, fork, results in list order; stdlib only); 679
-  mutations. CI validate job `timeout-minutes: 10` (sprut-contracts#26).
+  (`os.cpu_count()`, fork, results in list order; stdlib only). Final
+  counts: validate 3840 checks (was 3128), 82 reason codes (was 79), 7 state
+  machines; self-test 787 mutations (was 598), about 100 s on 6 CPUs. CI
+  validate job `timeout-minutes: 10` (sprut-contracts#26).
 
 ### Mirror
 
@@ -146,12 +311,42 @@ superseded during the round. Preflight: `preflight_stale` (monotonic age <= 6000
 of the round, retry after the listed reasons needs a round evaluated after
 the attempt end); superseded member handling; backoff/penalty with the
 registry values and the queue answer order `invalid_round`,
-`plan_not_ready`, `refused_before`, `penalized`, `backoff`, `queued`;
-`auth_failed` is a failed outcome. Attempts: digest compared on every
+`plan_not_ready`, `ineligible` (Part 2), `refused_before`, `penalized`,
+`backoff`, `queued`; `auth_failed` is a failed outcome. Attempts: digest compared on every
 status (INVALID_ARGUMENT except PREPARED), empty-digest ABORTED after a boot
 change; rank 0 default on the coordinator's PC. Bounds as received: skip
 absent singular messages. Replay the new and changed vectors (the plan
 hashes of PROPOSED NetworkPlan vectors changed).
+Part 2: serve `OperatorService` (operator role only, checked before the
+request is read; mTLS as for ListNodes), with the answers in the order of
+`registry/operator.json`, the stored first response per request_id (in the
+action's transaction, cap 1024, role and bounds before the lookup, errors not
+stored) and the operator bounds; EnqueueProfile replaces the internal
+enqueue (today called only from tests) with the check order of `enqueue-check-order`;
+CancelAttempt with OPERATOR_CANCELLED per state (PLANNED -> ABORTED, others
+-> ABORTING, ABORTING/ended unchanged); StartAttempt only for PLANNED with
+ready members and, checked between them, a still valid round (review round
+1 CR-1: age <= `preflight_valid_ms` on the monotonic clock, exactly 600000
+ms still valid, a round evaluated before a restart never; else
+`preflight_stale`, nothing changes; no PLANNED deadline); a repeat equal only
+with the same RPC and every field (CR-3); every operator action, timer and
+report on one attempt in one transaction on the attempt record (SEC-5);
+record the operator name from the certificate SAN with the RPC, request_id
+and outcome of every mutating call (SEC-1); PlanAttempt answer order; round answer `ineligible`; no
+automatic action. CLI commands `nodes list`, `profile enqueue`, `preflight
+start`, `attempt plan`, `attempt start`, `attempt cancel` as thin wrappers
+(new request_id per invocation, retries reuse it). #20: RESOURCE_EXHAUSTED
+code only (no fixed text, no detail); restart rebases leases, command,
+round and attempt deadlines, running backoffs and penalties (contradicted
+reports in the window at the restart), profiles stale, rounds evaluated
+before the restart not valid; poll pacing (redeliver at most once per hold,
+one open poll per node); enum numbers outside the enum INVALID_ARGUMENT;
+duplicate preflight check fails closed; `excluded_devices` keeps an empty
+reason; FAILED/REJECTED `fresh` false; uint64 full range (no change);
+`accepted_workers` with empty torch versions refused at start (no change).
+Replay `operator/cases.json`, `poll-pacing.json`, `versions-check.json`,
+the new freshness cases and the new node-registry, attempt and round
+scenarios.
 
 **sprut-worker (Python agent and trainer).** Report `firewall` from the host
 client's configuration. Probe protocol version 2 (fresh nonce per try,
@@ -164,12 +359,29 @@ Compute `hello_digest` over the hello without `mac`. Pass the
 secret to the trainer over the local channel only. Rank 0 refuses a foreign
 rendezvous. Clamp the heartbeat interval with the registry values. Bind the
 TCPStore to the advertised host address.
+Part 2: poll pacing (one open poll; after a redelivery-only or early empty
+answer wait until `command_poll_hold_ms` after the poll started; after an
+error the retry backoff; never a tight loop); a ProfileTask whose payload
+does not match its digest is REJECTED INTEGRITY_MISMATCH with
+`benchmark_config_hash` = `Command.digest` (as today); TaskProfile reason
+codes per `profile_reason_codes`; copy the descriptive fields from the
+delivered task and the capabilities; always give an `unavailable_reason_code`;
+treat AbortAttempt with OPERATOR_CANCELLED like any abort; on a coordinator
+restart keep heartbeating (LEASE_EXPIRED -> register again). Set the gRPC
+send and receive limits to `max_message_bytes`; on RESOURCE_EXHAUSTED
+never expect a fixed text or an RpcErrorDetail (review round 1 CR-4). The
+worker image needs torch to pass `versions` (sprut-worker#5). Replay
+`poll-pacing.json` `agent_cases`.
 
 **sprut-client-linux (Go).** Check the host firewall rules for the TCPStore
 port, the probe port and the Gloo range (scoped to `allowed_prefixes`, no
 public interface) and hand the result to the worker start configuration;
 change no rule. Use the host network; record the OS ephemeral range as is.
 Render PEER_AUTH_FAILED (new reason code, all texts in the registry).
+Part 2: render OPERATOR_CANCELLED and the new INTEGRITY_MISMATCH texts
+(registry); nothing else changes for the Linux client (the operator
+service is the coordinator's; the RESOURCE_EXHAUSTED rule applies to any
+gRPC client: do not expect a fixed text or a detail).
 
 **sprut-client-windows (Java).** Node mode: require build >= 22621
 (WSL_MIRRORED_UNSUPPORTED otherwise, single mode unaffected); ask for and
@@ -179,6 +391,19 @@ through `write_wslconfig` and restart WSL with confirmation; leaving node
 mode only offers to restore `nat`. Check the Windows firewall rules of the
 training ports and hand the result to the worker; change no rule. Render
 PEER_AUTH_FAILED and WSL_MIRRORED_UNSUPPORTED.
+Part 2 (sprut-client-windows#32): node mode needs WSL >= 2.0.0
+(`mirrored_min_wsl_version`, from `wsl --version`; unknown counts as
+older, so does an unparseable version): WSL_OUTDATED with the WSL update
+offered only when the user chooses node mode, checked after the build and
+before the consent; single mode is unaffected (probe WSL2_READY, a ready WSL
+reused). Before every node-mode worker start (not only after `restart_wsl`)
+read the effective networking mode in the Sprut distro and do not start the
+worker unless it is `mirrored` (`nat`, unreadable or not read:
+WSL_MIRRORED_UNSUPPORTED; review round 1 CR-2, CR-5). Render
+OPERATOR_CANCELLED and the changed WSL_MIRRORED_UNSUPPORTED and
+INTEGRITY_MISMATCH texts (and the corrected OPERATOR_CANCELLED text, CR-9).
+Replay `networking_mode_cases` (new required `wsl_version`, optional
+`effective_mode`, `stage`, `restarted_in_plan`).
 
 ## 0.10.1 — S2 contract gaps: kind and digest bounds, COMPLETED in PREPARED, IPv4-mapped addresses, per-row counts, preflight round model, report delivery binding
 

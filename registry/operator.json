@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "spec_refs": ["03-CONTRACTS 3", "03-CONTRACTS 4", "08-STAGE-1-DISCOVERY", "09-STAGE-2-COLLECTIVES", "sprut-contracts#24 item 10", "sprut-contracts#20", "sprut-coordinator#15", "sprut-coordinator#17 CR-7", "sprut-contracts docs/node-registry.md 11"],
+  "limits": {
+    "max_remembered_request_ids": 1024
+  },
+  "cancel_reason_code": "OPERATOR_CANCELLED",
+  "rpcs": [
+    {"name": "EnqueueProfile", "caller": "operator", "deadline": "rpc_deadline_ms", "retry": "idempotent", "idempotency": "command_dedup"},
+    {"name": "StartPreflightRound", "caller": "operator", "deadline": "rpc_deadline_ms", "retry": "idempotent", "idempotency": "stored_response"},
+    {"name": "PlanAttempt", "caller": "operator", "deadline": "rpc_deadline_ms", "retry": "idempotent", "idempotency": "stored_response"},
+    {"name": "StartAttempt", "caller": "operator", "deadline": "rpc_deadline_ms", "retry": "idempotent", "idempotency": "stored_response"},
+    {"name": "CancelAttempt", "caller": "operator", "deadline": "rpc_deadline_ms", "retry": "idempotent", "idempotency": "stored_response"}
+  ],
+  "answers": {
+    "EnqueueProfile": ["refused", "duplicate", "queued"],
+    "StartPreflightRound": ["invalid_round", "plan_not_ready", "ineligible", "refused_before", "penalized", "backoff", "queued"],
+    "PlanAttempt": ["run_not_retryable", "member_busy", "rank0_not_member", "violation", "planned"],
+    "StartAttempt": ["unknown_attempt", "not_planned", "preflight_stale", "members_not_ready", "started"],
+    "CancelAttempt": ["unknown_attempt", "already_ended", "already_aborting", "cancelled"]
+  },
+  "cli": {
+    "program": "sprut-coordinator",
+    "description": "Thin wrappers of the operator RPCs (docs/node-registry.md 11): each command dials the coordinator's gRPC endpoint over mTLS with an operator certificate, sends one request with a new request_id per invocation (its automatic retries reuse it), and prints the answer. The text and any machine-readable output of these commands are the coordinator's own; this repository defines no CLI output schema for the coordinator.",
+    "commands": [
+      {"command": "nodes list", "rpc": "ListNodes"},
+      {"command": "profile enqueue", "rpc": "EnqueueProfile"},
+      {"command": "preflight start", "rpc": "StartPreflightRound"},
+      {"command": "attempt plan", "rpc": "PlanAttempt"},
+      {"command": "attempt start", "rpc": "StartAttempt"},
+      {"command": "attempt cancel", "rpc": "CancelAttempt"}
+    ]
+  },
+  "bounds": {
+    "formats": {
+      "rank0_node_id": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "fields": [
+      {"field": "StartPreflightRoundRequest.members", "max_items": 16},
+      {"field": "PlanAttemptRequest.rank0_node_id", "empty_allowed": true},
+      {"field": "StartPreflightRoundResponse.round_id", "empty_allowed": true},
+      {"field": "PlanAttemptResponse.plan_digest", "empty_allowed": true}
+    ]
+  }
+}

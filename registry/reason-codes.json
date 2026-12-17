@@ -276,14 +276,14 @@
     {
       "code": "INTEGRITY_MISMATCH",
       "description": {
-        "ru": "Контрольная сумма или подпись загруженного файла не совпадает с ожидаемой; файл не используется.",
-        "en": "The checksum or signature of a downloaded file does not match the expected one; the file is not used.",
-        "uk": "Контрольна сума або підпис завантаженого файлу не збігається з очікуваними; файл не використовується."
+        "ru": "Контрольная сумма или подпись загруженного файла не совпадает с ожидаемой; файл не используется. Также: содержимое команды координатора не совпадает с её digest; команда не выполняется.",
+        "en": "The checksum or signature of a downloaded file does not match the expected one; the file is not used. Also: the payload of a coordinator command does not match its digest; the command is not run.",
+        "uk": "Контрольна сума або підпис завантаженого файлу не збігається з очікуваними; файл не використовується. Також: вміст команди координатора не збігається з її digest; команда не виконується."
       },
       "next_action": {
-        "ru": "Повторите загрузку. Если ошибка повторяется, источник может быть повреждён или подменён — сообщите о проблеме.",
-        "en": "Retry the download. If it fails again, the source may be corrupted or tampered with; report the problem.",
-        "uk": "Повторіть завантаження. Якщо помилка повторюється, джерело може бути пошкоджене або підмінене — повідомте про проблему."
+        "ru": "Повторите загрузку. Если ошибка повторяется, источник может быть повреждён или подменён — сообщите о проблеме. Для команды координатора сравните версии координатора и worker.",
+        "en": "Retry the download. If it fails again, the source may be corrupted or tampered with; report the problem. For a coordinator command, compare the coordinator and worker versions.",
+        "uk": "Повторіть завантаження. Якщо помилка повторюється, джерело може бути пошкоджене або підмінене — повідомте про проблему. Для команди координатора порівняйте версії координатора та worker."
       },
       "retryable": true,
       "cli_exit_code": 1,
@@ -1365,19 +1365,36 @@
     {
       "code": "WSL_MIRRORED_UNSUPPORTED",
       "description": {
-        "ru": "Эта сборка Windows не поддерживает зеркальный сетевой режим WSL (нужна Windows 11 22H2, сборка 22621, или новее), поэтому режим узла сети недоступен. Одиночный режим работает.",
-        "en": "This Windows build does not support WSL mirrored networking (Windows 11 22H2, build 22621, or later is required), so network node mode is unavailable. Single mode works.",
-        "uk": "Ця збірка Windows не підтримує дзеркальний мережевий режим WSL (потрібна Windows 11 22H2, збірка 22621, або новіша), тому режим вузла мережі недоступний. Одиночний режим працює."
+        "ru": "Зеркальный сетевой режим WSL на этом компьютере недоступен: сборка Windows его не поддерживает (нужна Windows 11 22H2, сборка 22621, или новее) или после перезапуска WSL фактический режим остался не зеркальным. Режим узла сети недоступен. Одиночный режим работает.",
+        "en": "WSL mirrored networking is not available on this computer: the Windows build does not support it (Windows 11 22H2, build 22621, or later is required), or after the WSL restart the effective mode is still not mirrored. Network node mode is unavailable. Single mode works.",
+        "uk": "Дзеркальний мережевий режим WSL на цьому комп’ютері недоступний: збірка Windows його не підтримує (потрібна Windows 11 22H2, збірка 22621, або новіша) або після перезапуску WSL фактичний режим залишився не дзеркальним. Режим вузла мережі недоступний. Одиночний режим працює."
       },
       "next_action": {
-        "ru": "Обновите Windows до Windows 11 22H2 или новее, чтобы использовать режим узла; одиночный режим можно использовать без изменений.",
-        "en": "Update Windows to Windows 11 22H2 or later to use node mode; single mode can be used as it is.",
-        "uk": "Оновіть Windows до Windows 11 22H2 або новішої, щоб використовувати режим вузла; одиночний режим можна використовувати без змін."
+        "ru": "Обновите Windows до Windows 11 22H2 или новее, чтобы использовать режим узла. Если сборка уже новее, проверьте, не отключают ли зеркальный режим политика или другая программа, и повторите проверку режима узла. Одиночный режим можно использовать без изменений.",
+        "en": "Update Windows to Windows 11 22H2 or later to use node mode. If the build is already newer, check whether a policy or another program disables mirrored networking, then run the node mode check again. Single mode can be used as it is.",
+        "uk": "Оновіть Windows до Windows 11 22H2 або новішої, щоб використовувати режим вузла. Якщо збірка вже новіша, перевірте, чи не вимикають дзеркальний режим політика або інша програма, і повторіть перевірку режиму вузла. Одиночний режим можна використовувати без змін."
       },
       "retryable": false,
       "cli_exit_code": 1,
       "platforms": ["windows"],
-      "spec_refs": ["CR01", "Q14", "sprut-contracts#24", "sprut-contracts docs/wsl-resources.md"]
+      "spec_refs": ["CR01", "Q14", "sprut-contracts#24", "sprut-client-windows#32", "sprut-contracts docs/wsl-resources.md"]
+    },
+    {
+      "code": "OPERATOR_CANCELLED",
+      "description": {
+        "ru": "Оператор сети отменил попытку вручную. Если попытка уже была запущена, она прервана на всех участниках; запланированная, но не запущенная попытка завершена без команд участникам.",
+        "en": "The network operator cancelled the attempt by hand. A started attempt was aborted on every member; a planned attempt that had not started ended without any command to the members.",
+        "uk": "Оператор мережі скасував спробу вручну. Якщо спробу вже було запущено, її перервано на всіх учасниках; запланована, але не запущена спроба завершена без команд учасникам."
+      },
+      "next_action": {
+        "ru": "Действий на узле не требуется; новую попытку начинает оператор.",
+        "en": "No action is needed on the node; the operator starts a new attempt.",
+        "uk": "Дій на вузлі не потрібно; нову спробу починає оператор."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["09-STAGE-2-COLLECTIVES", "sprut-contracts#24 item 10", "sprut-contracts docs/collectives.md", "sprut-contracts docs/node-registry.md"]
     }
   ]
 }

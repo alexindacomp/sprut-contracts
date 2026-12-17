@@ -713,6 +713,186 @@
    },
    "context": "list_nodes",
    "expected": "valid"
+  },
+  {
+   "name": "task-profile-status-unknown-enum-number",
+   "note": "0.11.0 (sprut-contracts#20 item 10): an enum number that is not a value of ProfileStatus (an open-enum unknown value) is INVALID_ARGUMENT, like UNSPECIFIED.",
+   "field": "TaskProfile.status",
+   "value": {
+    "enum_number": 7
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "task-profile-status-zero-number",
+   "note": "0.11.0 (#20 item 10): number 0 is UNSPECIFIED.",
+   "field": "TaskProfile.status",
+   "value": {
+    "enum_number": 0
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "profile-task-device-type-known-number",
+   "note": "0.11.0 (#20 item 10): 2 is DEVICE_TYPE_CUDA.",
+   "field": "ProfileTask.device_type",
+   "value": {
+    "enum_number": 2
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "network-plan-wsl-mode-zero-number-allowed",
+   "note": "0.11.0 (#20 item 10): 0 (UNSPECIFIED) where unspecified_allowed holds (Linux).",
+   "field": "NetworkPlan.wsl_networking_mode",
+   "value": {
+    "enum_number": 0
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "network-plan-wsl-mode-unknown-number",
+   "note": "0.11.0 (#20 item 10): unspecified_allowed admits 0, never an unknown number.",
+   "field": "NetworkPlan.wsl_networking_mode",
+   "value": {
+    "enum_number": 9
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "heartbeat-sequence-full-uint64-range",
+   "note": "0.11.0 (sprut-contracts#20 item 13): uint64 fields outside ProfileTask are as typed; the coordinator accepts the full range (a node that sends a huge sequence only locks its own heartbeat until a new boot).",
+   "field": "HeartbeatRequest.sequence",
+   "value": {
+    "integer": 18446744073709551615
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "failed-seq-full-uint64-range",
+   "note": "0.11.0 (#20 item 13): as typed, not capped at max_safe_integer.",
+   "field": "ReportAttemptRequest.failed_seq",
+   "value": {
+    "integer": 9007199254740992
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "operator-members-at-limit",
+   "note": "0.11.0 (#24 item 10): StartPreflightRoundRequest.members max_world_size (16).",
+   "field": "StartPreflightRoundRequest.members",
+   "value": {
+    "items": 16
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "operator-members-above-limit",
+   "note": "0.11.0 (#24 item 10).",
+   "field": "StartPreflightRoundRequest.members",
+   "value": {
+    "items": 17
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "operator-rank0-empty-allowed",
+   "note": "0.11.0 (#24 item 10): empty rank0_node_id means the coordinator's default.",
+   "field": "PlanAttemptRequest.rank0_node_id",
+   "value": {
+    "string": ""
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "operator-rank0-uuid",
+   "note": "0.11.0 (#24 item 10).",
+   "field": "PlanAttemptRequest.rank0_node_id",
+   "value": {
+    "string": "a1b2c3d4-0000-4000-8000-00000000000a"
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "operator-rank0-not-uuid",
+   "note": "0.11.0 (#24 item 10): bounds.formats.rank0_node_id (canonical lowercase UUID).",
+   "field": "PlanAttemptRequest.rank0_node_id",
+   "value": {
+    "string": "rank0"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "operator-round-id-empty-in-response",
+   "note": "0.11.0 (#24 item 10): round_id is empty unless the round was queued.",
+   "field": "StartPreflightRoundResponse.round_id",
+   "value": {
+    "string": ""
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "operator-round-id-not-uuid-in-response",
+   "note": "0.11.0 (#24 item 10).",
+   "field": "StartPreflightRoundResponse.round_id",
+   "value": {
+    "string": "round-1"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "operator-plan-digest-empty-in-response",
+   "note": "0.11.0 (#24 item 10): plan_digest is empty unless the attempt was planned.",
+   "field": "PlanAttemptResponse.plan_digest",
+   "value": {
+    "string": ""
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "operator-plan-digest-not-hex-in-response",
+   "note": "0.11.0 (#24 item 10).",
+   "field": "PlanAttemptResponse.plan_digest",
+   "value": {
+    "string": "ABC"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "operator-request-id-invalid",
+   "note": "0.11.0 (#24 item 10): the operator request_id has bounds.formats.request_id.",
+   "field": "CancelAttemptRequest.request_id",
+   "value": {
+    "string": "-starts-with-dash"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "operator-attempt-id-invalid",
+   "note": "0.11.0 (#24 item 10).",
+   "field": "StartAttemptRequest.attempt_id",
+   "value": {
+    "string": "ABC"
+   },
+   "expected": "invalid"
+  },
+  {
+   "name": "qa-task-profile-status-last-known-number",
+   "note": "0.11.0 Part 2 qa (sprut-contracts#20 item 10): 4 is PROFILE_STATUS_REJECTED, the last value of ProfileStatus (numbered 0..4): valid.",
+   "field": "TaskProfile.status",
+   "value": {
+    "enum_number": 4
+   },
+   "expected": "valid"
+  },
+  {
+   "name": "qa-task-profile-status-first-unknown-number",
+   "note": "0.11.0 Part 2 qa (#20 item 10): 5 is one past the last value of ProfileStatus: an unknown number, INVALID_ARGUMENT (a check against the count of values rather than the highest number would accept it).",
+   "field": "TaskProfile.status",
+   "value": {
+    "enum_number": 5
+   },
+   "expected": "invalid"
   }
  ]
 }

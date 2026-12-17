@@ -69,6 +69,12 @@
       {"field": "PreflightCheck.detail", "max_bytes": 1024, "max_code_points": 256}
     ]
   },
+  "profile_reason_codes": {
+    "ok": [],
+    "unstable": [],
+    "failed": ["BENCHMARK_FAILED", "MEMORY_BUDGET"],
+    "rejected": ["VERSION_MISMATCH", "DATA_HASH_MISMATCH", "MEMORY_BUDGET", "DEVICE_UNAVAILABLE", "INTEGRITY_MISMATCH"]
+  },
   "device_types": ["cpu", "cuda"],
   "device_policies": ["auto", "cpu", "cuda"],
   "preflight_checks": [
@@ -104,10 +110,10 @@
     {"reason_code": "LEASE_EXPIRED", "grpc_code": "FAILED_PRECONDITION", "message": "no live registration",
      "when": "A node-scoped call that needs a registration of this node_id and boot_id when there is none: no record, another boot_id, or a state the call does not accept (docs/node-registry.md 5: Heartbeat, PollCommands and ReportProfile need a live record; ReportPreflight and DrainNode also accept REJECTED; LeaveNode accepts any state)."},
     {"reason_code": "REQUEST_ID_CONFLICT", "grpc_code": "ALREADY_EXISTS", "message": "request id conflict",
-     "when": "A request_id that is already known for this node with another digest."},
+     "when": "A request_id that is already known for this node with another digest; 0.11.0 (OperatorService, docs/node-registry.md 11): an operator request_id already remembered with another request (EnqueueProfile: the node's command request_id with another digest)."},
     {"reason_code": null, "grpc_code": "INVALID_ARGUMENT", "message": "invalid request",
-     "when": "A malformed request: a field outside bounds (counts, string bytes, code points, text_pattern, formats, integers above max_safe_integer in a digest form, an UNSPECIFIED enum, ProfileTask ranges), a report for a command never delivered to this node, a COMPLETED attempt report without a SmokeResult that passes (docs/collectives.md 6.3), fewer measured samples than min_measured_iterations in an ok or unstable profile."},
-    {"reason_code": null, "grpc_code": "RESOURCE_EXHAUSTED", "message": "message too large",
-     "when": "A message above limits.max_message_bytes."}
+     "when": "A malformed request: a field outside bounds (counts, string bytes, code points, text_pattern, formats, integers above max_safe_integer in a digest form, an UNSPECIFIED enum or (0.11.0, sprut-contracts#20 item 10) an enum number that is not a value of its enum, ProfileTask ranges), a report for a command never delivered to this node, a COMPLETED attempt report without a SmokeResult that passes (docs/collectives.md 6.3), fewer measured samples than min_measured_iterations in an ok or unstable profile."},
+    {"reason_code": null, "grpc_code": "RESOURCE_EXHAUSTED", "message": null, "error_detail": false,
+     "when": "A message above limits.max_message_bytes (0.11.0, sprut-contracts#20 item 1): the gRPC library of the receiver rejects it before any interceptor or codec (the coordinator's server receive limit, a client's send and receive limits, all set to max_message_bytes), with its own status text and no RpcErrorDetail. Only the code is normative: no fixed message, no detail; a receiver never parses the text."}
   ]
 }

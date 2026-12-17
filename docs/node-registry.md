@@ -12,7 +12,9 @@ liveness, preflight, task profiling and the read-only snapshot
 | `proto/sprut/v1/common.proto` | `RpcErrorDetail` (reason code of a rejected call) |
 | `registry/node-registry.json` | Limits and timing, identity rule parameters (node and operator role), profiling parameters, request bounds and retention caps (`bounds`), device types and policies, ordered preflight checks with who evaluates each, caller role, deadline and retry class per RPC, gRPC status and fixed message per rejection |
 | `registry/state-machines.json` | Machine `node_registry` (coordinator record) with `client_view` onto `node_status` (CF42) |
-| `registry/reason-codes.json` | New: LEASE_EXPIRED, BENCHMARK_FAILED, REQUEST_ID_CONFLICT; reused: AUTH_REJECTED, VERSION_MISMATCH, MEMORY_BUDGET, DEVICE_UNAVAILABLE, CUDA_UNAVAILABLE, PEER_UNREACHABLE, DATA_HASH_MISMATCH, PROFILE_EXPIRED |
+| `registry/reason-codes.json` | New: LEASE_EXPIRED, BENCHMARK_FAILED, REQUEST_ID_CONFLICT; reused: AUTH_REJECTED, VERSION_MISMATCH, MEMORY_BUDGET, DEVICE_UNAVAILABLE, CUDA_UNAVAILABLE, PEER_UNREACHABLE, DATA_HASH_MISMATCH, PROFILE_EXPIRED; 0.11.0: INTEGRITY_MISMATCH for a REJECTED profile (section 7), OPERATOR_CANCELLED (section 11) |
+| `proto/sprut/v1/operator.proto` | 0.11.0: `OperatorService`, the hand-started operator actions (section 11) |
+| `registry/operator.json` | 0.11.0: caller role, deadline, retry class and idempotency per operator RPC, the answers of each RPC in check order, the cancel reason code, the coordinator CLI commands, the retention cap of operator request_ids and the bounds of `operator.proto` |
 
 Implementations read the numbers from `registry/node-registry.json`; they
 are repeated below only for reading. All durations of the coordinator are
@@ -40,8 +42,10 @@ role is refused (section 2 rule 5).
   (section 2 rule 1).
 - The **operator** (role `operator`) admits nodes: issues each node
   certificate from the cluster CA and assigns its node_id. With an operator
-  certificate it calls `ListNodes` (coordinator CLI, automation); it never
-  calls a node-scoped RPC.
+  certificate it calls `ListNodes` and, from 0.11.0, the RPCs of
+  `OperatorService` (section 11: enqueue a ProfileTask, start a preflight
+  round, plan, start and cancel an attempt), through the coordinator CLI; it
+  never calls a node-scoped RPC.
 - The **coordinator** (`sprut-coordinator`, Go, on the Linux node of rank 0)
   keeps one record per node_id in SQLite and evaluates every rule of this
   document, including the `versions` preflight check (section 5).
@@ -83,8 +87,9 @@ the chain, the identity rule (reference `identity_verdict`, vectors
    overwritten (T12). A refused call (any error) pins nothing. Operator
    certificates are not pinned.
 5. Rejections: no usable identity -> `UNAUTHENTICATED`; a role that is not
-   the RPC's caller role (a node certificate on `ListNodes`, an operator
-   certificate on a node-scoped RPC), another node_id in the request than in
+   the RPC's caller role (a node certificate on `ListNodes` or on any
+   `OperatorService` RPC, an operator certificate on a node-scoped RPC),
+   another node_id in the request than in
    the certificate, or a pinned fingerprint mismatch -> `PERMISSION_DENIED`;
    all with reason code AUTH_REJECTED. A refused call changes nothing.
    Both share one fixed status message; the distinct gRPC code still tells a
@@ -99,7 +104,8 @@ the chain, the identity rule (reference `identity_verdict`, vectors
    certificate. Until then the new certificate is rejected by rule 4.
 8. `ListNodes` needs an operator certificate whose chain verifies against
    the cluster CA; it is not bound to a node_id. It returns no secrets (no
-   keys, no certificates; fingerprints are public values).
+   keys, no certificates; fingerprints are public values). The same rule
+   holds for every `OperatorService` RPC (0.11.0, section 11).
 
 9. **Certificate assumptions (0.9.0, sprut-contracts#19; no behaviour
    change).** S1 assumes one active certificate per node_id, issued by the
@@ -107,7 +113,8 @@ the chain, the identity rule (reference `identity_verdict`, vectors
    path (remove the pin, drop the record and its remembered request_ids) is
    needed before S2. Node certificates should have a short lifetime
    (`notAfter`). Operator certificates have no revocation and no per-operator
-   scope in S1 (every operator may call `ListNodes`); they rely on a short
+   scope in S1 (every operator may call `ListNodes` and, from 0.11.0, every
+   `OperatorService` RPC); they rely on a short
    `notAfter` alone. Issuance rule: the CA never puts a `urn:sprut:operator:`
    URI SAN on a certificate meant for a node, nor a `urn:sprut:node:` URI SAN
    on an operator certificate (rule 1 already refuses a certificate with
@@ -138,14 +145,23 @@ mount); short-lived node certificates are to be considered in S2.
   | AUTH_REJECTED | PERMISSION_DENIED | the certificate's role is not the RPC's caller role; request names another node_id; pinned fingerprint differs |
   | VERSION_MISMATCH | FAILED_PRECONDITION | `RegisterNode` with an unsupported `NodeCapabilities.schema_version`; nothing is stored |
   | LEASE_EXPIRED | FAILED_PRECONDITION | a call that needs a registration of this node_id and boot_id when there is none, or in a state the call does not accept (section 5) |
-  | REQUEST_ID_CONFLICT | ALREADY_EXISTS | a known request_id with another digest |
-  | (none) | INVALID_ARGUMENT | malformed request: a field outside the bounds below, a report for a command never delivered to this node, a COMPLETED attempt report without a passing SmokeResult (docs/collectives.md 6.3), too few samples in an OK/UNSTABLE profile (section 7) |
-  | (none) | RESOURCE_EXHAUSTED | a message above `max_message_bytes` |
+  | REQUEST_ID_CONFLICT | ALREADY_EXISTS | a known request_id with another digest; 0.11.0: an operator request_id remembered with another request (section 11) |
+  | (none) | INVALID_ARGUMENT | malformed request: a field outside the bounds below (0.11.0: also an enum number that is not a value of its enum), a report for a command never delivered to this node, a COMPLETED attempt report without a passing SmokeResult (docs/collectives.md 6.3), too few samples in an OK/UNSTABLE profile (section 7) |
+  | (none) | RESOURCE_EXHAUSTED | a message above `max_message_bytes`; code only (below) |
 
   The status message is the fixed text of `rpc_errors[].message`; it never
   echoes request data. A structured rejection that is a *result* (preflight
   REJECTED, a profile `rejected` or `failed`) is a successful call whose
   response carries the state or status and the reason code (T13).
+- **RESOURCE_EXHAUSTED is code only** (0.11.0, sprut-contracts#20 item 1,
+  owner decision 2026-12-14; `rpc_errors[]` `message` null, `error_detail`
+  false). The gRPC library rejects a message above the size limit before any
+  interceptor or codec runs, with its own status text and no
+  RpcErrorDetail. The limits are the coordinator's server receive limit and
+  a client's own send and receive limits, all set to `max_message_bytes`. Only
+  the gRPC code is normative: no fixed message, no detail; a receiver never
+  parses the text and never expects a detail. Every other rejection carries
+  its fixed message and one RpcErrorDetail.
 - **Deadlines** (03-CONTRACTS 4: every operation has a deadline). Unary RPCs
   `rpc_deadline_ms` (5 s); `PollCommands` `command_poll_deadline_ms`
   (20 s = hold 15 s + 5 s). The coordinator answers a poll after at most
@@ -166,9 +182,30 @@ mount); short-lived node certificates are to be considered in S2.
   caller learns the outcome by repeating the idempotent call or by
   `ListNodes`, never by assuming it. When retries are exhausted the agent
   reports COORDINATOR_UNREACHABLE.
-- **PollCommands reconnect.** After a response (empty or not) the agent polls
-  again at once; after an error it waits like a retry (full jitter) and polls
-  again, without a retry limit while it is connected.
+- **Polling** (0.11.0, sprut-contracts#20 item 3, owner decision
+  2026-12-14; references `coordinator_poll_answer` and `agent_poll_wait_ms`,
+  vectors `test-vectors/node-registry/poll-pacing.json`; replaces "the agent
+  polls again at once after any response").
+  - **One open poll per node.** The agent keeps at most one `PollCommands`
+    open. When a newer poll of a node arrives while an older one is held, the
+    coordinator answers the older one empty at once.
+  - **Coordinator.** A queued command the node's state allows is delivered
+    at once. A command already handed out and still outstanding (a running
+    benchmark; an attempt or probe command until its report or its end) is
+    handed out again at once only when its last hand-out is at least
+    `command_poll_hold_ms` (15 s) ago; otherwise the poll is held and answered
+    at the end of the hold with the command again if it is still outstanding
+    (empty if it ended), or at once when a new command arrives. With nothing
+    to deliver the poll is held and answered empty at the end of the hold. So
+    a running command is redelivered at most once per hold (at-least-once
+    delivery, section 6).
+  - **Agent.** After a response with a new command, or an empty response at
+    the end of the hold, it polls again at once. After a response that holds
+    only commands it already has (redeliveries), or an empty response before
+    the hold ended (a newer poll took over), it starts the next poll not
+    before `command_poll_hold_ms` after the start of the answered poll. After
+    an error it waits like a retry (full jitter) and polls again, without a
+    retry limit while it is connected. It never polls in a tight loop.
 
 ### Bounds
 
@@ -178,8 +215,9 @@ Every field of `registry.proto` is bounded by `bounds` in
 every request; a value outside a bound is `INVALID_ARGUMENT` with the fixed
 message, nothing is stored or changed, and an agent never hashes or runs
 such a ProfileTask. A message above `limits.max_message_bytes` is
-`RESOURCE_EXHAUSTED` (gRPC max message size). The values live only
-in the JSON; this list names them:
+`RESOURCE_EXHAUSTED` (gRPC max message size; code only, section 3 Errors).
+The values live only in the JSON (0.11.0: the bounds of `operator.proto` in
+`registry/operator.json`); this list names them:
 
 - **Repeated fields:** at most `bounds.fields[].max_items` elements. Every
   repeated field of the proto has an entry (the validator fails otherwise):
@@ -204,9 +242,19 @@ in the JSON; this list names them:
   docs/canonical-json.md); `measured_iterations` between
   `profiling.min_measured_iterations` and `max_measured_iterations`;
   `deadline_ms` between 1 and `limits.profile_deadline_max_ms`.
+  **uint64 fields outside ProfileTask** (0.11.0, sprut-contracts#20
+  item 13; as the coordinator implements it): accepted over their full typed
+  range, not capped at `max_safe_integer` (they are never hashed). A node
+  that sends a huge `Heartbeat.sequence` harms only itself: every smaller
+  sequence is stale until a new boot (vectors
+  `heartbeat-sequence-full-uint64-range`, `failed-seq-full-uint64-range`).
 - **Lists of values:** ProfileTask `microbatches` and `local_batches` are
   non-empty, without duplicates, and their values follow section 6.
-- **Enums:** a `*_UNSPECIFIED` value is invalid.
+- **Enums:** a `*_UNSPECIFIED` value is invalid (unless the field's bound
+  says `unspecified_allowed`). 0.11.0 (sprut-contracts#20 item 10): so is a
+  number that is not a value of its enum (proto3 keeps unknown numbers):
+  INVALID_ARGUMENT, never stored or passed on (request-limit vectors with
+  `enum_number`, e.g. `task-profile-status-unknown-enum-number`).
 - **Retention caps** (state, not request size): the coordinator keeps at
   most `bounds.max_profiles_per_node` profiles per node (section 7) and
   remembers at most `bounds.max_remembered_request_ids` finished request_ids
@@ -245,6 +293,18 @@ the client, before a record exists):
   LEASE_EXPIRED (T10: the loss is detected within 20 s of the last
   renewal). The coordinator applies its timers before it handles any call
   at time `now`: first benchmark deadlines (section 6), then lease expiry.
+- **Coordinator restart** (0.11.0, sprut-contracts#20 item 2, owner
+  decision 2026-12-14; scenario `coordinator-restart-rebase`). Monotonic
+  instants do not survive a restart of the coordinator process. After a
+  restart every record in a live state gets a full lease from the restart
+  (`lease_until = restart + lease_ms`), every running command its full
+  `deadline_ms` from the restart, and every stored profile is not fresh
+  (`age`) until it is measured again: its receive instant is unknown on the
+  new clock (section 8). The old instants never fire. Records, pins,
+  profiles, request_ids and deliveries are kept (SQLite). The S2 timers
+  follow the same rule (docs/collectives.md sections 4 and 7.2). The agent
+  keeps heartbeating at its interval; a LEASE_EXPIRED leads to a new
+  registration and preflight as usual.
 - **Heartbeat interval** (0.11.0, sprut-contracts#24 worker question 4;
   reference `heartbeat_interval_ms`, vectors
   `test-vectors/node-registry/heartbeat-intervals.json`). The agent
@@ -290,9 +350,23 @@ is live or REJECTED, otherwise LEASE_EXPIRED. Each check of
   `versions` entry sent by the agent is ignored, whatever its value (vectors:
   scenario `preflight-versions-from-coordinator`, where the agent says true
   and the coordinator's verdict false gives REJECTED with VERSION_MISMATCH).
+  **Accepted set** (0.11.0, sprut-contracts#20 worker item 3, as the
+  coordinator implements it; reference `versions_check`, vectors
+  `test-vectors/node-registry/versions-check.json`): the coordinator's
+  configuration lists accepted workers, each with the image digest, the agent
+  build hash, the Python, torch and torchvision versions and backend
+  versions. A node passes when its stored capabilities equal one entry in all
+  of them (every backend version the entry lists, each reported once; a
+  backend reported twice fails). An entry with an empty `torch_version` or
+  `torchvision_version` is invalid configuration and the coordinator refuses
+  to start, so a worker without torch is never admissible (VERSION_MISMATCH).
+  The reference compares the image digest and the three versions.
 - `cpu_gloo`, `memory`, `device`, `peer_route` are evaluated by the agent and
   taken from the request; a **missing** agent check counts as failed (fail
-  closed).
+  closed). A check listed more than once in one request (0.11.0,
+  sprut-contracts#20 item 11; scenario
+  `preflight-duplicate-check-fails-closed`) passes only if every entry
+  passes (fail closed); the request itself is not refused for it.
 
 In REGISTERED the coordinator walks `preflight_checks` in their order; the
 first failing check moves the record to REJECTED with that check's
@@ -379,26 +453,37 @@ check the bounds only, not the cursor form).
   coordinator issues commands and request_ids (0.9.0 note). At most one
   command per node is outstanding (queued or running); a profile is queued
   only for a READY node.
-- **Enqueueing (0.9.0, sprut-contracts#19 CR-6; clarification).** No RPC
-  enqueues a ProfileTask in S1: an operator asks for a profile through the
-  coordinator itself (its CLI or automation on the coordinator host), never
-  through `NodeRegistryService`. The scenario event `enqueue_profile` models
-  that internal call. Its results are internal results, not wire errors:
-  `queued`, `duplicate`, `refused`, and the two written with gRPC code
-  names only as labels, `ALREADY_EXISTS` + REQUEST_ID_CONFLICT (a known
-  request_id with another digest) and `INVALID_ARGUMENT` (a ProfileTask
-  outside its bounds). No gRPC status is sent for them; how the coordinator
-  CLI shows them is the coordinator's own.
+- **Enqueueing** (0.11.0, sprut-contracts#24 item 10 and #20 item 12;
+  replaces the 0.9.0 note that no RPC enqueues a task). An operator asks for
+  a profile with `OperatorService.EnqueueProfile` (section 11; coordinator
+  CLI `profile enqueue`), never through `NodeRegistryService`. The request
+  names the target node, the ProfileTask and the command's `request_id`.
+  Checks in order (scenario `enqueue-check-order`, as the coordinator
+  implements it): the caller role (a node certificate: PERMISSION_DENIED +
+  AUTH_REJECTED); a task that cannot be hashed (an integer above
+  `max_safe_integer`, an UNSPECIFIED or unknown enum value: it has no
+  digest) INVALID_ARGUMENT, before any lookup; no record of the node:
+  `refused`; a request_id the node already has: `duplicate` with the same
+  digest, ALREADY_EXISTS + REQUEST_ID_CONFLICT with another; the task outside
+  its other bounds: INVALID_ARGUMENT; the node is not READY or has an
+  outstanding command: `refused`; otherwise `queued`. `queued` and
+  `duplicate` answer with the digest; `refused` stores nothing, so a repeat
+  is decided again. The errors are gRPC statuses with their RpcErrorDetail
+  (section 3). The scenario event `enqueue_profile` models the RPC; its
+  `peer` is the caller (an operator when absent).
 - **Delivery.** A queued command is delivered by the next `PollCommands` of a
   READY node: the record moves READY -> PROFILING and the benchmark deadline
   starts (`deadline_at = now + deadline_ms`). The running command is
-  delivered again on every poll until it is reported or its deadline passes
-  (at-least-once delivery).
+  delivered again until it is reported or its deadline passes
+  (at-least-once delivery), at most once per `command_poll_hold_ms` (0.11.0,
+  section 3, Polling).
 - **Agent dedup** (reference `agent_command_actions`, vectors
   `test-vectors/node-registry/agent-commands.json`). Before starting a
   command the agent records its request_id and digest durably for the boot
   (in its state volume). It recomputes the digest from the payload and
-  never starts a command whose payload does not match its digest. A
+  never starts a command whose payload does not match its digest: a
+  ProfileTask is then reported REJECTED with INTEGRITY_MISMATCH and
+  `benchmark_config_hash` = `Command.digest` (0.11.0, section 7). A
   redelivery with the same digest is ignored; the same request_id with
   another digest is never started.
 - **ProfileTask constraints** (S1 work item 5): `microbatches` from
@@ -429,10 +514,37 @@ INVALID_ARGUMENT; another digest: REQUEST_ID_CONFLICT.
 | OK | measured, every series stable | empty |
 | UNSTABLE | measured, at least one series spread above the limit; raw samples kept (section 7, Raw samples); never presented as a precise speed estimate (S1 acceptance) | empty |
 | FAILED | the benchmark ran and did not complete (T14); never used for planning | BENCHMARK_FAILED, or MEMORY_BUDGET for out of memory |
-| REJECTED | refused before measuring: the task, image, versions or device do not fit this node (T13); the node stays READY | VERSION_MISMATCH (task hash, image, torch build), DATA_HASH_MISMATCH, MEMORY_BUDGET, DEVICE_UNAVAILABLE |
+| REJECTED | refused before measuring: the task, image, versions or device do not fit this node (T13); the node stays READY | VERSION_MISMATCH (task hash, image, torch build), DATA_HASH_MISMATCH, MEMORY_BUDGET, DEVICE_UNAVAILABLE; 0.11.0: INTEGRITY_MISMATCH (the payload does not match `Command.digest`; `benchmark_config_hash` = `Command.digest`) |
 
 A command that ends without a report (deadline passed, the node left or its
 registration ended) is stored as FAILED with BENCHMARK_FAILED.
+
+**Rules of a report** (0.11.0, sprut-contracts#20 items 4-6 and worker
+question 2, as the coordinator implements them):
+
+- **Reason code per status** (`profile_reason_codes`): OK and UNSTABLE
+  carry an empty reason code, FAILED and REJECTED one code of their row
+  above. The agent follows the table. The coordinator stores a report as
+  reported: a pair outside the table (a code on OK, a code of another row, a
+  code that is not in `registry/reason-codes.json`) is not refused (the
+  reason code bounds still apply). A reader shows an unknown code as
+  unknown. The coordinator recomputes OK versus UNSTABLE from the samples
+  (below); an OK or UNSTABLE report with no series has nothing to check and
+  is stored.
+- **Descriptive fields.** The agent copies `task_hash`, `model_hash`,
+  `data_hash`, `dtype`, `device_type` and `device_id` from the delivered
+  ProfileTask and `image_digest`, `ram_bytes`, `vram_bytes` and
+  `cpu_threads` from its capabilities and budget. The coordinator does not
+  compare them with the delivered task or the stored capabilities. It files
+  the profile under the profile key of the delivered task (Retention), and
+  `ListNodes` compares the stored values with the current capabilities
+  (section 8), so a profile reported with another device, image or budget is
+  listed as not fresh (`device`, `image`, `threads`, `limits`). A mismatch in
+  the task fields shows only when a task is chosen.
+- **`schema_version`**: the agent sends 1. The coordinator does not check it
+  in 0.x (no error mapping); an incompatible TaskProfile comes with a new
+  `NodeCapabilities.schema_version`, which RegisterNode refuses first
+  (VERSION_MISMATCH).
 
 **Retention** (scenario `profile-retention`). The coordinator keeps only the
 latest profile per **profile key** = (task_hash, model_hash, data_hash,
@@ -478,6 +590,20 @@ substitute for each other. In `ListNodes` the comparison is against the
 node's current capabilities (the task fields are compared when a task is
 chosen). FAILED and REJECTED profiles are never used for planning.
 
+0.11.0 (sprut-contracts#20 items 2, 7 and 9, as the coordinator implements
+them; `freshness.json` `status`, `received_at_ms` null and
+`list_nodes_cases`, reference `list_nodes_current`):
+
+- A FAILED or REJECTED profile is listed with `fresh` false (its
+  `invalidated_by` is still computed).
+- A profile recorded before a coordinator restart has no receive instant on
+  the new clock: `age` until it is measured again (section 4).
+- **Current values in `ListNodes`**: the device is current only while
+  NodeCapabilities lists it with `available` true (otherwise `device`);
+  `cpu_threads` and `ram_bytes` are the budget's; `vram_bytes` is the
+  budget's for a CUDA profile and 0 for a CPU profile; the image is the
+  running worker image (`image_digest` of the capabilities).
+
 ## 9. Device selection for profiling
 
 Reference `device_selection`, vectors
@@ -498,7 +624,14 @@ CPU budget and the VRAM budget (MEMORY_BUDGET otherwise).
 
 Excluded devices are listed with their reason (`ListNodes`
 `excluded_devices`); a device that is absent, or that the policy does not
-consider, is not listed. When nothing can be measured the reason code is
+consider, is not listed. 0.11.0 (sprut-contracts#20 item 8, as the
+coordinator implements it; reference `device_exclusions`, `freshness.json`
+`exclusion_cases`): the list holds every device of NodeCapabilities with
+`available` false whose type the policy considers (`auto`: CPU and CUDA,
+`cpu`: CPU, `cuda`: CUDA), in capability order, with the agent's
+`unavailable_reason_code`. An empty reason code is no bound violation: the
+device is listed with an empty reason code (the agent always gives one).
+When nothing can be measured the reason code is
 DEVICE_UNAVAILABLE for `cuda` without a usable CUDA and MEMORY_BUDGET
 otherwise. Until S4 the device is chosen manually or by the local `auto`
 candidate with this explanation.
@@ -510,4 +643,91 @@ LinkProfile and the reachability matrix (S2), attempts and BUSY
 state, certificate renewal and revocation workflows (section 2 rule 7). Their
 messages are added in later releases, contracts first. 0.10.0: the network
 preflight, PrepareAttempt, StartAttempt, AbortAttempt and BUSY for an
-attempt are in docs/collectives.md (S2).
+attempt are in docs/collectives.md (S2). 0.11.0: the operator actions are in
+section 11.
+
+## 11. Operator service (0.11.0)
+
+Owner decision sprut-contracts#24 item 10 (2026-12-14); sprut-coordinator#15
+(no way to enqueue a ProfileTask on a running coordinator) and #17 CR-7 (no
+trigger for a preflight round or an attempt). `OperatorService`
+(`proto/sprut/v1/operator.proto`) holds the hand-started actions of an
+operator on a running coordinator; `registry/operator.json` holds its
+numbers and lists. References `operator_call_answers`,
+`plan_attempt_answer`, `AttemptModel` (`operator_start`, `operator_cancel`)
+and `PreflightRoundModel` (`eligible`); vectors
+`test-vectors/operator/cases.json`, the scenarios `enqueue-check-order`
+(node registry), `operator-*` (attempts and rounds) and the
+`operator-*` request-limit cases.
+
+- **Caller role: operator only.** The certificate rules of section 2 apply
+  as on `ListNodes`: a node certificate gets PERMISSION_DENIED +
+  AUTH_REJECTED, no usable identity UNAUTHENTICATED + AUTH_REJECTED, before
+  anything else of the request is read. A separate service (not methods of
+  `NodeRegistryService` or `CollectiveService`) so that the node-facing
+  services never carry a mutating operator method and a coordinator can
+  authorize the whole service by role. `ListNodes` stays where it is
+  (additions only).
+- **Hand-started only.** Every action is started by an operator; the
+  coordinator runs no automatic policy in S1/S2 (no automatic enqueue,
+  round, plan, start, retry or cancel). A failed round is retried only by a
+  new `StartPreflightRound` after its backoff: until then the call answers
+  `backoff` and queues nothing (docs/collectives.md section 4).
+
+| RPC | Action | Answers in check order (`answers`) | Rules |
+|---|---|---|---|
+| `EnqueueProfile` | queue one ProfileTask for one node | `refused`, `duplicate`, `queued` (with the errors of section 6) | section 6, Enqueueing |
+| `StartPreflightRound` | queue one network preflight round over exactly the given members | `invalid_round`, `plan_not_ready`, `ineligible`, `refused_before`, `penalized`, `backoff`, `queued` (with `round_id`) | docs/collectives.md 4 |
+| `PlanAttempt` | build, check and store a PLANNED attempt from a passed round | `run_not_retryable`, `member_busy`, `rank0_not_member`, `violation` (with the rule and its reason code), `planned` (with the plan and its digest) | docs/collectives.md 7.2 |
+| `StartAttempt` | PLANNED -> PREPARING, PrepareAttempt queued for every member | `unknown_attempt`, `not_planned`, `preflight_stale` (the round fails the validity age rule of docs/collectives.md 5.1 at the start), `members_not_ready`, `started` | docs/collectives.md 7.2 |
+| `CancelAttempt` | cancel with OPERATOR_CANCELLED (`cancel_reason_code`) | `unknown_attempt`, `already_ended`, `already_aborting`, `cancelled` | docs/collectives.md 7.2 |
+
+- **Answers are results, not errors.** A refusal of the action (the node is
+  not READY, the round is in its backoff, the attempt has ended) is a
+  successful call whose response names the outcome; only the cases of
+  section 3 are gRPC errors: the caller role, a request outside its bounds
+  (INVALID_ARGUMENT), a request_id conflict (ALREADY_EXISTS +
+  REQUEST_ID_CONFLICT) and RESOURCE_EXHAUSTED.
+- **Idempotency.** Every request carries a client `request_id`
+  (`bounds.formats.request_id`); the CLI makes a new one per invocation and
+  its automatic retries reuse it. `StartPreflightRound`, `PlanAttempt`,
+  `StartAttempt`, `CancelAttempt` (`idempotency` `stored_response`): the
+  coordinator stores the first response with the request in the same
+  transaction as the action (durable across a restart). A repeat with the
+  same request_id and an equal request (same RPC, every field equal) is
+  answered with the stored first response, whatever the action would answer
+  now (a repeated cancel answers `cancelled`, not `already_aborting`); the
+  same request_id with another request is ALREADY_EXISTS +
+  REQUEST_ID_CONFLICT. One request_id space per coordinator for these four
+  RPCs and every operator; at most `limits.max_remembered_request_ids`
+  (1024) are remembered, the oldest is forgotten first and the same
+  request_id later is a new request. The role and the bounds are checked
+  before the lookup, and a call that ends with a gRPC error stores nothing.
+  Every operator action, timer and report on one attempt is applied in a
+  single transaction on the attempt record, and the answer is computed from
+  the state it read (0.11.0 review round 1, SEC-5).
+  `EnqueueProfile` (`command_dedup`): its `request_id` is the request_id of
+  the ProfileTask command, and the command dedup of section 6 applies.
+- **Audit.** With every mutating operator call (all except `ListNodes`) the
+  coordinator records the operator name from the certificate's
+  `urn:sprut:operator:<name>` URI SAN (section 2) together with the RPC, the
+  request_id and the outcome (0.11.0 review round 1, SEC-1).
+- **Deadline and retry.** Every operator RPC has `rpc_deadline_ms` (5 s)
+  and retry class `idempotent` (section 3, Retries), because every call
+  carries a request_id.
+- **Bounds.** `registry/operator.json` `bounds` (merged with those of the
+  other registries; vectors `operator-*` in `request-limits.json`):
+  `members` at most `max_world_size` (16); `rank0_node_id` a node_id or
+  empty (the coordinator's default rank 0, docs/collectives.md 3.2); the
+  response fields `round_id` and `plan_digest` empty unless set. The
+  validator includes `OperatorService` in the worst-case message size check.
+- **No secret.** No operator response carries a secret: the AttemptPlan in
+  `PlanAttemptResponse` never holds `Command.peer_secret`
+  (docs/collectives.md 5.4).
+- **Coordinator CLI** (`cli`). The program `sprut-coordinator` has one
+  command per operator RPC, each a thin wrapper: it dials the coordinator's
+  gRPC endpoint over mTLS with an operator certificate, sends one request
+  and prints the answer. Commands: `nodes list` (ListNodes), `profile
+  enqueue`, `preflight start`, `attempt plan`, `attempt start`, `attempt
+  cancel`. Their text and any machine-readable output are the coordinator's
+  own; this repository defines no CLI output schema for the coordinator.

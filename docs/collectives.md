@@ -19,7 +19,8 @@ digest, status/count collective; Gloo/TCPStore never on the internet) in
 | `proto/sprut/v1/registry.proto` | `Command` oneof members `network_probe`, `prepare_attempt`, `start_attempt`, `abort_attempt` (additive); 0.11.0: `Command.peer_secret` outside the oneof (section 5.4) |
 | `registry/collectives.json` | Limits and timing, bounded attempt timeouts, smoke parameters, tensor schema rules, TCPStore keys and first-message checks, the status table, the static NetworkPlan rules with address classes and the probe line protocol, the AttemptPlan rules, the failure -> reason code table, deadline and retry class per RPC, bounds of `collective.proto` |
 | `registry/state-machines.json` | Machines `network_plan` (coordinator record of a node's plan) and `attempt` (coordinator record of one attempt) |
-| `registry/reason-codes.json` | New: NETWORK_PLAN_INVALID, ATTEMPT_PLAN_INVALID, RENDEZVOUS_TIMEOUT, TENSOR_SCHEMA_MISMATCH, COLLECTIVE_SEQUENCE_MISMATCH, TRAINER_FAILED, ATTEMPT_TIMEOUT, NETWORK_PROBE_INVALID; 0.11.0: PEER_AUTH_FAILED (and WSL_MIRRORED_UNSUPPORTED, docs/wsl-resources.md); reused: PEER_UNREACHABLE, COLLECTIVE_TIMEOUT, COUNT_MISMATCH, STALE_ATTEMPT, PLAN_CONFLICT, NONFINITE_GRADIENT, MEMORY_BUDGET, VERSION_MISMATCH, LEASE_EXPIRED |
+| `registry/reason-codes.json` | New: NETWORK_PLAN_INVALID, ATTEMPT_PLAN_INVALID, RENDEZVOUS_TIMEOUT, TENSOR_SCHEMA_MISMATCH, COLLECTIVE_SEQUENCE_MISMATCH, TRAINER_FAILED, ATTEMPT_TIMEOUT, NETWORK_PROBE_INVALID; 0.11.0: PEER_AUTH_FAILED (and WSL_MIRRORED_UNSUPPORTED, docs/wsl-resources.md), OPERATOR_CANCELLED (section 7.2); reused: PEER_UNREACHABLE, COLLECTIVE_TIMEOUT, COUNT_MISMATCH, STALE_ATTEMPT, PLAN_CONFLICT, NONFINITE_GRADIENT, MEMORY_BUDGET, VERSION_MISMATCH, LEASE_EXPIRED |
+| `proto/sprut/v1/operator.proto`, `registry/operator.json` | 0.11.0: `OperatorService`, the hand-started preflight round, attempt plan, start and cancel (sections 4 and 7.2; docs/node-registry.md section 11) |
 | `test-vectors/collectives/` | network-plans, network-preflight, preflight-rounds (0.10.1), attempt-plans, tensor-schemas, collective-checks, latency-reports, attempt-scenarios, agent-attempt-actions, agent-probe-actions, request-limits; 0.11.0: peer-auth |
 | `test-vectors/state-transitions/` | `network_plan.json`, `attempt.json` |
 | `test-vectors/canonical-json/` | `object-hash-network-plan.json`, `object-hash-attempt-plan.json`; 0.10.1: `object-hash-network-probe.json`, `object-hash-start-attempt.json`, `object-hash-abort-attempt.json` |
@@ -356,7 +357,12 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
 `agent_probe_actions`; vectors `network-preflight.json` and
 `agent-probe-actions.json`.
 
-- **Round.** The coordinator chooses at least two members (sorted node_ids,
+- **Round.** 0.11.0 (sprut-contracts#24 item 10): a round is started by hand
+  with `OperatorService.StartPreflightRound` (docs/node-registry.md section
+  11; coordinator CLI `preflight start`), which names exactly the member set;
+  the coordinator starts no round by itself. It answers the queue outcome
+  (below) and never queues early. For a queued round the coordinator takes
+  the at least two members (sorted node_ids,
   each READY with a PROPOSED, ACCEPTED or UNREACHABLE plan), moves their
   plans to VERIFYING and queues one `NetworkProbe` command per member:
   `round_id` (new UUID), `members`, `targets` (every other member's
@@ -380,9 +386,12 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   `vpn-pair-eligible`), so one incompatible PC cannot keep the others from
   ACCEPTED. Compatibility is **not transitive**: with overlapping prefixes A
   may be compatible with B and B with C while A is not compatible with C
-  (0.10.1, sprut-contracts#23 CR-14). So the coordinator chooses the member
-  sets itself, and **each** set it queues must pass eligibility as a whole;
-  pairwise compatibility never makes a set eligible. A refusal received
+  (0.10.1, sprut-contracts#23 CR-14). So **each** set it queues must pass
+  eligibility as a whole; pairwise compatibility never makes a set eligible.
+  0.11.0 (#24 item 10): the operator names the set; one that fails
+  eligibility is answered `ineligible` and not queued (scenario
+  `operator-round-ineligible`), so the operator rounds each compatible
+  subset on its own. A refusal received
   anyway (`reason_code` NETWORK_PROBE_INVALID
   or INTEGRITY_MISMATCH) means the coordinator and the agent disagree on the
   contract or its version: the refuser's paths count as `refused_command`,
@@ -448,8 +457,10 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   round or node -> `wrong_peer` (an old worker, an old round or another node
   behind the address); a MAC that is missing, not 64 lowercase hex digits or
   not the expected MAC (compared in constant time) -> `auth_failed` (a forged
-  answer, a recorded answer of an earlier try, another round's secret);
-  otherwise `reachable`. Other outcomes: `refused`
+  answer, a recorded answer of an earlier try, another round's secret); a
+  reply that names the right round and node but has more or fewer than five
+  tokens (a missing MAC, an extra token) is also `auth_failed` (vector
+  `qa-reply-extra-token`); otherwise `reachable`. Other outcomes: `refused`
   (connection refused or reset), `no_route` (host/network unreachable),
   `timeout` (no answer within the timeout). `auth_failed` fails the path
   like `wrong_peer` (vector `forged-probe-answer`). A failed target is tried again
@@ -473,14 +484,19 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   reference `PreflightRoundModel`, vectors `preflight-rounds.json`).
   Delivery is at-least-once (section 9, docs/node-registry.md section 6;
   0.10.1 review round 1, CR-16): while the node's latest round is open and
-  its report is not recorded, every `PollCommands` of the node hands out the
-  same NetworkProbe with the same `request_id` (the agent's dedup ignores the
+  its report is not recorded, `PollCommands` of the node hands out the
+  same NetworkProbe with the same `request_id` again, at most once per
+  `command_poll_hold_ms` (0.11.0, docs/node-registry.md section 3, Polling;
+  the agent's dedup ignores the
   repeat; it does not restart the responders); once the report is recorded,
   or the round is evaluated, the poll hands out nothing for the round. The
   coordinator answers a report in this order: not a delivered NetworkProbe of
   this round for this node with this request_id -> INVALID_ARGUMENT; the
   node's report of this round is already recorded -> `duplicate` (also after
-  the verdict); the round is evaluated -> `stale` if a later round of the
+  the verdict, and also when the node's plan was superseded after its report
+  was recorded: duplicate before stale; 0.11.0 Part 1 qa QA-3, scenario
+  `qa-superseded-duplicate-before-stale`); the node's plan was superseded
+  during the round -> `stale` (below); the round is evaluated -> `stale` if a later round of the
   node has been queued since (the round was replaced), else `late`; a
   malformed report (`invalid_report`) -> INVALID_ARGUMENT; otherwise
   `recorded`, and the round is evaluated when every member has a recorded
@@ -521,9 +537,24 @@ References `preflight_round_verdict`, `agent_probe_verdict` and
   round is never contradicted). A member with contradicted failure reports in
   `probe_penalty_rounds` (3) failed rounds within `probe_penalty_window_ms`
   (1 h) joins no round for `probe_penalty_ms` (1 h) from the last of them
-  (`penalized`; a new plan does not end it). Order of the queueing answers:
-  `invalid_round`, `plan_not_ready`, `refused_before`, `penalized`, `backoff`,
-  `queued`.
+  (`penalized`; a new plan does not end it). The window is open at its far
+  end (0.11.0 Part 1 qa QA-2): a failed round evaluated at `t` counts for a
+  round evaluated at `at` only when `t > at - probe_penalty_window_ms`; one
+  exactly `probe_penalty_window_ms` (3 600 000 ms) before does not count
+  (scenario `qa-penalty-window-exact-edge`). Order of the queueing answers
+  (`registry/operator.json` `answers.StartPreflightRound`): `invalid_round`,
+  `plan_not_ready`, `ineligible` (0.11.0, #24 item 10: the set fails
+  eligibility, above), `refused_before`, `penalized`, `backoff`, `queued`.
+- **Coordinator restart** (0.11.0, sprut-contracts#20 item 2;
+  docs/node-registry.md section 4; scenario
+  `coordinator-restart-round-timers`). Every timer of this section that is
+  still running at a restart gets its full length again from the restart,
+  because its instant belongs to the old monotonic clock: an open round's
+  deadline, a backoff, a penalty; a contradicted failure report inside the
+  penalty window counts as made at the restart. Ended backoffs and penalties
+  stay ended; recorded refusals are kept. A round evaluated before the
+  restart is no longer valid for an AttemptPlan (`preflight_stale`, section
+  5.1; vector with `evaluated_at_ms` null).
 - **Verdict.** At `probe_round_deadline_ms` (60 s) after queueing, or when
   every member has reported, every ordered pair (from, to) and purpose
   `tcpstore`, `gloo` is evaluated. A path is verified only when **from's
@@ -599,6 +630,9 @@ round serves an AttemptPlan only while all of these hold:
 1. it was evaluated at most `limits.preflight_valid_ms` (10 min,
    provisional) before the plan is built, on the coordinator's monotonic
    clock (exactly 10 min is still valid; vector `preflight-valid-at-edge`);
+   a round evaluated before a coordinator restart has no instant on the new
+   clock and is never valid (0.11.0, sprut-contracts#20 item 2; vector
+   with `evaluated_at_ms` null);
 2. it probed exactly the NetworkPlans the members name now
    (`network_plan_hash` of every member = the plan hash the round probed):
    a plan that changed after the round, even if accepted again by another
@@ -608,10 +642,12 @@ round serves an AttemptPlan only while all of these hold:
    COLLECTIVE_TIMEOUT, ATTEMPT_TIMEOUT: a network error or a timeout), the
    round was evaluated **after** that attempt ended (strictly later; a round
    evaluated at the same instant does not count). A retry after another
-   reason (for example TENSOR_SCHEMA_MISMATCH) may reuse a still valid round.
+   reason (for example TENSOR_SCHEMA_MISMATCH, or OPERATOR_CANCELLED, 0.11.0)
+   may reuse a still valid round.
 
 Vectors `preflight-stale-*`, `preflight-fresh-after-earlier-timeout`,
-`preflight-kept-after-schema-mismatch`.
+`preflight-kept-after-schema-mismatch`. StartAttempt re-applies rule 1 at the
+start (section 7.2, `preflight_stale`; 0.11.0 review round 1).
 
 ### 5.2 Tensor schema and digest
 
@@ -874,9 +910,70 @@ or a deadline moves PREPARING, PREPARED or RUNNING to ABORTING: AbortAttempt
 is queued for **every** member (it preempts other commands). ABORTING ->
 ABORTED when every member confirmed ABORTED, or at the abort deadline.
 PLANNED -> ABORTED directly when the attempt is abandoned before any
-command (e.g. a member's plan was superseded: PLAN_CONFLICT). The first
+command (e.g. a member's plan was superseded: PLAN_CONFLICT; 0.11.0: an
+operator cancel, OPERATOR_CANCELLED). The first
 reason code stays the attempt's reason. Nodes return BUSY -> READY when the
 attempt ends.
+
+**Operator actions** (0.11.0, sprut-contracts#24 item 10, sprut-coordinator#17
+CR-7; `OperatorService`, docs/node-registry.md section 11; references
+`plan_attempt_answer` and `AttemptModel` events `operator_start`,
+`operator_cancel`; vectors `test-vectors/operator/cases.json` `plan_cases`
+and the `operator-*` attempt scenarios). Every step is started by hand; the
+coordinator plans, starts, retries and cancels no attempt by itself.
+
+- **PlanAttempt** (`run_id`, a passed `preflight_round_id`, optional
+  `rank0_node_id`, the tensor schema, optional `smoke` and `timeouts`; absent
+  ones take the registry defaults). The first answer of
+  `answers.PlanAttempt` whose condition holds: `run_not_retryable` (the run
+  has an attempt that has not ended, or a COMPLETED one: a retry only after
+  ABORTED, below); `member_busy` (a member of the round is a member of
+  another attempt that has not ended); `rank0_not_member` (`rank0_node_id` is
+  set and not a member of the round); `violation` (the built plan breaks a
+  coordinator rule of `attempt_violations`; the response names the first in
+  registry order and its reason code, e.g. `preflight_not_passed` for an
+  unknown or failed round, `preflight_stale` for a round that is no longer
+  valid); else `planned`: the attempt is stored in PLANNED with a new
+  `attempt_id`, an `attempt_number` above every earlier attempt of the run,
+  the round's members as members and rank 0 on `rank0_node_id` (empty: the
+  default of section 3.2), the other ranks as section 5.1 allows; the response
+  carries the plan and its `plan_digest`, never a secret. A new `run_id`
+  starts a run. Preflight validity is checked when the plan is built and
+  again at the start (StartAttempt, below); a PLANNED attempt itself has no
+  deadline.
+- **StartAttempt**: `unknown_attempt` (no attempt with that id);
+  `not_planned` (the attempt is not PLANNED; nothing changes);
+  `preflight_stale` (0.11.0 review round 1, sprut-contracts#24 item 8: the
+  round the attempt was planned from fails the validity age rule of section
+  5.1 at the start: evaluated more than `limits.preflight_valid_ms` before
+  the call, exactly 10 min is still valid, or evaluated before a coordinator
+  restart; nothing changes, the operator cancels the PLANNED attempt and
+  plans again from a new round; scenarios `operator-start-at-valid-edge`,
+  `operator-start-preflight-stale`, `operator-start-stale-after-restart`);
+  `members_not_ready` (a member is not READY, has an outstanding command, or
+  its ACCEPTED NetworkPlan is not the one the attempt names; nothing changes,
+  the operator may start again or cancel); else `started`: PLANNED ->
+  PREPARING and PrepareAttempt queued for every member. StartAttempt
+  commands follow by themselves when every member reported PREPARED.
+- **CancelAttempt** with the reason `cancel_reason_code` (OPERATOR_CANCELLED):
+
+  | State | Answer | Effect |
+  |---|---|---|
+  | (no attempt) | `unknown_attempt` | none |
+  | PLANNED | `cancelled` | -> ABORTED at once; no command was queued, so no AbortAttempt |
+  | PREPARING, PREPARED, RUNNING | `cancelled` | -> ABORTING with AbortAttempt (`reason_code` OPERATOR_CANCELLED) for every member, then as any abort |
+  | ABORTING | `already_aborting` | none; the first reason code stays |
+  | COMPLETED, ABORTED | `already_ended` | none |
+
+  The coordinator's timers run first, so a deadline at the same instant
+  wins and the cancel then answers `already_aborting`. The agent handles an
+  AbortAttempt with OPERATOR_CANCELLED like any other (section 7.1). A
+  repeat with the same request_id answers the stored first response
+  (docs/node-registry.md section 11).
+- **One transaction per action.** Every operator action, timer and report on
+  one attempt is applied in a single transaction on the attempt record; the
+  answer is computed from the state that transaction read (0.11.0 review
+  round 1, SEC-5).
 
 | State | Deadline after entering | Reason |
 |---|---|---|
@@ -884,6 +981,11 @@ attempt ends.
 | PREPARED | store_connect_ms + process_group_init_ms + command_poll_deadline_ms + rpc_deadline_ms (115 s by default) | RENDEZVOUS_TIMEOUT |
 | RUNNING | `run_deadline_ms` (600 s) | ATTEMPT_TIMEOUT |
 | ABORTING | watchdog_kill_ms + command_poll_deadline_ms + rpc_deadline_ms (55 s by default) | ends ABORTED |
+
+After a coordinator restart the deadline of the current state gets its full
+length again from the restart; the old instant never fires (0.11.0,
+sprut-contracts#20 item 2; docs/node-registry.md section 4; scenario
+`coordinator-restart-attempt-deadline`).
 
 Reports: `recorded`; `duplicate` (same status from the node again);
 `stale` for a report of a previous attempt of the run (**STALE_ATTEMPT**:
@@ -913,8 +1015,10 @@ stopped (section 7.1, SEC-7).
   COMPLETED. Each kind is queued at most once per member and attempt. A
   member has at most one outstanding command of the attempt, the last one
   queued (AbortAttempt preempts an undelivered StartAttempt). Delivery is
-  at-least-once (section 9): every `PollCommands` hands out the outstanding
-  command again, with the same `request_id`, until the node's report of it
+  at-least-once (section 9): `PollCommands` hands out the outstanding
+  command again, with the same `request_id` and at most once per
+  `command_poll_hold_ms` (0.11.0, docs/node-registry.md section 3,
+  Polling), until the node's report of it
   is recorded or the attempt ends (COMPLETED or ABORTED, also at the abort
   deadline: docs/node-registry.md section 6, "or its deadline passes"). The
   coordinator records a delivery durably before it sends the
@@ -1001,9 +1105,15 @@ the recorded actual networking profile (T27).
 - Commands: at most one outstanding command per node (docs/node-registry.md
   section 6); NetworkProbe and PrepareAttempt are queued only for READY
   nodes (PrepareAttempt also needs the node's ACCEPTED plan); AbortAttempt
-  preempts. A command is delivered again on every poll until its report
+  preempts. A command is delivered again until its report
   (or until its round is evaluated or its attempt ends; sections 4 and 7.2),
-  with the same `request_id`; a report needs its command delivered.
+  with the same `request_id`, at most once per `command_poll_hold_ms`
+  (0.11.0); a report needs its command delivered. One open poll per node
+  (docs/node-registry.md section 3, Polling).
+- Operator trigger (0.11.0, sprut-contracts#24 item 10): ProfileTasks,
+  preflight rounds and attempts are started by hand through
+  `OperatorService` (docs/node-registry.md section 11); there is no
+  automatic policy in S2.
 - `HeartbeatRequest.attempt_id`: the attempt the node is running, or empty.
   It is informative; the attempt state changes only through ReportAttempt
   and the coordinator's deadlines.

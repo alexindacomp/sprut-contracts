@@ -89,7 +89,7 @@
   "network": {
     "backends": [
       {"backend": "engine_linux", "capabilities_backend": "docker_engine", "wsl_networking_modes": ["unspecified"], "node_modes": ["unspecified"], "address_kinds": ["host", "container_bridge"]},
-      {"backend": "engine_wsl2", "capabilities_backend": "docker_engine_wsl2", "wsl_networking_modes": ["nat", "mirrored"], "node_modes": ["mirrored"], "mirrored_min_windows_build": 22621, "address_kinds": ["host", "container_bridge", "wsl_vm"]}
+      {"backend": "engine_wsl2", "capabilities_backend": "docker_engine_wsl2", "wsl_networking_modes": ["nat", "mirrored"], "node_modes": ["mirrored"], "mirrored_min_windows_build": 22621, "mirrored_min_wsl_version": "2.0.0", "address_kinds": ["host", "container_bridge", "wsl_vm"]}
     ],
     "purposes": ["control", "tcpstore", "gloo"],
     "probed_purposes": ["tcpstore", "gloo"],

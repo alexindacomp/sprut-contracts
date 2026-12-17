@@ -1,5 +1,5 @@
 {
- "description": "The coordinator's attempt lifecycle on a fake monotonic clock (docs/collectives.md section 7; machine attempt; reference AttemptModel). smoke: the plan's CollectiveSmoke. Events: start (the coordinator starts the planned attempt), abort (the coordinator aborts it: reason_code), deliver (0.10.1 review round 1, SEC-1/CR-16: a PollCommands of node_id; it hands out the node's outstanding command of the attempt, again on every poll until the node's report of it is recorded or the attempt ends), report (ReportAttemptRequest of node_id for attempt_id with status, reason_code, plan_digest and, for COMPLETED, smoke: the SmokeResult), tick (time passes). Deadlines are applied before each event: PREPARING prepare_deadline_ms -> ATTEMPT_TIMEOUT; PREPARED store_connect_ms + process_group_init_ms + command_poll_deadline_ms + rpc_deadline_ms -> RENDEZVOUS_TIMEOUT; RUNNING run_deadline_ms -> ATTEMPT_TIMEOUT; ABORTING watchdog_kill_ms + command_poll_deadline_ms + rpc_deadline_ms -> ABORTED. expected after each event: the attempt state, the first reason code, the commands queued by this event ([node_id, command] sorted) for a report its outcome (recorded, duplicate, stale; invalid = INVALID_ARGUMENT, also for a report whose command was never delivered to the node and for a COMPLETED without a passing SmokeResult) and for a deliver its outcome (delivered, redelivered, none) and the command handed out.",
+ "description": "The coordinator's attempt lifecycle on a fake monotonic clock (docs/collectives.md section 7; machine attempt; reference AttemptModel). smoke: the plan's CollectiveSmoke. Events: start (the coordinator starts the planned attempt), abort (the coordinator aborts it: reason_code), deliver (0.10.1 review round 1, SEC-1/CR-16: a PollCommands of node_id; it hands out the node's outstanding command of the attempt, again on every poll until the node's report of it is recorded or the attempt ends), report (ReportAttemptRequest of node_id for attempt_id with status, reason_code, plan_digest and, for COMPLETED, smoke: the SmokeResult), tick (time passes). Deadlines are applied before each event: PREPARING prepare_deadline_ms -> ATTEMPT_TIMEOUT; PREPARED store_connect_ms + process_group_init_ms + command_poll_deadline_ms + rpc_deadline_ms -> RENDEZVOUS_TIMEOUT; RUNNING run_deadline_ms -> ATTEMPT_TIMEOUT; ABORTING watchdog_kill_ms + command_poll_deadline_ms + rpc_deadline_ms -> ABORTED. expected after each event: the attempt state, the first reason code, the commands queued by this event ([node_id, command] sorted) for a report its outcome (recorded, duplicate, stale; invalid = INVALID_ARGUMENT, also for a report whose command was never delivered to the node and for a COMPLETED without a passing SmokeResult) and for a deliver its outcome (delivered, redelivered, none) and the command handed out. 0.11.0 Part 2 (sprut-contracts#24 item 10): operator_start (OperatorService.StartAttempt: started, not_planned, members_not_ready with members_ready false) and operator_cancel (CancelAttempt with OPERATOR_CANCELLED: cancelled, already_aborting - the first reason stays - or already_ended); expected.outcome is the answer.",
  "scenarios": [
   {
    "name": "two-ranks-complete",
@@ -7334,6 +7334,1331 @@
       "outcome": "recorded",
       "state": "ABORTED",
       "reason_code": "LEASE_EXPIRED",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-cancel-planned",
+   "description": "0.11.0 Part 2 (sprut-contracts#24 item 10): StartAttempt while a member is not READY changes nothing (members_not_ready); CancelAttempt of a PLANNED attempt ends it ABORTED at once with OPERATOR_CANCELLED (no command was queued); a second cancel is already_ended and a start not_planned.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "operator_start",
+     "members_ready": false,
+     "expected": {
+      "outcome": "members_not_ready",
+      "state": "PLANNED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTED",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "already_ended",
+      "state": "ABORTED",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "operator_start",
+     "expected": {
+      "outcome": "not_planned",
+      "state": "ABORTED",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-start-then-cancel-preparing",
+   "description": "0.11.0 Part 2 (#24 item 10): StartAttempt starts the PLANNED attempt by hand (PREPARING, PrepareAttempt queued); a second StartAttempt is not_planned; CancelAttempt in PREPARING moves to ABORTING with OPERATOR_CANCELLED and AbortAttempt for every member.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "operator_start",
+     "expected": {
+      "outcome": "started",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 500,
+     "event": "operator_start",
+     "expected": {
+      "outcome": "not_planned",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 2500,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "abort_attempt",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-cancel-prepared",
+   "description": "0.11.0 Part 2 (#24 item 10): CancelAttempt in PREPARED (StartAttempt queued, not reported yet) moves to ABORTING with OPERATOR_CANCELLED.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "start",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "start_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "start_attempt"
+       ]
+      ],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-cancel-running",
+   "description": "0.11.0 Part 2 (#24 item 10): CancelAttempt in RUNNING moves to ABORTING with OPERATOR_CANCELLED; a repeated cancel (another request_id) is already_aborting and queues nothing.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "start",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "start_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "start_attempt"
+       ]
+      ],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "start_attempt",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "started",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": [],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 3100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "start_attempt",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 3100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "started",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "RUNNING",
+      "reason_code": null,
+      "queue": [],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 10000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 11000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "already_aborting",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-cancel-keeps-first-reason",
+   "description": "0.11.0 Part 2 (#24 item 10): the attempt is already ABORTING for another reason (the coordinator aborted it: PEER_UNREACHABLE); CancelAttempt answers already_aborting and the first reason stays (AbortAttempt carries the first reason).",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "start",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "abort",
+     "reason_code": "PEER_UNREACHABLE",
+     "expected": {
+      "state": "ABORTING",
+      "reason_code": "PEER_UNREACHABLE",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "already_aborting",
+      "state": "ABORTING",
+      "reason_code": "PEER_UNREACHABLE",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-cancel-completed",
+   "description": "0.11.0 Part 2 (#24 item 10): CancelAttempt of a COMPLETED attempt is already_ended; the state and the empty reason stay.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "start",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "prepare_attempt",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 1100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "prepared",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "start_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "start_attempt"
+       ]
+      ],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "deliver",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "expected": {
+      "outcome": "delivered",
+      "command": "start_attempt",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 3000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "started",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": [],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 3100,
+     "event": "deliver",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "expected": {
+      "outcome": "delivered",
+      "command": "start_attempt",
+      "state": "PREPARED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 3100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "started",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "expected": {
+      "state": "RUNNING",
+      "reason_code": null,
+      "queue": [],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 60000,
+     "event": "report",
+     "node_id": "11111111-1111-4111-8111-111111111111",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "completed",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "smoke": {
+      "latency_elements": [
+       1,
+       128,
+       101770,
+       1000000
+      ],
+      "tensor_ops": 1441,
+      "final_seq": 2883,
+      "buffer_bytes_before": 4000000,
+      "buffer_bytes_after": 4000000,
+      "sum_mismatches": 0,
+      "unflatten_mismatches": 0
+     },
+     "expected": {
+      "state": "RUNNING",
+      "reason_code": null,
+      "queue": [],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 60100,
+     "event": "report",
+     "node_id": "22222222-2222-4222-8222-222222222222",
+     "attempt_id": "a1000000-0000-4000-8000-000000000001",
+     "status": "completed",
+     "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+     "smoke": {
+      "latency_elements": [
+       1,
+       128,
+       101770,
+       1000000
+      ],
+      "tensor_ops": 1441,
+      "final_seq": 2883,
+      "buffer_bytes_before": 4000000,
+      "buffer_bytes_after": 4000000,
+      "sum_mismatches": 0,
+      "unflatten_mismatches": 0
+     },
+     "expected": {
+      "state": "COMPLETED",
+      "reason_code": null,
+      "queue": [],
+      "outcome": "recorded"
+     }
+    },
+    {
+     "at_ms": 70000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "already_ended",
+      "state": "COMPLETED",
+      "reason_code": null,
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-start-at-valid-edge",
+   "description": "0.11.0 Part 2 review round 1 (CR-1, sprut-contracts#24 item 8): the round the attempt was planned from was evaluated at 5000; StartAttempt at 605000 (exactly preflight_valid_ms later) still finds it valid and starts the attempt.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "round_evaluated_at_ms": 5000,
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 605000,
+     "event": "operator_start",
+     "expected": {
+      "outcome": "started",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-start-preflight-stale",
+   "description": "0.11.0 Part 2 review round 1 (CR-1, #24 item 8): the round was evaluated at 5000; StartAttempt at 605001 (preflight_valid_ms + 1 ms later) answers preflight_stale and nothing changes, also when a member is not READY (checked before members_not_ready); the operator cancels the PLANNED attempt and plans again from a new round.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "round_evaluated_at_ms": 5000,
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 605001,
+     "event": "operator_start",
+     "expected": {
+      "outcome": "preflight_stale",
+      "state": "PLANNED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 605500,
+     "event": "operator_start",
+     "members_ready": false,
+     "expected": {
+      "outcome": "preflight_stale",
+      "state": "PLANNED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 606000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTED",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "operator-start-stale-after-restart",
+   "description": "0.11.0 Part 2 review round 1 (CR-1, #20 item 2): the attempt is PLANNED from a round evaluated at 0 when the coordinator restarts at 1000; the round has no instant on the new clock, so StartAttempt at 2000 (well inside preflight_valid_ms of the old instant) answers preflight_stale and nothing changes.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "round_evaluated_at_ms": 0,
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 1000,
+     "event": "coordinator_restart",
+     "expected": {
+      "state": "PLANNED",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "operator_start",
+     "expected": {
+      "outcome": "preflight_stale",
+      "state": "PLANNED",
+      "reason_code": null,
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "coordinator-restart-attempt-deadline",
+   "description": "0.11.0 Part 2 (sprut-contracts#20 item 2): the coordinator restarts while the attempt is PREPARING (at 100000) and again while it is ABORTING (at 230000). The deadline of the state is an instant of the old monotonic clock: it gets its full length again from the restart and the old instant never fires (prepare deadline 220000, not 120000; abort deadline 285000, not 275000).",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "start",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 100000,
+     "event": "coordinator_restart",
+     "note": "prepare deadline 120000 on the old clock",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 120000,
+     "event": "tick",
+     "note": "the old prepare deadline does not fire",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 219999,
+     "event": "tick",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 220000,
+     "event": "tick",
+     "note": "the full prepare deadline from the restart",
+     "expected": {
+      "state": "ABORTING",
+      "reason_code": "ATTEMPT_TIMEOUT",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 230000,
+     "event": "coordinator_restart",
+     "note": "abort deadline 275000 on the old clock",
+     "expected": {
+      "state": "ABORTING",
+      "reason_code": "ATTEMPT_TIMEOUT",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 275000,
+     "event": "tick",
+     "note": "the old abort deadline does not fire",
+     "expected": {
+      "state": "ABORTING",
+      "reason_code": "ATTEMPT_TIMEOUT",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 285000,
+     "event": "tick",
+     "note": "the full abort deadline from the restart",
+     "expected": {
+      "state": "ABORTED",
+      "reason_code": "ATTEMPT_TIMEOUT",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-operator-cancel-at-prepare-deadline",
+   "description": "0.11.0 Part 2 qa (sprut-contracts#24 item 10; docs/collectives.md 7.2 CancelAttempt: the coordinator's timers run first, so a deadline at the same instant wins): the attempt started by hand at 0 is PREPARING with its prepare deadline at 120000; a CancelAttempt at exactly 120000 finds it ABORTING with ATTEMPT_TIMEOUT and answers already_aborting (the first reason stays); a CancelAttempt at exactly the abort deadline (175000) finds it ABORTED and answers already_ended.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "round_evaluated_at_ms": 0,
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "operator_start",
+     "expected": {
+      "outcome": "started",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 120000,
+     "event": "operator_cancel",
+     "note": "same instant as the prepare deadline",
+     "expected": {
+      "outcome": "already_aborting",
+      "state": "ABORTING",
+      "reason_code": "ATTEMPT_TIMEOUT",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 175000,
+     "event": "operator_cancel",
+     "note": "same instant as the abort deadline (120000 + 55000)",
+     "expected": {
+      "outcome": "already_ended",
+      "state": "ABORTED",
+      "reason_code": "ATTEMPT_TIMEOUT",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-operator-cancel-reason-kept-to-aborted",
+   "description": "0.11.0 Part 2 qa (#24 item 10; docs/collectives.md 7.2: PREPARING -> ABORTING with OPERATOR_CANCELLED, then as any abort): the operator cancels at 1000; the attempt ends ABORTED at the abort deadline (56000) with OPERATOR_CANCELLED, not ATTEMPT_TIMEOUT; a second CancelAttempt at exactly that instant is already_ended (the deadline ran first).",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "round_evaluated_at_ms": 0,
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "operator_start",
+     "expected": {
+      "outcome": "started",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "operator_cancel",
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "abort_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "abort_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 55999,
+     "event": "tick",
+     "expected": {
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 56000,
+     "event": "operator_cancel",
+     "note": "same instant as the abort deadline (1000 + 55000)",
+     "expected": {
+      "outcome": "already_ended",
+      "state": "ABORTED",
+      "reason_code": "OPERATOR_CANCELLED",
+      "queue": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-operator-start-not-planned-before-stale",
+   "description": "0.11.0 Part 2 qa (#24 item 10; docs/collectives.md 7.2 StartAttempt answer order unknown_attempt, not_planned, preflight_stale, members_not_ready, started): the attempt was started at 0; after a coordinator restart its round is no longer valid, and a second StartAttempt answers not_planned (the state is checked before the round's validity) and changes nothing.",
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "attempt_id": "a1000000-0000-4000-8000-000000000001",
+   "plan_digest": "7c6aca9c1e04ce7622cfabf00ae492b645f0d0a5f9fd960ba561e1091ed3d3d7",
+   "round_evaluated_at_ms": 0,
+   "previous_attempt_ids": [],
+   "timeouts": {
+    "store_connect_ms": 30000,
+    "process_group_init_ms": 60000,
+    "collective_ms": 60000,
+    "watchdog_kill_ms": 30000
+   },
+   "smoke": {
+    "buffer_elements": [
+     1,
+     128,
+     101770,
+     1000000
+    ],
+    "warmup_iterations": 10,
+    "measured_iterations": 100,
+    "sequence_check_ops": 1000,
+    "sequence_check_elements": 128
+   },
+   "events": [
+    {
+     "at_ms": 0,
+     "event": "operator_start",
+     "expected": {
+      "outcome": "started",
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": [
+       [
+        "11111111-1111-4111-8111-111111111111",
+        "prepare_attempt"
+       ],
+       [
+        "22222222-2222-4222-8222-222222222222",
+        "prepare_attempt"
+       ]
+      ]
+     }
+    },
+    {
+     "at_ms": 1000,
+     "event": "coordinator_restart",
+     "expected": {
+      "state": "PREPARING",
+      "reason_code": null,
+      "queue": []
+     }
+    },
+    {
+     "at_ms": 2000,
+     "event": "operator_start",
+     "members_ready": false,
+     "note": "not PLANNED, round stale and a member not READY: not_planned first",
+     "expected": {
+      "outcome": "not_planned",
+      "state": "PREPARING",
+      "reason_code": null,
       "queue": []
      }
     }

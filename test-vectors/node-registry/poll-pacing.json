@@ -1,0 +1,187 @@
+{
+ "description": "PollCommands pacing (0.11.0 Part 2, sprut-contracts#20 item 3, owner decision 2026-12-14; docs/node-registry.md sections 3 and 6; schemas/poll-pacing-vector.schema.json): the coordinator hands a command out again at most once per command_poll_hold_ms (otherwise it holds the poll), keeps one open poll per node (a newer poll answers the older one empty), and the agent does not poll in a tight loop. command_poll_hold_ms = 15000.",
+ "coordinator_cases": [
+  {
+   "name": "nothing-outstanding-held",
+   "note": "No command: the poll is held up to command_poll_hold_ms and answered empty if nothing arrives.",
+   "now_ms": 1000,
+   "command": null,
+   "older_poll_held": false,
+   "expected": {
+    "answer": "hold",
+    "older_poll": null
+   }
+  },
+  {
+   "name": "queued-deliverable-at-once",
+   "note": "A queued command the node's state allows (READY for a ProfileTask) is delivered at once.",
+   "now_ms": 1000,
+   "command": {
+    "phase": "queued",
+    "deliverable": true
+   },
+   "older_poll_held": false,
+   "expected": {
+    "answer": "deliver",
+    "older_poll": null
+   }
+  },
+  {
+   "name": "queued-not-deliverable-held",
+   "note": "A queued command the state does not allow yet (the node is DRAINING) is not delivered; the poll is held.",
+   "now_ms": 1000,
+   "command": {
+    "phase": "queued",
+    "deliverable": false
+   },
+   "older_poll_held": false,
+   "expected": {
+    "answer": "hold",
+    "older_poll": null
+   }
+  },
+  {
+   "name": "running-handed-out-just-now-held",
+   "note": "0.11.0 (#20 item 3): the running command was handed out 1 s ago: the poll is held, not answered with a redelivery at once (no tight loop).",
+   "now_ms": 11000,
+   "command": {
+    "phase": "running",
+    "last_handout_ms": 10000
+   },
+   "older_poll_held": false,
+   "expected": {
+    "answer": "hold",
+    "older_poll": null
+   }
+  },
+  {
+   "name": "running-one-ms-before-hold-held",
+   "note": "One millisecond before a full hold since the last hand-out: still held.",
+   "now_ms": 24999,
+   "command": {
+    "phase": "running",
+    "last_handout_ms": 10000
+   },
+   "older_poll_held": false,
+   "expected": {
+    "answer": "hold",
+    "older_poll": null
+   }
+  },
+  {
+   "name": "running-exactly-one-hold-redelivered",
+   "note": "Exactly command_poll_hold_ms since the last hand-out: handed out again at once (at most once per hold).",
+   "now_ms": 25000,
+   "command": {
+    "phase": "running",
+    "last_handout_ms": 10000
+   },
+   "older_poll_held": false,
+   "expected": {
+    "answer": "redeliver",
+    "older_poll": null
+   }
+  },
+  {
+   "name": "running-long-ago-redelivered",
+   "note": "The last hand-out is long ago (the agent restarted its poll loop): redelivered at once.",
+   "now_ms": 100000,
+   "command": {
+    "phase": "running",
+    "last_handout_ms": 10000
+   },
+   "older_poll_held": false,
+   "expected": {
+    "answer": "redeliver",
+    "older_poll": null
+   }
+  },
+  {
+   "name": "newer-poll-ends-older-hold",
+   "note": "One open poll per node: a second poll of the node answers the older held poll empty at once; the new poll is held.",
+   "now_ms": 2000,
+   "command": null,
+   "older_poll_held": true,
+   "expected": {
+    "answer": "hold",
+    "older_poll": "answered_empty"
+   }
+  },
+  {
+   "name": "newer-poll-gets-new-command",
+   "note": "A newer poll that finds a queued command delivers it and still ends the older poll empty.",
+   "now_ms": 2000,
+   "command": {
+    "phase": "queued",
+    "deliverable": true
+   },
+   "older_poll_held": true,
+   "expected": {
+    "answer": "deliver",
+    "older_poll": "answered_empty"
+   }
+  }
+ ],
+ "agent_cases": [
+  {
+   "name": "new-command-poll-at-once",
+   "note": "A new command arrived: the agent polls again at once (one poll open while it runs the command).",
+   "answer": "new_command",
+   "poll_started_ms": 0,
+   "answered_ms": 3000,
+   "expected": {
+    "wait_ms": 0
+   }
+  },
+  {
+   "name": "empty-at-hold-end-poll-at-once",
+   "note": "The hold ended without a command: poll again at once.",
+   "answer": "empty_at_hold_end",
+   "poll_started_ms": 0,
+   "answered_ms": 15000,
+   "expected": {
+    "wait_ms": 0
+   }
+  },
+  {
+   "name": "redelivery-only-waits-rest-of-hold",
+   "note": "0.11.0 (#20 item 3): an answer that only repeats a command the agent already runs: no new poll before command_poll_hold_ms after the start of the answered poll.",
+   "answer": "redelivery_only",
+   "poll_started_ms": 10000,
+   "answered_ms": 12000,
+   "expected": {
+    "wait_ms": 13000
+   }
+  },
+  {
+   "name": "redelivery-only-after-full-hold-at-once",
+   "note": "A redelivery that came at the end of a full hold: poll again at once.",
+   "answer": "redelivery_only",
+   "poll_started_ms": 10000,
+   "answered_ms": 25000,
+   "expected": {
+    "wait_ms": 0
+   }
+  },
+  {
+   "name": "empty-early-waits-rest-of-hold",
+   "note": "An empty answer before the hold ended (a newer poll of the node took over, e.g. a second poller): wait the rest of the hold instead of looping.",
+   "answer": "empty_early",
+   "poll_started_ms": 0,
+   "answered_ms": 500,
+   "expected": {
+    "wait_ms": 14500
+   }
+  },
+  {
+   "name": "error-retry-backoff",
+   "note": "After an error the agent waits like a retry (full jitter), without a retry limit while connected.",
+   "answer": "error",
+   "poll_started_ms": 0,
+   "answered_ms": 100,
+   "expected": {
+    "wait": "retry_backoff"
+   }
+  }
+ ]
+}

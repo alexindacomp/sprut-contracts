@@ -549,8 +549,16 @@
               }
             },
             "evaluated_at_ms": {
-              "type": "integer",
-              "minimum": 0
+              "description": "0.11.0 Part 2 (sprut-contracts#20 item 2): null - the round was evaluated before a coordinator restart, so its instant is unknown on this monotonic clock and the round is never valid again (preflight_stale).",
+              "anyOf": [
+               {
+                "type": "integer",
+                "minimum": 0
+               },
+               {
+                "type": "null"
+               }
+              ]
             },
             "plan_hashes": {
               "type": "object",

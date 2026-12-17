@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/operator-vector.schema.json",
+  "title": "Operator service test vectors",
+  "description": "Format of test-vectors/operator/cases.json (0.11.0 Part 2, sprut-contracts#24 item 10; docs/node-registry.md section 11). request_cases (reference operator_call_answers): a sequence of stored_response operator calls at one coordinator; per call the rpc and the request_id, the request (a repeat is equal only with the same rpc and every request field equal, review round 1 CR-3), what the operation would answer now (fresh: {outcome, ...} or {outcome: error, grpc_code, reason_code}), the caller role (peer, absent: operator), valid false for a request outside its bounds, and the expected answer; limit lowers limits.max_remembered_request_ids. plan_cases (reference plan_attempt_answer): the inputs of the PlanAttempt answer - the run's attempts, members of other attempts that have not ended, the round's members, rank0_node_id and the first coordinator rule of attempt_violations the built plan breaks (null: none).",
+  "type": "object",
+  "required": ["description", "request_cases", "plan_cases"],
+  "additionalProperties": false,
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "answer": {
+      "type": "object",
+      "required": ["outcome"],
+      "properties": {
+        "outcome": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+        "grpc_code": {"enum": ["INVALID_ARGUMENT", "ALREADY_EXISTS", "PERMISSION_DENIED", "UNAVAILABLE", "DEADLINE_EXCEEDED", "INTERNAL"]},
+        "reason_code": {"anyOf": [{"type": "null"}, {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"}]}
+      }
+    },
+    "id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}
+  },
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "request_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "description", "calls"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/name"},
+          "description": {"type": "string", "minLength": 1},
+          "limit": {"type": "integer", "minimum": 1},
+          "calls": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["rpc", "request_id", "request", "fresh", "expected"],
+              "additionalProperties": false,
+              "properties": {
+                "note": {"type": "string", "minLength": 1},
+                "request_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
+                "rpc": {"enum": ["StartPreflightRound", "PlanAttempt", "StartAttempt", "CancelAttempt"]},
+                "request": {"type": "object"},
+                "peer": {"enum": ["operator", "node"]},
+                "valid": {"const": false},
+                "fresh": {"$ref": "#/$defs/answer"},
+                "expected": {"$ref": "#/$defs/answer"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "plan_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "run", "busy_members", "members", "rank0_node_id", "violation", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/name"},
+          "note": {"type": "string", "minLength": 1},
+          "run": {"type": "object", "required": ["open_attempt", "completed"], "additionalProperties": false, "properties": {"open_attempt": {"type": "boolean"}, "completed": {"type": "boolean"}}},
+          "busy_members": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+          "members": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/id"}},
+          "rank0_node_id": {"anyOf": [{"const": ""}, {"$ref": "#/$defs/id"}]},
+          "violation": {"anyOf": [{"type": "null"}, {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"}]},
+          "expected": {
+            "type": "object",
+            "required": ["outcome"],
+            "additionalProperties": false,
+            "properties": {
+              "outcome": {"enum": ["run_not_retryable", "member_busy", "rank0_not_member", "violation", "planned"]},
+              "violation": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+              "reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

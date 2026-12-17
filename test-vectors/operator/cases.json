@@ -1,0 +1,890 @@
+{
+ "description": "Operator service (0.11.0 Part 2, sprut-contracts#24 item 10; docs/node-registry.md section 11, docs/collectives.md 7.2; schemas/operator-vector.schema.json): request_id idempotency of the stored_response operator calls and the PlanAttempt answer order.",
+ "request_cases": [
+  {
+   "name": "repeat-after-lost-response",
+   "description": "StartPreflightRound queued round R1; the response was lost and the CLI retries with the same request_id: the stored first response (R1) is answered, although the operation would now answer plan_not_ready (the plans are VERIFYING). No second round.",
+   "calls": [
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-1",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-1",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "plan_not_ready"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     }
+    }
+   ]
+  },
+  {
+   "name": "repeat-answers-stored-backoff",
+   "description": "A stored answer that changed nothing is answered again too: the first call got backoff; a repeat of the same request with the same request_id after the backoff ended still gets backoff; a new invocation (new request_id) is queued.",
+   "calls": [
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-2",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "backoff"
+     },
+     "expected": {
+      "outcome": "backoff"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-2",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000002"
+     },
+     "expected": {
+      "outcome": "backoff"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-3",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000002"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000002"
+     }
+    }
+   ]
+  },
+  {
+   "name": "same-request-id-other-request",
+   "description": "The same request_id with another member set: ALREADY_EXISTS + REQUEST_ID_CONFLICT; nothing changes, the stored answer stays.",
+   "calls": [
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-4",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-4",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "33333333-3333-4333-8333-333333333333"
+      ]
+     },
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000002"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "ALREADY_EXISTS",
+      "reason_code": "REQUEST_ID_CONFLICT"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-4",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "plan_not_ready"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     }
+    }
+   ]
+  },
+  {
+   "name": "error-stores-nothing",
+   "description": "A call that ends with a gRPC error (the coordinator was shutting down: UNAVAILABLE) stores nothing: the retry with the same request_id runs the operation.",
+   "calls": [
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-5",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "error",
+      "grpc_code": "UNAVAILABLE",
+      "reason_code": null
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "UNAVAILABLE",
+      "reason_code": null
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-5",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     }
+    }
+   ]
+  },
+  {
+   "name": "node-certificate-refused-before-lookup",
+   "description": "A node certificate gets PERMISSION_DENIED + AUTH_REJECTED before the request_id is looked up: it never learns a stored answer or a conflict.",
+   "calls": [
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-6",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-6",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "peer": "node",
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-7",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "33333333-3333-4333-8333-333333333333"
+      ]
+     },
+     "peer": "node",
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000002"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    }
+   ]
+  },
+  {
+   "name": "bounds-before-lookup",
+   "description": "A request outside its bounds is INVALID_ARGUMENT before the lookup, also with a remembered request_id (no conflict, no stored answer), and stores nothing.",
+   "calls": [
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-8",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000001"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-8",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111"
+      ]
+     },
+     "valid": false,
+     "fresh": {
+      "outcome": "invalid_round"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "INVALID_ARGUMENT",
+      "reason_code": null
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-9",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111"
+      ]
+     },
+     "valid": false,
+     "fresh": {
+      "outcome": "invalid_round"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "INVALID_ARGUMENT",
+      "reason_code": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "retention-forgets-oldest",
+   "description": "With room for two request_ids, a third stored answer forgets the oldest; that request_id is then a new request (another request with it is run, not a conflict).",
+   "limit": 2,
+   "calls": [
+    {
+     "rpc": "StartAttempt",
+     "request_id": "op-a",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001"
+     },
+     "fresh": {
+      "outcome": "started",
+      "state": "PREPARING"
+     },
+     "expected": {
+      "outcome": "started",
+      "state": "PREPARING"
+     }
+    },
+    {
+     "rpc": "StartAttempt",
+     "request_id": "op-b",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000002"
+     },
+     "fresh": {
+      "outcome": "started",
+      "state": "PREPARING"
+     },
+     "expected": {
+      "outcome": "started",
+      "state": "PREPARING"
+     }
+    },
+    {
+     "rpc": "CancelAttempt",
+     "request_id": "op-c",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000003"
+     },
+     "fresh": {
+      "outcome": "cancelled",
+      "state": "ABORTED",
+      "reason_code": "OPERATOR_CANCELLED"
+     },
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTED",
+      "reason_code": "OPERATOR_CANCELLED"
+     }
+    },
+    {
+     "rpc": "StartAttempt",
+     "request_id": "op-a",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000009"
+     },
+     "fresh": {
+      "outcome": "unknown_attempt",
+      "state": ""
+     },
+     "expected": {
+      "outcome": "unknown_attempt",
+      "state": ""
+     }
+    },
+    {
+     "rpc": "CancelAttempt",
+     "request_id": "op-c",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000003"
+     },
+     "fresh": {
+      "outcome": "already_ended",
+      "state": "ABORTED",
+      "reason_code": "OPERATOR_CANCELLED"
+     },
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTED",
+      "reason_code": "OPERATOR_CANCELLED"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cancel-repeat-answers-cancelled",
+   "description": "CancelAttempt answered cancelled; its retry (lost response) gets cancelled again, not already_aborting.",
+   "calls": [
+    {
+     "rpc": "CancelAttempt",
+     "request_id": "op-d",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001"
+     },
+     "fresh": {
+      "outcome": "cancelled",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED"
+     },
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED"
+     }
+    },
+    {
+     "rpc": "CancelAttempt",
+     "request_id": "op-d",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001"
+     },
+     "fresh": {
+      "outcome": "already_aborting",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED"
+     },
+     "expected": {
+      "outcome": "cancelled",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED"
+     }
+    }
+   ]
+  },
+  {
+   "name": "same-request-id-other-rpc",
+   "description": "Review round 1 (CR-3): StartAttempt{A} is answered started and stored; CancelAttempt{A} with the same request_id has equal request fields but another RPC: ALREADY_EXISTS + REQUEST_ID_CONFLICT, the attempt is not cancelled and the stored answer stays; a retry of the StartAttempt still gets the stored started.",
+   "calls": [
+    {
+     "rpc": "StartAttempt",
+     "request_id": "op-e",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001"
+     },
+     "fresh": {
+      "outcome": "started",
+      "state": "PREPARING"
+     },
+     "expected": {
+      "outcome": "started",
+      "state": "PREPARING"
+     }
+    },
+    {
+     "rpc": "CancelAttempt",
+     "request_id": "op-e",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001"
+     },
+     "fresh": {
+      "outcome": "cancelled",
+      "state": "ABORTING",
+      "reason_code": "OPERATOR_CANCELLED"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "ALREADY_EXISTS",
+      "reason_code": "REQUEST_ID_CONFLICT"
+     }
+    },
+    {
+     "rpc": "StartAttempt",
+     "request_id": "op-e",
+     "request": {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001"
+     },
+     "fresh": {
+      "outcome": "not_planned",
+      "state": "PREPARING"
+     },
+     "expected": {
+      "outcome": "started",
+      "state": "PREPARING"
+     }
+    }
+   ]
+  },
+  {
+   "name": "qa-rejected-calls-store-nothing",
+   "description": "0.11.0 Part 2 qa (#24 item 10; docs/node-registry.md 11: the role and the bounds are checked before the lookup and a call that ends with a gRPC error stores nothing): a node certificate's call and a call outside its bounds store nothing under their request_id, so the operator's later call with that request_id runs the operation (no stored error, no REQUEST_ID_CONFLICT).",
+   "calls": [
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-r1",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "peer": "node",
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000011"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "PERMISSION_DENIED",
+      "reason_code": "AUTH_REJECTED"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-r1",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     },
+     "note": "the same request from an operator: runs (the node's PERMISSION_DENIED was not stored)",
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000011"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000011"
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-r2",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111",
+       "11111111-1111-4111-8111-111111111111"
+      ]
+     },
+     "valid": false,
+     "fresh": {
+      "outcome": "invalid_round"
+     },
+     "expected": {
+      "outcome": "error",
+      "grpc_code": "INVALID_ARGUMENT",
+      "reason_code": null
+     }
+    },
+    {
+     "rpc": "StartPreflightRound",
+     "request_id": "op-r2",
+     "request": {
+      "members": [
+       "11111111-1111-4111-8111-111111111111",
+       "33333333-3333-4333-8333-333333333333"
+      ]
+     },
+     "note": "another, valid request with the request_id of the rejected one: runs, no REQUEST_ID_CONFLICT",
+     "fresh": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000012"
+     },
+     "expected": {
+      "outcome": "queued",
+      "round_id": "c0000000-0000-4000-8000-000000000012"
+     }
+    }
+   ]
+  }
+ ],
+ "plan_cases": [
+  {
+   "name": "planned",
+   "note": "Nothing holds: the attempt is stored PLANNED.",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "",
+   "violation": null,
+   "expected": {
+    "outcome": "planned"
+   }
+  },
+  {
+   "name": "planned-with-rank0",
+   "note": "rank0_node_id names a member.",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "22222222-2222-4222-8222-222222222222",
+   "violation": null,
+   "expected": {
+    "outcome": "planned"
+   }
+  },
+  {
+   "name": "run-with-open-attempt",
+   "note": "The run has an attempt that has not ended: a retry only after ABORTED.",
+   "run": {
+    "open_attempt": true,
+    "completed": false
+   },
+   "busy_members": [],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "",
+   "violation": null,
+   "expected": {
+    "outcome": "run_not_retryable"
+   }
+  },
+  {
+   "name": "run-completed",
+   "note": "The run has a COMPLETED attempt: never planned again.",
+   "run": {
+    "open_attempt": false,
+    "completed": true
+   },
+   "busy_members": [],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "",
+   "violation": null,
+   "expected": {
+    "outcome": "run_not_retryable"
+   }
+  },
+  {
+   "name": "member-in-other-attempt",
+   "note": "A member is in another attempt that has not ended (one attempt per node).",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "",
+   "violation": null,
+   "expected": {
+    "outcome": "member_busy"
+   }
+  },
+  {
+   "name": "busy-non-member-ignored",
+   "note": "Another attempt's member that is not in this round does not hold.",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [
+    "33333333-3333-4333-8333-333333333333"
+   ],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "",
+   "violation": null,
+   "expected": {
+    "outcome": "planned"
+   }
+  },
+  {
+   "name": "rank0-not-member",
+   "note": "rank0_node_id names a node outside the round.",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "33333333-3333-4333-8333-333333333333",
+   "violation": null,
+   "expected": {
+    "outcome": "rank0_not_member"
+   }
+  },
+  {
+   "name": "stale-round",
+   "note": "The round passed more than preflight_valid_ms ago (or before a coordinator restart): violation preflight_stale.",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "",
+   "violation": "preflight_stale",
+   "expected": {
+    "outcome": "violation",
+    "violation": "preflight_stale",
+    "reason_code": "PEER_UNREACHABLE"
+   }
+  },
+  {
+   "name": "round-not-passed",
+   "note": "The round is unknown, open or failed: violation preflight_not_passed.",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "",
+   "violation": "preflight_not_passed",
+   "expected": {
+    "outcome": "violation",
+    "violation": "preflight_not_passed",
+    "reason_code": "PEER_UNREACHABLE"
+   }
+  },
+  {
+   "name": "plan-not-accepted-any-more",
+   "note": "A member's plan is no longer ACCEPTED: violation network_plan_not_accepted.",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "",
+   "violation": "network_plan_not_accepted",
+   "expected": {
+    "outcome": "violation",
+    "violation": "network_plan_not_accepted",
+    "reason_code": "PEER_UNREACHABLE"
+   }
+  },
+  {
+   "name": "order-run-before-member",
+   "note": "Both hold: run_not_retryable first.",
+   "run": {
+    "open_attempt": true,
+    "completed": false
+   },
+   "busy_members": [
+    "11111111-1111-4111-8111-111111111111"
+   ],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "33333333-3333-4333-8333-333333333333",
+   "violation": "preflight_stale",
+   "expected": {
+    "outcome": "run_not_retryable"
+   }
+  },
+  {
+   "name": "order-member-before-rank0",
+   "note": "member_busy before rank0_not_member and violation.",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [
+    "11111111-1111-4111-8111-111111111111"
+   ],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "33333333-3333-4333-8333-333333333333",
+   "violation": "preflight_stale",
+   "expected": {
+    "outcome": "member_busy"
+   }
+  },
+  {
+   "name": "order-rank0-before-violation",
+   "note": "rank0_not_member before the plan rules.",
+   "run": {
+    "open_attempt": false,
+    "completed": false
+   },
+   "busy_members": [],
+   "members": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222"
+   ],
+   "rank0_node_id": "33333333-3333-4333-8333-333333333333",
+   "violation": "preflight_stale",
+   "expected": {
+    "outcome": "rank0_not_member"
+   }
+  }
+ ]
+}

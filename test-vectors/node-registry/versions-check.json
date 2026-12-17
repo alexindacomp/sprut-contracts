@@ -1,0 +1,185 @@
+{
+ "description": "The versions preflight check (0.11.0 Part 2, sprut-contracts#20 worker item 3, as sprut-coordinator implements it; docs/node-registry.md section 5; schemas/versions-check-vector.schema.json): an accepted_workers entry with an empty torch_version or torchvision_version is invalid configuration, and a worker passes only when its image digest, Python, torch and torchvision versions equal one accepted entry.",
+ "cases": [
+  {
+   "name": "exact-match-passes",
+   "accepted": [
+    {
+     "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cpu",
+     "torchvision_version": "0.20.1+cpu"
+    }
+   ],
+   "worker": {
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "python_version": "3.12.8",
+    "torch_version": "2.5.1+cpu",
+    "torchvision_version": "0.20.1+cpu"
+   },
+   "expected": "pass"
+  },
+  {
+   "name": "second-entry-matches",
+   "note": "any accepted entry may match",
+   "accepted": [
+    {
+     "image_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cu121",
+     "torchvision_version": "0.20.1+cu121"
+    },
+    {
+     "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cpu",
+     "torchvision_version": "0.20.1+cpu"
+    }
+   ],
+   "worker": {
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "python_version": "3.12.8",
+    "torch_version": "2.5.1+cpu",
+    "torchvision_version": "0.20.1+cpu"
+   },
+   "expected": "pass"
+  },
+  {
+   "name": "torch-build-differs",
+   "note": "the torch build string is compared exactly (cpu against cu121)",
+   "accepted": [
+    {
+     "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cpu",
+     "torchvision_version": "0.20.1+cpu"
+    }
+   ],
+   "worker": {
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "python_version": "3.12.8",
+    "torch_version": "2.5.1+cu121",
+    "torchvision_version": "0.20.1+cpu"
+   },
+   "expected": "fail"
+  },
+  {
+   "name": "image-differs",
+   "accepted": [
+    {
+     "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cpu",
+     "torchvision_version": "0.20.1+cpu"
+    }
+   ],
+   "worker": {
+    "image_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "python_version": "3.12.8",
+    "torch_version": "2.5.1+cpu",
+    "torchvision_version": "0.20.1+cpu"
+   },
+   "expected": "fail"
+  },
+  {
+   "name": "torchless-worker-fails",
+   "note": "a worker without torch (empty versions) never matches: a torch-less worker is not admissible to node mode",
+   "accepted": [
+    {
+     "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cpu",
+     "torchvision_version": "0.20.1+cpu"
+    }
+   ],
+   "worker": {
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "python_version": "3.12.8",
+    "torch_version": "",
+    "torchvision_version": ""
+   },
+   "expected": "fail"
+  },
+  {
+   "name": "accepted-entry-empty-torch-invalid",
+   "note": "an accepted entry with an empty torch_version is refused at configuration (the coordinator does not start), even if a worker matches it",
+   "accepted": [
+    {
+     "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "python_version": "3.12.8",
+     "torch_version": "",
+     "torchvision_version": "0.20.1+cpu"
+    }
+   ],
+   "worker": {
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "python_version": "3.12.8",
+    "torch_version": "",
+    "torchvision_version": "0.20.1+cpu"
+   },
+   "expected": "config_invalid"
+  },
+  {
+   "name": "accepted-entry-empty-torchvision-invalid",
+   "accepted": [
+    {
+     "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cpu",
+     "torchvision_version": "0.20.1+cpu"
+    },
+    {
+     "image_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cpu",
+     "torchvision_version": ""
+    }
+   ],
+   "worker": {
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "python_version": "3.12.8",
+    "torch_version": "2.5.1+cpu",
+    "torchvision_version": "0.20.1+cpu"
+   },
+   "expected": "config_invalid"
+  },
+  {
+   "name": "qa-python-version-differs-fails",
+   "accepted": [
+    {
+     "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cpu",
+     "torchvision_version": "0.20.1+cpu"
+    }
+   ],
+   "worker": {
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "python_version": "3.12.7",
+    "torch_version": "2.5.1+cpu",
+    "torchvision_version": "0.20.1+cpu"
+   },
+   "expected": "fail",
+   "note": "0.11.0 Part 2 qa (sprut-contracts#20 worker item 3; docs/node-registry.md 5): the Python version is compared too: same image digest, torch and torchvision, Python 3.12.7 against 3.12.8 fails."
+  },
+  {
+   "name": "qa-torchvision-version-differs-fails",
+   "accepted": [
+    {
+     "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "python_version": "3.12.8",
+     "torch_version": "2.5.1+cpu",
+     "torchvision_version": "0.20.1+cpu"
+    }
+   ],
+   "worker": {
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "python_version": "3.12.8",
+    "torch_version": "2.5.1+cpu",
+    "torchvision_version": "0.20.0+cpu"
+   },
+   "expected": "fail",
+   "note": "0.11.0 Part 2 qa (#20 worker item 3; docs/node-registry.md 5): the torchvision version is compared too: same image digest, Python and torch, torchvision 0.20.0+cpu against 0.20.1+cpu fails."
+  }
+ ]
+}

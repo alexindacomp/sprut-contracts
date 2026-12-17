@@ -1,0 +1,227 @@
+// Operator service of the coordinator (0.11.0, sprut-contracts#24 item 10;
+// sprut-coordinator#15 and #17 CR-7): the hand-started actions of an operator
+// on a running coordinator - enqueue a ProfileTask, start a network preflight
+// round, plan, start and cancel an attempt. Every action is started by hand;
+// the coordinator runs no automatic policy for them in S1/S2.
+//
+// Normative rules: docs/node-registry.md section 11 (service, idempotency,
+// errors, coordinator CLI), section 6 (enqueue check order), and
+// docs/collectives.md sections 4 (round queue answers) and 7.2 (plan, start,
+// cancel per attempt state). Deadline, retry class, answer lists, the cancel
+// reason code, the CLI commands and the bounds of this file:
+// registry/operator.json. The conventions of common.proto and the transport
+// rules of docs/node-registry.md 2-3 apply unchanged (mTLS, errors with
+// RpcErrorDetail, fixed status messages, bounds, 1 MiB per message).
+//
+// Caller role: operator only. The certificate has the single URI SAN
+// urn:sprut:operator:<name> (docs/node-registry.md 2); a node certificate gets
+// PERMISSION_DENIED (AUTH_REJECTED) before anything else is read, as on
+// ListNodes. A separate service (not methods of NodeRegistryService or
+// CollectiveService) so that the node-facing services never carry a mutating
+// operator method and a coordinator can authorize the whole service by role.
+// ListNodes stays on NodeRegistryService (0.8.0; additions only).
+//
+// Idempotency: every request carries a client request_id
+// (bounds.formats.request_id). StartPreflightRound, PlanAttempt, StartAttempt
+// and CancelAttempt: a repeat with the same request_id and an equal request is
+// answered with the stored first response; the same request_id with another
+// request is ALREADY_EXISTS + REQUEST_ID_CONFLICT; a call that ends with a gRPC
+// error stores nothing. EnqueueProfile: request_id is the request_id of the
+// ProfileTask command and the S1 command dedup of docs/node-registry.md 6
+// applies (duplicate / REQUEST_ID_CONFLICT).
+syntax = "proto3";
+
+package sprut.v1;
+
+import "sprut/v1/collective.proto";
+import "sprut/v1/registry.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "OperatorProto";
+option java_package = "io.github.alexindacomp.sprut.contracts.v1";
+
+service OperatorService {
+  // Queue one ProfileTask for one node (docs/node-registry.md 6, Enqueueing).
+  rpc EnqueueProfile(EnqueueProfileRequest) returns (EnqueueProfileResponse);
+  // Queue one network preflight round over exactly the given member set
+  // (docs/collectives.md 4); answers the queue outcome, never queues early.
+  rpc StartPreflightRound(StartPreflightRoundRequest) returns (StartPreflightRoundResponse);
+  // Build, check and store a PLANNED attempt from a passed, still valid round
+  // (docs/collectives.md 5.1, 7.2).
+  rpc PlanAttempt(PlanAttemptRequest) returns (PlanAttemptResponse);
+  // Start a PLANNED attempt: PrepareAttempt is queued for every member
+  // (PLANNED -> PREPARING). The StartAttempt command follows by itself when
+  // every member reported PREPARED.
+  rpc StartAttempt(StartAttemptRequest) returns (StartAttemptResponse);
+  // Cancel an attempt with reason code OPERATOR_CANCELLED (PLANNED ->
+  // ABORTED; PREPARING, PREPARED, RUNNING -> ABORTING with AbortAttempt for
+  // every member).
+  rpc CancelAttempt(CancelAttemptRequest) returns (CancelAttemptResponse);
+}
+
+// Result of EnqueueProfile. JSON form: "queued", "duplicate", "refused".
+enum EnqueueOutcome {
+  ENQUEUE_OUTCOME_UNSPECIFIED = 0;
+  // A new command is queued for the node.
+  ENQUEUE_OUTCOME_QUEUED = 1;
+  // The node already has this request_id with the same digest; nothing new.
+  ENQUEUE_OUTCOME_DUPLICATE = 2;
+  // No record of the node, the node is not READY, or it has an outstanding
+  // command; nothing is stored (a repeat is decided again).
+  ENQUEUE_OUTCOME_REFUSED = 3;
+}
+
+message EnqueueProfileRequest {
+  // request_id of the ProfileTask command (Command.request_id).
+  string request_id = 1;
+  // The target node (not the caller: the caller is an operator).
+  string node_id = 2;
+  ProfileTask task = 3;
+}
+
+message EnqueueProfileResponse {
+  EnqueueOutcome outcome = 1;
+  // Command.digest: object_hash of the task's JSON form (docs/node-registry.md 6).
+  string digest = 2;
+}
+
+// Answer of StartPreflightRound; the coordinator checks them in the order of
+// registry/operator.json answers (docs/collectives.md 4). JSON form: lowercase
+// without the prefix.
+enum PreflightQueueOutcome {
+  PREFLIGHT_QUEUE_OUTCOME_UNSPECIFIED = 0;
+  // The round is queued; round_id is set.
+  PREFLIGHT_QUEUE_OUTCOME_QUEUED = 1;
+  // Not 2..max_world_size strictly ascending canonical UUIDs.
+  PREFLIGHT_QUEUE_OUTCOME_INVALID_ROUND = 2;
+  // A member is not READY with a PROPOSED, ACCEPTED or UNREACHABLE plan.
+  PREFLIGHT_QUEUE_OUTCOME_PLAN_NOT_READY = 3;
+  // A member would refuse the NetworkProbe built for it (eligibility).
+  PREFLIGHT_QUEUE_OUTCOME_INELIGIBLE = 4;
+  // A member refused this exact member set before; no plan or version changed.
+  PREFLIGHT_QUEUE_OUTCOME_REFUSED_BEFORE = 5;
+  // A member is excluded by the probe penalty.
+  PREFLIGHT_QUEUE_OUTCOME_PENALIZED = 6;
+  // A member is in the backoff after a failed round.
+  PREFLIGHT_QUEUE_OUTCOME_BACKOFF = 7;
+}
+
+message StartPreflightRoundRequest {
+  string request_id = 1;
+  // node_ids of the round, strictly ascending (the CLI sorts them).
+  repeated string members = 2;
+}
+
+message StartPreflightRoundResponse {
+  PreflightQueueOutcome outcome = 1;
+  // The new round when QUEUED; empty otherwise.
+  string round_id = 2;
+}
+
+// Answer of PlanAttempt; checked in the order of registry/operator.json
+// answers. JSON form: lowercase without the prefix.
+enum PlanAttemptOutcome {
+  PLAN_ATTEMPT_OUTCOME_UNSPECIFIED = 0;
+  // The attempt is stored in PLANNED; plan and plan_digest are set.
+  PLAN_ATTEMPT_OUTCOME_PLANNED = 1;
+  // The run has an attempt that has not ended, or a COMPLETED attempt
+  // (a retry only after ABORTED, docs/collectives.md 7.2).
+  PLAN_ATTEMPT_OUTCOME_RUN_NOT_RETRYABLE = 2;
+  // A member of the round is a member of another attempt that has not ended.
+  PLAN_ATTEMPT_OUTCOME_MEMBER_BUSY = 3;
+  // rank0_node_id is set and is not a member of the round.
+  PLAN_ATTEMPT_OUTCOME_RANK0_NOT_MEMBER = 4;
+  // The built plan breaks a coordinator rule of attempt_violations
+  // (e.g. preflight_not_passed, preflight_stale); violation and reason_code
+  // name the first one.
+  PLAN_ATTEMPT_OUTCOME_VIOLATION = 5;
+}
+
+message PlanAttemptRequest {
+  string request_id = 1;
+  string run_id = 2;
+  // A passed round; its members are the attempt's members.
+  string preflight_round_id = 3;
+  // The member that hosts the TCPStore (rank 0); empty: the coordinator's
+  // default (docs/collectives.md 3.2: the node on the coordinator's PC).
+  string rank0_node_id = 4;
+  TensorSchema tensor_schema = 5;
+  // Absent: the registry defaults (registry/collectives.json smoke).
+  CollectiveSmoke smoke = 6;
+  // Absent: the registry defaults (registry/collectives.json timeouts).
+  AttemptTimeouts timeouts = 7;
+}
+
+message PlanAttemptResponse {
+  PlanAttemptOutcome outcome = 1;
+  // VIOLATION: the attempt_violations rule; empty otherwise.
+  string violation = 2;
+  // VIOLATION: the rule's reason code; empty otherwise.
+  string reason_code = 3;
+  // PLANNED: the stored plan (attempt_id, attempt_number, members, ranks);
+  // absent otherwise. Never carries a secret (Command.peer_secret is not part
+  // of a plan).
+  AttemptPlan plan = 4;
+  // PLANNED: object_hash of the plan's JSON form; empty otherwise.
+  string plan_digest = 5;
+}
+
+// Answer of StartAttempt; checked in the order of registry/operator.json
+// answers. JSON form: lowercase without the prefix.
+enum StartAttemptOutcome {
+  START_ATTEMPT_OUTCOME_UNSPECIFIED = 0;
+  // PLANNED -> PREPARING; PrepareAttempt queued for every member.
+  START_ATTEMPT_OUTCOME_STARTED = 1;
+  // No attempt with this attempt_id.
+  START_ATTEMPT_OUTCOME_UNKNOWN_ATTEMPT = 2;
+  // The attempt is not PLANNED; nothing changes.
+  START_ATTEMPT_OUTCOME_NOT_PLANNED = 3;
+  // A member is not READY, has an outstanding command, or its ACCEPTED plan
+  // is not the plan the attempt names; nothing changes.
+  START_ATTEMPT_OUTCOME_MEMBERS_NOT_READY = 4;
+  // The preflight round the attempt was planned from is no longer valid
+  // (docs/collectives.md 5.1: evaluated more than preflight_valid_ms ago, or
+  // before a coordinator restart); nothing changes. Checked after NOT_PLANNED
+  // and before MEMBERS_NOT_READY.
+  START_ATTEMPT_OUTCOME_PREFLIGHT_STALE = 5;
+}
+
+message StartAttemptRequest {
+  string request_id = 1;
+  string attempt_id = 2;
+}
+
+message StartAttemptResponse {
+  StartAttemptOutcome outcome = 1;
+  // attempt state after the call; empty for UNKNOWN_ATTEMPT.
+  string state = 2;
+}
+
+// Answer of CancelAttempt; checked in the order of registry/operator.json
+// answers. JSON form: lowercase without the prefix.
+enum CancelAttemptOutcome {
+  CANCEL_ATTEMPT_OUTCOME_UNSPECIFIED = 0;
+  // PLANNED -> ABORTED, or PREPARING/PREPARED/RUNNING -> ABORTING with
+  // AbortAttempt (reason_code OPERATOR_CANCELLED) for every member.
+  CANCEL_ATTEMPT_OUTCOME_CANCELLED = 1;
+  // No attempt with this attempt_id.
+  CANCEL_ATTEMPT_OUTCOME_UNKNOWN_ATTEMPT = 2;
+  // COMPLETED or ABORTED; nothing changes.
+  CANCEL_ATTEMPT_OUTCOME_ALREADY_ENDED = 3;
+  // ABORTING; nothing changes, the first reason code stays.
+  CANCEL_ATTEMPT_OUTCOME_ALREADY_ABORTING = 4;
+}
+
+message CancelAttemptRequest {
+  string request_id = 1;
+  string attempt_id = 2;
+}
+
+message CancelAttemptResponse {
+  CancelAttemptOutcome outcome = 1;
+  // attempt state after the call; empty for UNKNOWN_ATTEMPT.
+  string state = 2;
+  // The attempt's reason code after the call (OPERATOR_CANCELLED after
+  // CANCELLED; the earlier reason when it was already aborting or aborted).
+  string reason_code = 3;
+}

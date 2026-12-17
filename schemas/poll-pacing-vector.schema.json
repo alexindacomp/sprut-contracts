@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/poll-pacing-vector.schema.json",
+  "title": "PollCommands pacing test vectors",
+  "description": "Format of test-vectors/node-registry/poll-pacing.json (0.11.0 Part 2, sprut-contracts#20 item 3; docs/node-registry.md sections 3 and 6). coordinator_cases (reference coordinator_poll_answer): a poll at now_ms with the node's outstanding command (null: none; phase queued with whether the node's state allows its delivery, or running with the instant of its last hand-out) and whether an older poll of the node is held; expected: deliver, redeliver or hold, and answered_empty for the older poll (null: none held). agent_cases (reference agent_poll_wait_ms): the kind of answer the agent got, when the answered poll started and when its answer came; expected: wait_ms before the next poll, or retry_backoff after an error.",
+  "type": "object",
+  "required": ["description", "coordinator_cases", "agent_cases"],
+  "additionalProperties": false,
+  "$defs": {"name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}},
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "coordinator_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "now_ms", "command", "older_poll_held", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/name"},
+          "note": {"type": "string", "minLength": 1},
+          "now_ms": {"type": "integer", "minimum": 0},
+          "command": {
+            "anyOf": [
+              {"type": "null"},
+              {"type": "object", "required": ["phase", "deliverable"], "additionalProperties": false, "properties": {"phase": {"const": "queued"}, "deliverable": {"type": "boolean"}}},
+              {"type": "object", "required": ["phase", "last_handout_ms"], "additionalProperties": false, "properties": {"phase": {"const": "running"}, "last_handout_ms": {"type": "integer", "minimum": 0}}}
+            ]
+          },
+          "older_poll_held": {"type": "boolean"},
+          "expected": {
+            "type": "object",
+            "required": ["answer", "older_poll"],
+            "additionalProperties": false,
+            "properties": {"answer": {"enum": ["deliver", "redeliver", "hold"]}, "older_poll": {"anyOf": [{"type": "null"}, {"const": "answered_empty"}]}}
+          }
+        }
+      }
+    },
+    "agent_cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "answer", "poll_started_ms", "answered_ms", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/name"},
+          "note": {"type": "string", "minLength": 1},
+          "answer": {"enum": ["new_command", "empty_at_hold_end", "redelivery_only", "empty_early", "error"]},
+          "poll_started_ms": {"type": "integer", "minimum": 0},
+          "answered_ms": {"type": "integer", "minimum": 0},
+          "expected": {
+            "oneOf": [
+              {"type": "object", "required": ["wait_ms"], "additionalProperties": false, "properties": {"wait_ms": {"type": "integer", "minimum": 0}}},
+              {"type": "object", "required": ["wait"], "additionalProperties": false, "properties": {"wait": {"const": "retry_backoff"}}}
+            ]
+          }
+        }
+      }
+    }
+  }
+}

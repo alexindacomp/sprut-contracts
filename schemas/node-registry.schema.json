@@ -4,7 +4,7 @@
   "title": "Sprut node registry parameters",
   "description": "Format of registry/node-registry.json (0.8.0, sprut-contracts#17; docs/node-registry.md): the limits and timing of the coordinator's registry API (03-CONTRACTS 4), the mTLS identity rule, the profiling parameters (08-STAGE-1-DISCOVERY), device types and policies (21-DEVICE-AND-LOAD-POLICY), the ordered preflight checks, the deadline and retry class of every RPC of NodeRegistryService and the gRPC status code of every rejection. Durations are milliseconds on the coordinator's monotonic clock unless stated otherwise.",
   "type": "object",
-  "required": ["schema_version", "spec_refs", "limits", "identity", "profiling", "bounds", "device_types", "device_policies", "preflight_checks", "rpcs", "retry_on_grpc_codes", "rpc_errors"],
+  "required": ["schema_version", "spec_refs", "limits", "identity", "profiling", "bounds", "device_types", "device_policies", "preflight_checks", "rpcs", "retry_on_grpc_codes", "rpc_errors", "profile_reason_codes"],
   "additionalProperties": false,
   "properties": {
     "schema_version": {"type": "integer", "const": 1},
@@ -106,6 +106,18 @@
         }
       }
     },
+    "profile_reason_codes": {
+      "description": "0.11.0 (sprut-contracts#20 item 4, sprut-worker#4 CR-2): the reason codes a TaskProfile may carry per status (docs/node-registry.md 7). ok and unstable: none (empty reason_code); failed and rejected: one of the list. The agent follows the table; the coordinator stores a report as reported (no INVALID_ARGUMENT for a pair outside the table).",
+      "type": "object",
+      "required": ["ok", "unstable", "failed", "rejected"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {"type": "array", "maxItems": 0},
+        "unstable": {"type": "array", "maxItems": 0},
+        "failed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"}},
+        "rejected": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"}}
+      }
+    },
     "rpcs": {
       "description": "Every RPC of NodeRegistryService (proto/sprut/v1/registry.proto). retry: never - not retried (the next periodic call replaces it); idempotent - a repeat has the same effect as one call; safe - read-only or without effect.",
       "type": "array",
@@ -129,11 +141,13 @@
       "items": {
         "type": "object",
         "required": ["reason_code", "grpc_code", "message", "when"],
+        "description": "0.11.0 (sprut-contracts#20 item 1): message null with error_detail false only for RESOURCE_EXHAUSTED, which the gRPC library raises before any interceptor (code only).",
         "additionalProperties": false,
         "properties": {
           "reason_code": {"anyOf": [{"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"}, {"type": "null"}]},
           "grpc_code": {"$ref": "#/$defs/grpc_code"},
-          "message": {"description": "The fixed gRPC status message; never echoes request fields, certificate contents, paths or internal errors (lowercase ASCII words only, no placeholders).", "type": "string", "pattern": "^[a-z]+( [a-z]+)*$"},
+          "message": {"description": "The fixed gRPC status message; never echoes request fields, certificate contents, paths or internal errors (lowercase ASCII words only, no placeholders). null: no fixed message (the library's own text, RESOURCE_EXHAUSTED only).", "anyOf": [{"type": "string", "pattern": "^[a-z]+( [a-z]+)*$"}, {"type": "null"}]},
+          "error_detail": {"description": "false: the status carries no RpcErrorDetail (RESOURCE_EXHAUSTED only). Absent: it carries one.", "const": false},
           "when": {"type": "string", "minLength": 1}
         }
       }

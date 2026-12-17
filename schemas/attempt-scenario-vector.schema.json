@@ -55,6 +55,11 @@
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
           },
+          "round_evaluated_at_ms": {
+            "description": "0.11.0 Part 2 review round 1 (CR-1, docs/collectives.md 5.1 and 7.2): the instant on the scenario's clock at which the passed preflight round the attempt was planned from was evaluated (absent: 0). operator_start answers preflight_stale when it is more than limits.preflight_valid_ms earlier (exactly that is still valid) or after a coordinator_restart event (the round has no instant on the new clock).",
+            "type": "integer",
+            "minimum": 0
+          },
           "previous_attempt_ids": {
             "type": "array",
             "items": {
@@ -240,7 +245,14 @@
             "invalid",
             "delivered",
             "redelivered",
-            "none"
+            "none",
+            "started",
+            "not_planned",
+            "preflight_stale",
+            "members_not_ready",
+            "cancelled",
+            "already_aborting",
+            "already_ended"
           ]
         },
         "command": {
@@ -263,6 +275,7 @@
     "event": {
       "oneOf": [
         {
+          "description": "0.11.0 Part 2 (sprut-contracts#24 item 10): OperatorService.StartAttempt (members_ready false: a member is not READY, has an outstanding command or another ACCEPTED plan; review round 1 CR-1: preflight_stale when the scenario's round_evaluated_at_ms is no longer valid) and CancelAttempt (reason OPERATOR_CANCELLED); expected.outcome is the answer.",
           "type": "object",
           "required": [
             "at_ms",
@@ -277,9 +290,46 @@
             },
             "event": {
               "enum": [
-                "start",
-                "tick"
+                "operator_start",
+                "operator_cancel"
               ]
+            },
+            "members_ready": {
+              "const": false
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expected": {
+              "$ref": "#/$defs/expected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_ms",
+            "event",
+            "expected"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "event": {
+              "description": "0.11.0 Part 2 (sprut-contracts#20 item 2): coordinator_restart - the coordinator process restarts; the deadline of the current state gets its full length again from at_ms (the old instant never fires).",
+              "enum": [
+                "start",
+                "tick",
+                "coordinator_restart"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1
             },
             "expected": {
               "$ref": "#/$defs/expected"

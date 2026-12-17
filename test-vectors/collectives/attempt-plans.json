@@ -5678,6 +5678,144 @@
    }
   },
   {
+   "name": "preflight-stale-after-coordinator-restart",
+   "description": "0.11.0 Part 2 (sprut-contracts#20 item 2): the round passed before the coordinator restarted; its evaluation instant is unknown on the new monotonic clock, so it no longer serves a plan (PEER_UNREACHABLE) even when only seconds passed; a new round of this membership is needed.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000001",
+    "attempt_number": 1,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "evaluated_at_ms": null,
+     "plan_hashes": {
+      "11111111-1111-4111-8111-111111111111": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "22222222-2222-4222-8222-222222222222": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca"
+     }
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    },
+    "now_ms": 1600000
+   },
+   "expected": {
+    "result": "invalid",
+    "reason_code": "PEER_UNREACHABLE",
+    "violation": "preflight_stale"
+   }
+  },
+  {
    "name": "preflight-stale-age",
    "description": "0.11.0: the round was evaluated 10 min and 1 ms ago: a new round is needed (PEER_UNREACHABLE).",
    "plan": {
@@ -6827,6 +6965,154 @@
     "result": "invalid",
     "reason_code": "PEER_UNREACHABLE",
     "violation": "preflight_stale"
+   }
+  },
+  {
+   "name": "qa-preflight-kept-after-operator-cancel",
+   "description": "0.11.0 Part 2 qa (sprut-contracts#24 item 10 and item 8; docs/collectives.md 5.1 and 7.2): an attempt the operator cancelled (ABORTED with OPERATOR_CANCELLED) says nothing about the network, so OPERATOR_CANCELLED is not one of preflight_retry_reason_codes: the retry may be planned from the round evaluated before that attempt ended while it is still valid.",
+   "plan": {
+    "kind": "attempt_plan",
+    "schema_version": 1,
+    "run_id": "a0000000-0000-4000-8000-000000000001",
+    "attempt_id": "a1000000-0000-4000-8000-000000000002",
+    "attempt_number": 2,
+    "plan_version": 1,
+    "workload": "collective_smoke",
+    "world_size": 2,
+    "members": [
+     {
+      "node_id": "11111111-1111-4111-8111-111111111111",
+      "rank": 0,
+      "network_plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "selected_device": "cpu"
+     },
+     {
+      "node_id": "22222222-2222-4222-8222-222222222222",
+      "rank": 1,
+      "network_plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "selected_device": "cpu"
+     }
+    ],
+    "rendezvous_ip": "192.168.1.11",
+    "rendezvous_port": 29500,
+    "tensor_schema": {
+     "tensors": [
+      {
+       "name": "fc1.weight",
+       "dtype": "float32",
+       "shape": [
+        128,
+        784
+       ]
+      },
+      {
+       "name": "fc1.bias",
+       "dtype": "float32",
+       "shape": [
+        128
+       ]
+      },
+      {
+       "name": "fc2.weight",
+       "dtype": "float32",
+       "shape": [
+        10,
+        128
+       ]
+      },
+      {
+       "name": "fc2.bias",
+       "dtype": "float32",
+       "shape": [
+        10
+       ]
+      }
+     ]
+    },
+    "tensor_schema_hash": "5ea0fb31308b67ef3b9507aea282590b973a1d0056fffdcfc249a71b254a4b2a",
+    "timeouts": {
+     "store_connect_ms": 30000,
+     "process_group_init_ms": 60000,
+     "collective_ms": 60000,
+     "watchdog_kill_ms": 30000
+    },
+    "smoke": {
+     "buffer_elements": [
+      1,
+      128,
+      101770,
+      1000000
+     ],
+     "warmup_iterations": 10,
+     "measured_iterations": 100,
+     "sequence_check_ops": 1000,
+     "sequence_check_elements": 128
+    },
+    "preflight_round_id": "c0000000-0000-4000-8000-000000000001"
+   },
+   "context": {
+    "previous_attempts": [
+     {
+      "attempt_id": "a1000000-0000-4000-8000-000000000001",
+      "attempt_number": 1,
+      "reason_code": "OPERATOR_CANCELLED",
+      "ended_at_ms": 1020000
+     }
+    ],
+    "preflight_round": {
+     "round_id": "c0000000-0000-4000-8000-000000000001",
+     "result": "passed",
+     "members": [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+     ],
+     "evaluated_at_ms": 1000000,
+     "plan_hashes": {
+      "11111111-1111-4111-8111-111111111111": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "22222222-2222-4222-8222-222222222222": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca"
+     }
+    },
+    "network_plans": {
+     "11111111-1111-4111-8111-111111111111": {
+      "state": "ACCEPTED",
+      "plan_hash": "02d0cc559c2b992d4bc97d39e9e3c7187f4fd81408900fdd780f0e06659bcd75",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.11",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.11",
+       40000
+      ]
+     },
+     "22222222-2222-4222-8222-222222222222": {
+      "state": "ACCEPTED",
+      "plan_hash": "1609fb489554ecaf327ff989831491187a83d29bf44e8684a14277eb5a80baca",
+      "allowed_prefixes": [
+       "192.168.1.0/24"
+      ],
+      "tcpstore": [
+       "192.168.1.12",
+       29500
+      ],
+      "gloo": [
+       "192.168.1.12",
+       50000
+      ]
+     }
+    },
+    "now_ms": 1030000
+   },
+   "expected": {
+    "result": "valid",
+    "plan_digest": "82772387cb0b5f57b9ff19c8c8b73f15e805c0fd2ab0f17c7ea9796244a8794e",
+    "store_prefix": "sprut/a1000000-0000-4000-8000-000000000002/",
+    "tensor_ops": 1441,
+    "final_seq": 2883,
+    "start_deadline_ms": 115000
    }
   }
  ],

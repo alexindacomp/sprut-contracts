@@ -1,5 +1,5 @@
 {
- "description": "Freshness and invalidation of a stored TaskProfile (docs/node-registry.md section 8; 08-STAGE-1-DISCOVERY work item 6, T17; schemas/profile-freshness-vector.schema.json): fresh for 15 minutes on the coordinator's monotonic clock; a change of device, CPU threads, RAM/VRAM budget, image or task invalidates it at once.",
+ "description": "Freshness and invalidation of a stored TaskProfile (docs/node-registry.md section 8; 08-STAGE-1-DISCOVERY work item 6, T17; schemas/profile-freshness-vector.schema.json): fresh for 15 minutes on the coordinator's monotonic clock; a change of device, CPU threads, RAM/VRAM budget, image or task invalidates it at once. 0.11.0 Part 2 (sprut-contracts#20 items 2, 7, 9): status, a receive instant lost by a coordinator restart, list_nodes_cases (the current values ListNodes uses) and exclusion_cases (item 8: the excluded devices ListNodes shows).",
  "cases": [
   {
    "name": "fresh-at-exactly-15-minutes",
@@ -398,6 +398,681 @@
     ],
     "reason_code": "PROFILE_EXPIRED"
    }
+  },
+  {
+   "name": "failed-profile-never-fresh",
+   "note": "0.11.0 (sprut-contracts#20 item 9): a FAILED profile is reported with fresh false even when no field changed and it is young; invalidated_by stays empty (it was never usable).",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0,
+    "status": "failed"
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 60000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "rejected-profile-never-fresh",
+   "note": "0.11.0 (#20 item 9): a REJECTED profile is never fresh.",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0,
+    "status": "rejected"
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 60000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "unstable-profile-fresh",
+   "note": "0.11.0 (#20 item 9): an UNSTABLE profile is fresh like an OK one (it is never presented as a precise estimate, section 7).",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0,
+    "status": "unstable"
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 60000
+   },
+   "expected": {
+    "fresh": true,
+    "invalidated_by": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "failed-profile-with-reasons",
+   "note": "0.11.0 (#20 item 9): the reasons are still computed for a FAILED profile.",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0,
+    "status": "failed"
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 60000
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "image"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "received-before-coordinator-restart",
+   "note": "0.11.0 (#20 item 2): a profile recorded before the coordinator restarted has no receive instant on the new monotonic clock; it counts as age until re-measured, whatever now_ms is.",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": null
+   },
+   "current": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "now_ms": 1
+   },
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "age"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  }
+ ],
+ "list_nodes_cases": [
+  {
+   "name": "cpu-profile-budget-vram-ignored",
+   "note": "A CPU profile (vram_bytes 0) against a budget with VRAM: the current VRAM of a CPU profile is 0, so it stays fresh.",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "capabilities": {
+    "devices": [
+     {
+      "device_type": "cpu",
+      "device_id": "cpu",
+      "available": true
+     },
+     {
+      "device_type": "cuda",
+      "device_id": "cuda:0",
+      "available": true
+     }
+    ],
+    "budget": {
+     "cpu_threads": 8,
+     "ram_bytes": 17179869184,
+     "vram_bytes": 8589934592
+    },
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "now_ms": 60000,
+   "expected": {
+    "fresh": true,
+    "invalidated_by": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "cuda-profile-matches",
+   "note": "A CUDA profile against the same available device and VRAM budget.",
+   "profile": {
+    "device_type": "cuda",
+    "device_id": "cuda:0",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 8589934592,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "capabilities": {
+    "devices": [
+     {
+      "device_type": "cpu",
+      "device_id": "cpu",
+      "available": true
+     },
+     {
+      "device_type": "cuda",
+      "device_id": "cuda:0",
+      "available": true
+     }
+    ],
+    "budget": {
+     "cpu_threads": 8,
+     "ram_bytes": 17179869184,
+     "vram_bytes": 8589934592
+    },
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "now_ms": 60000,
+   "expected": {
+    "fresh": true,
+    "invalidated_by": [],
+    "reason_code": null
+   }
+  },
+  {
+   "name": "cuda-profile-vram-budget-changed",
+   "note": "The CUDA VRAM budget changed: limits.",
+   "profile": {
+    "device_type": "cuda",
+    "device_id": "cuda:0",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 8589934592,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "capabilities": {
+    "devices": [
+     {
+      "device_type": "cpu",
+      "device_id": "cpu",
+      "available": true
+     },
+     {
+      "device_type": "cuda",
+      "device_id": "cuda:0",
+      "available": true
+     }
+    ],
+    "budget": {
+     "cpu_threads": 8,
+     "ram_bytes": 17179869184,
+     "vram_bytes": 4294967296
+    },
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "now_ms": 60000,
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "limits"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "cuda-device-unavailable",
+   "note": "The device is still listed but not available (e.g. CUDA_UNAVAILABLE): device.",
+   "profile": {
+    "device_type": "cuda",
+    "device_id": "cuda:0",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 8589934592,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "capabilities": {
+    "devices": [
+     {
+      "device_type": "cpu",
+      "device_id": "cpu",
+      "available": true
+     },
+     {
+      "device_type": "cuda",
+      "device_id": "cuda:0",
+      "available": false
+     }
+    ],
+    "budget": {
+     "cpu_threads": 8,
+     "ram_bytes": 17179869184,
+     "vram_bytes": 8589934592
+    },
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "now_ms": 60000,
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "device"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "cuda-device-absent",
+   "note": "The device is no longer listed: device.",
+   "profile": {
+    "device_type": "cuda",
+    "device_id": "cuda:0",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 8589934592,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "capabilities": {
+    "devices": [
+     {
+      "device_type": "cpu",
+      "device_id": "cpu",
+      "available": true
+     }
+    ],
+    "budget": {
+     "cpu_threads": 8,
+     "ram_bytes": 17179869184,
+     "vram_bytes": 8589934592
+    },
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "now_ms": 60000,
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "device"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "running-image-changed",
+   "note": "Another running worker image: image.",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "capabilities": {
+    "devices": [
+     {
+      "device_type": "cpu",
+      "device_id": "cpu",
+      "available": true
+     },
+     {
+      "device_type": "cuda",
+      "device_id": "cuda:0",
+      "available": true
+     }
+    ],
+    "budget": {
+     "cpu_threads": 8,
+     "ram_bytes": 17179869184,
+     "vram_bytes": 8589934592
+    },
+    "image_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+   },
+   "now_ms": 60000,
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "image"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  },
+  {
+   "name": "budget-threads-changed",
+   "note": "The CPU thread budget changed: threads.",
+   "profile": {
+    "device_type": "cpu",
+    "device_id": "cpu",
+    "cpu_threads": 8,
+    "ram_bytes": 17179869184,
+    "vram_bytes": 0,
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "task_hash": "task-1",
+    "model_hash": "model-1",
+    "data_hash": "data-1",
+    "dtype": "float32",
+    "received_at_ms": 0
+   },
+   "capabilities": {
+    "devices": [
+     {
+      "device_type": "cpu",
+      "device_id": "cpu",
+      "available": true
+     },
+     {
+      "device_type": "cuda",
+      "device_id": "cuda:0",
+      "available": true
+     }
+    ],
+    "budget": {
+     "cpu_threads": 4,
+     "ram_bytes": 17179869184,
+     "vram_bytes": 8589934592
+    },
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "now_ms": 60000,
+   "expected": {
+    "fresh": false,
+    "invalidated_by": [
+     "threads"
+    ],
+    "reason_code": "PROFILE_EXPIRED"
+   }
+  }
+ ],
+ "exclusion_cases": [
+  {
+   "name": "auto-cuda-unusable-listed",
+   "note": "auto considers both types: the unusable CUDA device is listed with its reason",
+   "device_policy": "auto",
+   "devices": [
+    {
+     "device_type": "cpu",
+     "device_id": "cpu",
+     "available": true,
+     "unavailable_reason_code": ""
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "available": false,
+     "unavailable_reason_code": "CUDA_UNAVAILABLE"
+    }
+   ],
+   "expected": [
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "reason_code": "CUDA_UNAVAILABLE"
+    }
+   ]
+  },
+  {
+   "name": "auto-both-unavailable",
+   "device_policy": "auto",
+   "devices": [
+    {
+     "device_type": "cpu",
+     "device_id": "cpu",
+     "available": false,
+     "unavailable_reason_code": "MEMORY_BUDGET"
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "available": false,
+     "unavailable_reason_code": "CUDA_UNAVAILABLE"
+    }
+   ],
+   "expected": [
+    {
+     "device_type": "cpu",
+     "device_id": "cpu",
+     "reason_code": "MEMORY_BUDGET"
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "reason_code": "CUDA_UNAVAILABLE"
+    }
+   ]
+  },
+  {
+   "name": "cpu-policy-ignores-cuda",
+   "note": "the cpu policy does not consider CUDA: an unavailable GPU is not listed",
+   "device_policy": "cpu",
+   "devices": [
+    {
+     "device_type": "cpu",
+     "device_id": "cpu",
+     "available": true,
+     "unavailable_reason_code": ""
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "available": false,
+     "unavailable_reason_code": "CUDA_UNAVAILABLE"
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "cuda-policy-ignores-cpu",
+   "device_policy": "cuda",
+   "devices": [
+    {
+     "device_type": "cpu",
+     "device_id": "cpu",
+     "available": false,
+     "unavailable_reason_code": "MEMORY_BUDGET"
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "available": false,
+     "unavailable_reason_code": "CUDA_UNAVAILABLE"
+    }
+   ],
+   "expected": [
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "reason_code": "CUDA_UNAVAILABLE"
+    }
+   ]
+  },
+  {
+   "name": "unavailable-without-reason-listed-empty",
+   "note": "sprut-contracts#20 item 8: an unavailable device with an empty unavailable_reason_code is no bound violation; it is listed with an empty reason_code (the agent should always give one)",
+   "device_policy": "auto",
+   "devices": [
+    {
+     "device_type": "cpu",
+     "device_id": "cpu",
+     "available": true,
+     "unavailable_reason_code": ""
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "available": false,
+     "unavailable_reason_code": ""
+    }
+   ],
+   "expected": [
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "reason_code": ""
+    }
+   ]
+  },
+  {
+   "name": "available-devices-not-listed",
+   "device_policy": "auto",
+   "devices": [
+    {
+     "device_type": "cpu",
+     "device_id": "cpu",
+     "available": true,
+     "unavailable_reason_code": ""
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "available": true,
+     "unavailable_reason_code": ""
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "capability-order-kept",
+   "device_policy": "cuda",
+   "devices": [
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:1",
+     "available": false,
+     "unavailable_reason_code": "CUDA_UNAVAILABLE"
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:0",
+     "available": true,
+     "unavailable_reason_code": ""
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:2",
+     "available": false,
+     "unavailable_reason_code": ""
+    }
+   ],
+   "expected": [
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:1",
+     "reason_code": "CUDA_UNAVAILABLE"
+    },
+    {
+     "device_type": "cuda",
+     "device_id": "cuda:2",
+     "reason_code": ""
+    }
+   ]
   }
  ]
 }

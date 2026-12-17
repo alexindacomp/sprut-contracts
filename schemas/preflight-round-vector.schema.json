@@ -73,6 +73,7 @@
             "queued",
             "invalid_round",
             "plan_not_ready",
+            "ineligible",
             "refused_before",
             "delivered",
             "redelivered",
@@ -170,6 +171,10 @@
             },
             "event": {
               "const": "queue"
+            },
+            "eligible": {
+              "description": "0.11.0 Part 2 (sprut-contracts#24 item 10): false - a member would refuse the NetworkProbe built for this member set (preflight_round_eligibility); the answer is ineligible.",
+              "const": false
             },
             "round_id": {
               "type": "string",
@@ -332,7 +337,12 @@
               "minimum": 0
             },
             "event": {
-              "const": "tick"
+              "description": "0.11.0 Part 2 (sprut-contracts#20 item 2): coordinator_restart - the coordinator process restarts; every timer still running gets its full length again from at_ms (an open round's deadline, a backoff, a penalty; a contradicted report inside the penalty window counts as made at at_ms).",
+              "enum": ["tick", "coordinator_restart"]
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1
             },
             "expected": {
               "$ref": "#/$defs/expected"
