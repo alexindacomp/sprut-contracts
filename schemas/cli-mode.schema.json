@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-mode.schema.json",
   "title": "sprut CLI result: mode show and mode set",
-  "description": "0.12.0 (TC23-TC25; docs/client-runtime.md section 5). The one result object of `sprut mode show --json` (mode_show) and `sprut mode set <single|node> --json` (mode_set, after the request was stored: SINGLE or NODE from UNSET at once; from the other mode DRAINING with mode_switch, the drain then runs as the mode_switch operation, its events on stdout, and this object ends the command). execution_mode is a state of the execution_mode machine; there is no top-level `state`. accepting_jobs is false in UNSET and DRAINING. The format is closed.",
+  "description": "0.12.0 (TC23-TC25; docs/client-runtime.md section 5). The one result object of `sprut mode show --json` (mode_show) and `sprut mode set <single|node> --json` (mode_set, after the request was stored: SINGLE or NODE from UNSET at once; from the other mode DRAINING with mode_switch, the drain then runs as the mode_switch operation, its events on stdout, and this object ends the command). execution_mode is a state of the execution_mode machine; there is no top-level `state`. accepting_jobs is false in UNSET and DRAINING. 0.13.0 (sprut-contracts#29 items 17 and 18): `sprut init --json` prints a mode_show object too (it does not show the device policy); a `mode set` that was interrupted, or whose last profile write failed, prints no mode_set object (section 5). The format is closed.",
   "type": "object",
   "required": [
     "schema_version",

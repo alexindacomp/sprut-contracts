@@ -7,7 +7,9 @@
       "digest": "sha256:5cd39cfca1b2ab81ad50afb125fcecae068680b80afb08e233fdf7f00ab64bbc",
       "purpose": "diagnostic",
       "platform": "linux/amd64",
-      "min_client_version": "0.1.0"
+      "min_client_version": "0.1.0",
+      "download_bytes": 46305697,
+      "unpacked_bytes": 118236095
     }
   ]
 }

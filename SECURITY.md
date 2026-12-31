@@ -57,7 +57,11 @@ code-owner review in the ruleset and sign the tags (`git tag -s`).
 2. `VERSION` and `CHANGELOG.md` are updated; every item clients must copy is
    marked "Mirror".
 3. Allowlist changes: each new entry names the image's source, purpose and
-   build provenance in the pull request; a code owner reviews it.
+   build provenance in the pull request; a code owner reviews it. For each new
+   or changed entry `download_bytes` and `unpacked_bytes` (0.13.0) are measured on the
+   published image, by the manifest that `digest` names, never on a local
+   build; `SPEC_BUNDLED_ALLOWLIST` in `tools/validate.py` changes in the same
+   commit.
 4. New or changed step kinds, command templates, preconditions, source
    prefixes, redirect hosts, download limits, acknowledgements, titles (they
    are what the user consents to), failure classes, run profiles or pinned

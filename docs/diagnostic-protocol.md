@@ -508,7 +508,7 @@ Limits (`registry/diagnostic-protocol.json` `limits`):
 | # | Condition | Detail |
 |---|---|---|
 | 0 | (0.6.0) the random source failed before the nonce or the volume name existed (section 3 rule 1); nothing was created or observed | `random_source_failed` |
-| 1 | image id is not the one recorded at the pull, or the image declares `Volumes` or a `Healthcheck` (section 2.1 rule 1) | `image_config_invalid` |
+| 1 | image id is not the recorded one (section 2.1 rule 1), or the image declares `Volumes` or a `Healthcheck` (section 2.1 rule 1) | `image_config_invalid` |
 | 2 | the container inspect after the create differs from the profile (section 2.1 rule 2) | `container_config_mismatch` |
 | 3 | `State.OOMKilled` | `oom_killed` |
 | 4 | stdout longer than `stdout_max_bytes` | `result_oversized` |
@@ -604,8 +604,8 @@ The CUDA smoke qualifies **one** NVIDIA GPU for the `cuda` device: a real
 forward, backward and optimizer step and a check matrix product on the GPU
 inside a container of the allowlisted `cuda_smoke` image. It is not part of
 bootstrap: READY needs only the diagnostic smoke of sections 1-6 (CF16), and
-a computer without NVIDIA is READY with the CPU (TC21). **0.12.0 has no
-`cuda_smoke` allowlist entry**: every CUDA smoke is refused with
+a computer without NVIDIA is READY with the CPU (TC21). **0.12.0 and 0.13.0
+have no `cuda_smoke` allowlist entry**: every CUDA smoke is refused with
 IMAGE_NOT_ALLOWED and no GPU is qualified (fail closed) until an image that
 implements this section is released through the trusted process
 (`SECURITY.md`) and its digest is added.
@@ -738,7 +738,7 @@ the verdict takes the first detail that applies, in this order:
 |---|---|---|
 | −1 | (0.12.0 rework, CR-4) the WSL2 variant of section 7.2 and `nvidia-smi` in the Sprut distribution does not list exactly one GPU; nothing was created | `gpu_selection_unsupported` |
 | 0 | the random source failed (section 3 rule 1); nothing was created | `random_source_failed` |
-| 1 | the image id is not the one recorded at the pull of the `cuda_smoke` image (a null recorded id never matches), or the image declares `Volumes` or a `Healthcheck` (section 2.1 rule 1), or its `Config.Env` sets an `NVIDIA_*` variable (section 7.2 item 2, SEC-4); before the volume create nothing was created | `image_config_invalid` |
+| 1 | the image id is not the recorded one of the `cuda_smoke` image (section 7.7; a null recorded id never matches), or the image declares `Volumes` or a `Healthcheck` (section 2.1 rule 1), or its `Config.Env` sets an `NVIDIA_*` variable (section 7.2 item 2, SEC-4); before the volume create nothing was created | `image_config_invalid` |
 | 2 | the container inspect differs from section 7.2 (including the GPU request of the platform's selection) or `Config.Cmd` is not `cuda <nonce>` | `container_config_mismatch` |
 | 3 | the engine answered the start with an error (for example the toolkit hook found no driver or device); a start without an answer is ENGINE_COMMAND_FAILED | `gpu_start_refused` |
 | 4 | `State.OOMKilled` | `oom_killed` |
@@ -776,10 +776,61 @@ within the stop budget of `docs/client-runtime.md` section 2.5.
 
 ### 7.7. Pull
 
-The client never pulls the `cuda_smoke` image during a task (`--pull=never`).
-When the allowlist has an entry of purpose `cuda_smoke` for the client
-version and the host has an NVIDIA GPU, the installation plan that installs
-the toolkit (`install_nvidia_toolkit`) also carries an `image_pull` step for
-that ImageReference, consented with the plan like every pull (SEC-M1); the
-image id is recorded in the BootstrapJournal `image_ids` like the diagnostic
-image's. In 0.12.0 there is no such entry, so no plan pulls it.
+(0.13.0, sprut-contracts#29 items 1 and 2; replaces the 0.12.0 rule, which
+pulled the image only beside the toolkit step, so that a toolkit that was
+already installed left the CUDA status `image_missing` for good.) Reference
+`plan_images`; vectors `test-vectors/plan-images/` and the plan document
+`linux-cuda-image-pull-only` of `test-vectors/installation-plans/`.
+
+The client never pulls the `cuda_smoke` image during a task (`--pull=never`);
+only a consented installation plan does (SEC-M1).
+
+1. **GPU support** is an option of the plan: never part of the default plan,
+   offered as an alternative plan. It applies only when an NVIDIA GPU is
+   present **with certainty**; an absent GPU, or a GPU or toolkit state that
+   cannot be read, offers nothing.
+2. **The plan with GPU support** has, besides the steps of the default plan:
+   - `install_nvidia_toolkit` when the toolkit is not installed (as before,
+     also without a `cuda_smoke` entry);
+   - when a `cuda_smoke` entry applies to the client version, an `image_pull`
+     of that image when it is not known to be present by digest, whether the
+     toolkit is installed by this plan, was installed by an earlier setup or
+     by the user. It comes after the toolkit step and after the pull of the
+     diagnostic image.
+
+   So a setup that stopped, or whose CUDA pull failed, is repaired by the next
+   plan with GPU support: a new plan with a new consent and the size shown.
+3. **When it is offered:** whenever the plan with GPU support differs from the
+   default one. With the toolkit and the image both there the two plans are
+   equal and nothing is offered. A plan with GPU support that is blocked (for
+   example INSUFFICIENT_DISK) is not offered, and never blocks the default
+   plan.
+4. **The default plan never pulls the image**, so READY on the CPU never
+   depends on it (TC21). **Nor does a CUDA pull that fails or times out**, or
+   whose image is absent by digest or cannot be inspected after it: the step is optional
+   (`docs/installation-plan.md` section 8.3). It is not in `completed_steps`,
+   no id is recorded, one `progress` event reports it, and the setup goes on
+   to SMOKE_TEST and READY, so a profile that was READY is READY again. The
+   CUDA status is then `image_missing` (fail closed).
+5. **The recorded id.** Each setup writes a new BootstrapJournal, so the id
+   must be recorded again. Every plan, also the default one, with an applying
+   entry and a GPU present with certainty (item 1, so also a readable toolkit
+   state) names the CUDA image in `images[]` when the image is known to be
+   present by digest, without a step (`images[]` names the diagnostic image
+   first, then the CUDA image, whatever the order of the allowlist); the setup records its id in
+   `image_ids` like that of a diagnostic image that is already present
+   (`docs/images-and-ownership.md` section 4 rule 8). When the image is gone
+   or cannot be inspected at that moment, no id is recorded and the setup goes
+   on. The guards of the edges into SMOKE_TEST (`image_allowlisted`,
+   `image_present_by_digest`) are about the diagnostic image, the one the smoke
+   test runs, never about the CUDA image.
+6. **Presence** is known only when the engine runs and answers this user.
+   Unknown counts as not present: the plan with GPU support has the pull step,
+   which downloads nothing when the image is there; the default plan does not
+   name the image, and its id is missing (status `image_missing`, fail closed)
+   until a later setup, run while the engine answers, names it: the default
+   one is enough (`setup resume`, also when it has no steps), and with the
+   toolkit there too it is the only one offered.
+
+In 0.12.0 and 0.13.0 there is no `cuda_smoke` entry, so no plan names or pulls
+such an image.

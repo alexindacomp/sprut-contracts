@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/image-allowlist.schema.json",
   "title": "Image allowlist",
-  "description": "Format of registry/image-allowlist.json (CF20, CF21; docs/images-and-ownership.md). The allowlist is BUNDLED: each client embeds registry/image-allowlist.json from its pinned sprut-contracts submodule at build time. It is never fetched, replaced or extended at runtime, from configuration, from a task manifest or from the coordinator; a signed updatable allowlist is a later stage and needs its own contract. Readers parse the document with the hashing restrictions of docs/canonical-json.md (strict UTF-8, integers only, no duplicate keys) and check kind = image_allowlist; unknown members are rejected. An empty `entries` array is valid and means that every pull and run is refused with IMAGE_NOT_ALLOWED (fail closed). Each digest appears at most once. The guard input `allowlist` is the list of ImageReferences `<repository>@<digest>` of the entries that apply to the running client, in document order; the guard compares whole references, i.e. (repository, digest) pairs. An entry applies when min_client_version <= client version <= max_client_version (when present). The client version is the shared Sprut client release version: Sprut Desktop and the sprut CLI use one version line. Comparison is numeric on MAJOR, MINOR, PATCH; a client pre-release (`0.3.0-rc.1`) is lower than the release with the same MAJOR.MINOR.PATCH, and pre-release identifiers are not compared further. Removing an entry from the bundled list revokes the image for every client built from it.",
+  "description": "Format of registry/image-allowlist.json (CF20, CF21; docs/images-and-ownership.md). The allowlist is BUNDLED: each client embeds registry/image-allowlist.json from its pinned sprut-contracts submodule at build time. It is never fetched, replaced or extended at runtime, from configuration, from a task manifest or from the coordinator; a signed updatable allowlist is a later stage and needs its own contract. Readers parse the document with the hashing restrictions of docs/canonical-json.md (strict UTF-8, integers only, no duplicate keys) and check kind = image_allowlist; unknown members are rejected. An empty `entries` array is valid and means that every pull and run is refused with IMAGE_NOT_ALLOWED (fail closed). Each digest appears at most once (DUPLICATE_DIGEST). From 0.13.0 (sprut-contracts#29 items 3 and 4) two entries of the same purpose and platform never share a client version (DUPLICATE_PURPOSE, checked after DUPLICATE_DIGEST and outside JSON Schema; bounds inclusive, no maximum = open), so at most one entry of a purpose applies to a client, and every entry carries its sizes, the only source of the disk estimate of its pull. schema_version stays 1: the list is embedded together with this schema at build time and never read from anywhere else, so no reader meets a list of another version. The guard input `allowlist` is the list of ImageReferences `<repository>@<digest>` of the entries that apply to the running client, in document order; the guard compares whole references, i.e. (repository, digest) pairs. An entry applies when min_client_version <= client version <= max_client_version (when present). The client version is the shared Sprut client release version: Sprut Desktop and the sprut CLI use one version line. Comparison is numeric on MAJOR, MINOR, PATCH; a client pre-release (`0.3.0-rc.1`) is lower than the release with the same MAJOR.MINOR.PATCH, and pre-release identifiers are not compared further. Removing an entry from the bundled list revokes the image for every client built from it.",
   "type": "object",
   "required": ["kind", "schema_version", "entries"],
   "additionalProperties": false,
@@ -17,7 +17,7 @@
   "$defs": {
     "entry": {
       "type": "object",
-      "required": ["repository", "digest", "purpose", "platform", "min_client_version"],
+      "required": ["repository", "digest", "purpose", "platform", "min_client_version", "download_bytes", "unpacked_bytes"],
       "additionalProperties": false,
       "properties": {
         "repository": {"$ref": "#/$defs/repository"},
@@ -39,6 +39,18 @@
           "description": "Optional highest client version (inclusive, MAJOR.MINOR.PATCH) that may use this image; a newer client treats the entry as absent.",
           "type": "string",
           "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$"
+        },
+        "download_bytes": {
+          "description": "0.13.0 (sprut-contracts#29 item 3): size of the config blob plus the sum of the layer `size` values of the manifest that `digest` names (the compressed bytes of a pull that has none of the layers yet).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4503599627370495
+        },
+        "unpacked_bytes": {
+          "description": "0.13.0 (sprut-contracts#29 item 3): sum of the sizes of the uncompressed layer tars. estimated_bytes of an image_pull step = download_bytes + unpacked_bytes (docs/installation-plan.md section 3 rule 20); each is at most 2^52-1, so the sum always fits it.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4503599627370495
         }
       }
     },

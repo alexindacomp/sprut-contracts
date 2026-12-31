@@ -434,9 +434,9 @@
         "uk": "CUDA непридатна: немає NVIDIA GPU, її стан невідомий, не встановлено NVIDIA Container Toolkit, немає дозволеного або завантаженого образу cuda_smoke, CUDA smoke-тест не виконувався або застарів, або реальний крок обчислень на GPU всередині контейнера не пройшов."
       },
       "next_action": {
-        "ru": "Проверьте драйвер NVIDIA (device show), установите NVIDIA Container Toolkit через setup и запустите task run cuda_smoke. Политика auto может использовать CPU.",
-        "en": "Check the NVIDIA driver (device show), install the NVIDIA Container Toolkit with setup and run task run cuda_smoke. The auto policy can use the CPU.",
-        "uk": "Перевірте драйвер NVIDIA (device show), встановіть NVIDIA Container Toolkit через setup і запустіть task run cuda_smoke. Політика auto може використати CPU."
+        "ru": "Проверьте драйвер NVIDIA (device show), запустите setup ещё раз, с поддержкой GPU, если она предлагается (NVIDIA Container Toolkit и образ), затем запустите task run cuda_smoke. Политика auto может использовать CPU.",
+        "en": "Check the NVIDIA driver (device show), run setup again, with GPU support if it is offered (NVIDIA Container Toolkit and image), then run task run cuda_smoke. The auto policy can use the CPU.",
+        "uk": "Перевірте драйвер NVIDIA (device show), запустіть setup ще раз, з підтримкою GPU, якщо вона пропонується (NVIDIA Container Toolkit і образ), потім запустіть task run cuda_smoke. Політика auto може використати CPU."
       },
       "retryable": false,
       "cli_exit_code": 1,

@@ -136,7 +136,7 @@
           "pattern": "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       ],
-      "description": "UUID of the GPU the CUDA smoke and the cuda device use; null: the first GPU nvidia-smi lists (lowest index, provisional) is used and recorded at the first CUDA smoke."
+      "description": "UUID of the GPU the CUDA smoke and the cuda device use; null: the default GPU, the first one nvidia-smi lists now (lowest index, provisional). Only `device set --gpu` (Desktop: the device screen) changes it; a CUDA smoke never does: it records the GPU it ran on in cuda_check.gpu_device (0.13.0, sprut-contracts#29 item 8; docs/client-runtime.md section 4.1)."
     },
     "cuda_check": {
       "description": "The last CUDA smoke of this profile (task cuda_smoke). It qualifies the GPU only while gpu_device and image_id equal the current choice and the recorded id of the cuda_smoke image and driver_version and toolkit_version equal the current versions (CF34, SEC-6), and the GPU is still listed (CR-3): otherwise the status is not_qualified.",
@@ -172,7 +172,7 @@
               "pattern": "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$"
             },
             "toolkit_version": {
-              "description": "0.12.0 rework (SEC-6): the NVIDIA Container Toolkit version at the check (the version number `nvidia-ctk --version` prints), null when it reported none. A check holds only while the current value is equal.",
+              "description": "0.12.0 rework (SEC-6): the NVIDIA Container Toolkit version at the check (the version number `nvidia-ctk --version` prints), null when it reported none. A check holds only while the current value is equal. Numeric only: a pre-release suffix is not part of it, so 1.17.0-rc.1 and 1.17.0 are equal (0.13.0, sprut-contracts#29 item 11; accepted for CF34).",
               "type": [
                 "string",
                 "null"
@@ -299,7 +299,7 @@
               "pattern": "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$"
             },
             "toolkit_version": {
-              "description": "0.12.0 rework (SEC-6): the NVIDIA Container Toolkit version at the check (the version number `nvidia-ctk --version` prints), null when it reported none. A check holds only while the current value is equal.",
+              "description": "0.12.0 rework (SEC-6): the NVIDIA Container Toolkit version at the check (the version number `nvidia-ctk --version` prints), null when it reported none. A check holds only while the current value is equal. Numeric only: a pre-release suffix is not part of it, so 1.17.0-rc.1 and 1.17.0 are equal (0.13.0, sprut-contracts#29 item 11; accepted for CF34).",
               "type": [
                 "string",
                 "null"

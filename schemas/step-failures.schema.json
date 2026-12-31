@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/step-failures.schema.json",
   "title": "Bootstrap step-failure registry",
-  "description": "Format of registry/step-failures.json (docs/installation-plan.md section 8, CR-45). A failure class says what went wrong while a command of a plan step, or a check of a bootstrap state outside plan steps, was executed; each class has exactly one outcome: the reason code, the state the bootstrap operation moves to and the type of the OperationEvent. `step_kinds` lists, per step kind and platform, the classes that can occur there; `states` does the same for the bootstrap states whose work is not a plan step. The last class of every list is its catch-all, so every failure of a step or of a check has an outcome. A failure is never reported with a reason code that describes another condition. Execution preconditions (registry/plan-step-kinds.json) and guards (registry/state-machines.json) are evaluated before a command runs and are not failure classes.",
+  "description": "Format of registry/step-failures.json (docs/installation-plan.md section 8, CR-45). A failure class says what went wrong while a command of a plan step, or a check of a bootstrap state outside plan steps, was executed; each class has exactly one outcome: the reason code, the state the bootstrap operation moves to and the type of the OperationEvent. The one exception is `optional_steps` (0.13.0): a failure of such a step keeps the reason code of its class, but does not end the operation. `step_kinds` lists, per step kind and platform, the classes that can occur there; `states` does the same for the bootstrap states whose work is not a plan step. The last class of every list is its catch-all, so every failure of a step or of a check has an outcome. A failure is never reported with a reason code that describes another condition. Execution preconditions (registry/plan-step-kinds.json) and guards (registry/state-machines.json) are evaluated before a command runs and are not failure classes.",
   "type": "object",
-  "required": ["schema_version", "failure_classes", "step_kinds", "states"],
+  "required": ["schema_version", "failure_classes", "step_kinds", "optional_steps", "states"],
   "additionalProperties": false,
   "properties": {
     "schema_version": {"type": "integer", "const": 1},
@@ -17,6 +17,31 @@
       "description": "Step kind (registry/plan-step-kinds.json) -> platform -> failure classes in the order of failure_classes; the last one is the catch-all.",
       "type": "object",
       "additionalProperties": {"$ref": "#/$defs/per_platform"}
+    },
+    "optional_steps": {
+      "description": "0.13.0: step kind -> the steps of that kind whose failure does not end the operation (docs/installation-plan.md section 8.3). Every other step of the kind has the outcome of failure_classes.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["image_purposes", "to", "event", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "image_purposes": {
+            "description": "Purposes of the step's image in the image allowlist, found by the whole ImageReference; an image without an entry is not optional.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"$ref": "image-allowlist.schema.json#/$defs/entry/properties/purpose"}
+          },
+          "to": {
+            "description": "State the operation moves to after the remaining steps, as if this step were not in the plan; it stays in its state for the event.",
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          },
+          "event": {"const": "progress"},
+          "description": {"$ref": "#/$defs/localized"}
+        }
+      }
     },
     "states": {
       "description": "Bootstrap state whose work is not a plan step -> platform -> failure classes in the order of failure_classes; the last one is the catch-all.",

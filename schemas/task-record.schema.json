@@ -68,7 +68,7 @@
           "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
         }
       ],
-      "description": "The local image id recorded at the image's pull (bootstrap journal image_ids), compared before anything is created (TC08); null when none is recorded."
+      "description": "The local image id setup recorded for the image (bootstrap journal image_ids: after its pull, or when it was already present), compared before anything is created (TC08); null when none is recorded."
     },
     "started": {
       "anyOf": [
@@ -392,7 +392,7 @@
               "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
             }
           ],
-          "description": "The local image id recorded at the image's pull (bootstrap journal image_ids), compared before anything is created (TC08); null when none is recorded."
+          "description": "The local image id setup recorded for the image (bootstrap journal image_ids: after its pull, or when it was already present), compared before anything is created (TC08); null when none is recorded."
         },
         "started": {
           "anyOf": [
@@ -531,7 +531,7 @@
               "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
             }
           ],
-          "description": "The local image id recorded at the image's pull (bootstrap journal image_ids), compared before anything is created (TC08); null when none is recorded."
+          "description": "The local image id setup recorded for the image (bootstrap journal image_ids: after its pull, or when it was already present), compared before anything is created (TC08); null when none is recorded."
         },
         "started": {
           "anyOf": [

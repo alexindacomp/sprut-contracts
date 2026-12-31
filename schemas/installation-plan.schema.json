@@ -26,7 +26,7 @@
       "items": {"$ref": "#/$defs/step"}
     },
     "images": {
-      "description": "Every image the plan uses, pulled or run, as ImageReference; at most one entry per digest. An image without an image_pull step must already be present by digest (guard image_present_by_digest).",
+      "description": "Every image the plan uses, pulled or run, as ImageReference; at most one entry per digest. 0.13.0 (sprut-contracts#29 item 2): also the cuda_smoke image without a step, in every plan, when an NVIDIA GPU is present with certainty and the image is known to be present by digest, so that this setup records its id again (docs/diagnostic-protocol.md section 7.7). An image without an image_pull step must already be present by digest (guard image_present_by_digest; from 0.13.0 the guard is about the diagnostic image only, a cuda_smoke image that is gone does not stop the setup).",
       "type": "array",
       "items": {"$ref": "#/$defs/image_reference"}
     },
@@ -98,7 +98,7 @@
         "requires_relogin": {"type": "boolean"},
         "requires_wsl_restart": {"type": "boolean"},
         "estimated_bytes": {
-          "description": "Additional disk space the step needs (downloads kept, installed files, image layers).",
+          "description": "Additional disk space the step needs (downloads kept, installed files, image layers). image_pull (0.13.0): exactly download_bytes + unpacked_bytes of the image's allowlist entry.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991

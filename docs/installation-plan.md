@@ -35,7 +35,7 @@ execute only its steps.
 | `current_state`, `target_state` | State summaries: `docker_engine` (`absent`/`stopped`/`running`) and `worker_image` (`absent`/`present`) always; `nvidia_toolkit` (`absent`/`installed`) optional; Windows only `wsl` (`WSL2_READY`/`WSL_OUTDATED`/`WSL_MISSING`) and `sprut_distro` (`absent`/`broken`/`ready`); Linux only `docker_group` (`member`/`not_member`) |
 | `docker_access` | Linux only, required there: `docker_group` or `none` (section 3, rule 17) |
 | `steps[]` | The actions, in execution order (section 2) |
-| `images[]` | Every image the plan uses, pulled or run, as ImageReference `<repository>@sha256:<64 hex>` |
+| `images[]` | Every image the plan uses, pulled or run, as ImageReference `<repository>@sha256:<64 hex>`. 0.13.0 (sprut-contracts#29 item 2): also the `cuda_smoke` image without a step, in every plan, when an NVIDIA GPU is present with certainty and the image is known to be present by digest, so that this setup records its id again (`docs/diagnostic-protocol.md` section 7.7) |
 | `licences[]` | `{id, url, sha256}`: licence terms; `sha256` pins the text the client ships and shows |
 | `disk_estimate_bytes` | Sum of the steps' `estimated_bytes` |
 | `hash` | `plan_id` = `object_hash` of the document; always present |
@@ -301,6 +301,9 @@ UNSUPPORTED_PROFILE.
     equals an entry, repository included (`IMAGE_NOT_LISTED`); one pull per
     digest (`DUPLICATE_PULL`). `consented_image_references` = the images of
     the consented plan's `image_pull` steps; guards compare whole references.
+    Which images a plan names and pulls, and when the plan with GPU support is
+    offered: `docs/diagnostic-protocol.md` section 7.7 (0.13.0; reference
+    `plan_images`, vectors `test-vectors/plan-images/`).
 12. **Licences.** Never accepted on the user's behalf (CF13). The client shows
     the pinned text of each entry of `licences[]`. Kinds with
     `licence_required` list at least one licence (`LICENCE_MISSING`);
@@ -364,7 +367,12 @@ UNSUPPORTED_PROFILE.
     `unregister_distro` that the data inside is lost.
 20. **Disk.** `disk_estimate_bytes` = sum of `estimated_bytes`
     (`DISK_ESTIMATE_MISMATCH`); free space is checked before INSTALLING
-    (INSUFFICIENT_DISK).
+    (INSUFFICIENT_DISK). `estimated_bytes` of an `image_pull` step is
+    `download_bytes + unpacked_bytes` of the image's allowlist entry (0.13.0,
+    sprut-contracts#29 item 3; `docs/images-and-ownership.md` section 2 rule 9):
+    disk space, because the compressed and the unpacked layers are both on the
+    disk during the pull, not a download size. It is the full sum also when
+    the presence of the image is unknown.
 21. **Execution.** Every step executed in INSTALLING (and the pull in
     IMAGE_PULL) is obtained by id from the plan document whose `object_hash`
     equals `consented_plan_id`. Right before a step runs, its preconditions are
@@ -526,7 +534,9 @@ Preconditions (section 4) and guards are evaluated before a command runs. A
 **failure** is what happens while a command of a step, or a check of a
 bootstrap state outside plan steps, is executed. `registry/step-failures.json`
 gives every failure class exactly one outcome and lists, per step kind and
-platform and per state, the classes that can occur; `test-vectors/step-failures/`
+platform and per state, the classes that can occur; the one exception, a step
+whose failure does not end the setup, is data of the same registry
+(`optional_steps`, section 8.3); `test-vectors/step-failures/`
 has a case for each of them and cases for how the class is chosen. Both
 clients use this table and nothing else.
 
@@ -738,6 +748,39 @@ WAITING_FOR_PRIVILEGE or INSTALLING; `image_pull`: in IMAGE_PULL); the
 transition to the next state exists from each of them. A step privileged on
 Windows has no storage classes: the helper writes only its own protected
 directory, and a failure there is `elevated_step_failed`.
+
+**Optional step (0.13.0, sprut-contracts#29 item 1; `optional_steps` of the
+registry, reference `failure_outcome`).** The `image_pull` of an image whose
+allowlist purpose is `cuda_smoke` does not decide the outcome of a setup. The
+class is chosen by section 8.2 as always; only what follows differs:
+
+| Failure | Reason code | Next state | Event |
+|---|---|---|---|
+| `source_unavailable` | SOURCE_UNAVAILABLE | SMOKE_TEST | `progress` in IMAGE_PULL |
+| `engine_command_failed` (also a pull that timed out, or an image that is absent by digest or whose id cannot be read after the pull) | ENGINE_COMMAND_FAILED | SMOKE_TEST | `progress` in IMAGE_PULL |
+
+- The step is not added to `completed_steps` and no image id is recorded for
+  it. `pulled_images` names the image only when the pull itself succeeded.
+- The client emits **one** `progress` event in IMAGE_PULL with that
+  `reason_code` and the step id in `progress.step`, and no `error` event. As
+  for every event, its type and state decide whether anything ends, never the
+  reason code (`docs/wsl-resources.md` rule 5). The code is in the event only:
+  the `reason_code` of the BootstrapJournal stays null, so `setup status` does
+  not show it.
+- The setup goes on as with the default plan: IMAGE_PULL → SMOKE_TEST → READY.
+  Its result and exit code are those of the smoke test (0 when READY). The
+  text output and the Desktop name the download that failed and say that running
+  setup again repairs it, with GPU support if it is offered (it is not when the
+  image is there and only its id is missing: the default plan records it).
+- Every other pull keeps the outcome of its class. The diagnostic image is
+  pulled first; when that fails the setup ends FAILED and the CUDA pull is not
+  started. The purpose is looked up in the allowlist by the whole
+  ImageReference; an image without an entry is not optional.
+- Not a failure of the step, so unchanged: a user cancel during the pull is
+  CANCELLED, a journal that cannot be written ends the setup as anywhere else,
+  and a rejected guard on the way into IMAGE_PULL, which checks every image
+  that is pulled, has the outcome of the guard. A failed
+  `install_nvidia_toolkit` ends the setup as before.
 
 ### 8.4. Outside plan steps
 

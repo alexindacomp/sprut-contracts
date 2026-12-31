@@ -1,5 +1,190 @@
 # Changelog
 
+## 0.13.0 — answers to sprut-contracts#29: when the CUDA image is pulled, an optional CUDA pull, image sizes in the allowlist, one entry per purpose, client-runtime clarifications
+
+MINOR, S−1 only; replaces the planned 0.12.1, which was never released. No Protobuf change (`buf breaking` against v0.12.0 is
+clean), no new reason code, state, event field or exit code. Diagnostic image
+protocol version 1, its result schema and the `diagnostic` run profile are
+byte-identical to v0.12.0. There is still **no `cuda_smoke` allowlist entry**:
+every CUDA smoke is refused (IMAGE_NOT_ALLOWED) and no plan pulls such an
+image.
+
+**Breaking for a client that moves its pin:** the allowlist entry has two new
+required members and `registry/step-failures.json` the new required member
+`optional_steps`, so the strict reader of a v0.12.0 client refuses the new
+files, and a v0.13.0 reader refuses the old ones. The registries are embedded
+with their schemas at build time, so the reader and the pin move in one
+change.
+
+The item numbers are those of the sprut-contracts#29 comment.
+
+### New or changed rules
+
+- **Item 1 (CR-11, QA-1 of sprut-client-linux#34): when the CUDA image is
+  pulled.** GPU support is an option of the plan, never in the default plan.
+  With a GPU present with certainty and an applying `cuda_smoke` entry it pulls
+  the image whenever the image is not known to be present by digest, also when
+  the toolkit is already installed; before, only beside
+  `install_nvidia_toolkit`, so the status stayed `image_missing` for good. It is
+  offered whenever its plan differs from the default one; a blocked one is not
+  offered and never blocks the default plan. docs/diagnostic-protocol.md
+  section 7.7 is rewritten. Reference `plan_images`; 28 vectors in the new
+  `test-vectors/plan-images/`; plan document `linux-cuda-image-pull-only`.
+- **Item 1: a CUDA pull never decides the outcome of a setup.** When the
+  `image_pull` of a `cuda_smoke` image fails or times out, or its image id
+  cannot be read, the step is not recorded as completed, no id is recorded, one
+  `progress` event in IMAGE_PULL carries SOURCE_UNAVAILABLE or
+  ENGINE_COMMAND_FAILED, and the setup goes on to SMOKE_TEST and READY. The
+  guards of the edges into SMOKE_TEST are about the diagnostic image only. No
+  state, transition, reason code or event type changes. New registry member
+  `optional_steps` (`registry/step-failures.json`), docs/installation-plan.md
+  section 8.3, reference `failure_outcome`; 8 new step-failure vectors, new
+  vector member `image_purpose`, one operation-event vector.
+- **Item 2: the recorded id in a later plan.** Every plan, also the default
+  one, names the CUDA image in `images[]` when it is known to be present, without
+  a step, and the setup records its id in the new BootstrapJournal. "Recorded at
+  its pull" now also means recorded when already present
+  (docs/client-runtime.md section 2.3, docs/images-and-ownership.md section 4
+  rule 8, docs/installation-plan.md section 1).
+- **Item 3: sizes.** Allowlist entries have the required integers
+  `download_bytes` and `unpacked_bytes`; `estimated_bytes` of an `image_pull`
+  step is their sum and has no other source (docs/images-and-ownership.md
+  section 2 rule 9, docs/installation-plan.md section 3 rule 20).
+  `schema_version` stays 1. The diagnostic entry has 46305697 and 118236095, the
+  sizes of its 0.12.0 provenance below (each size is at most 2^52-1, so that the
+  sum always fits); the first is 7898 (config) + 46297799
+  (layers) of the published manifest.
+- **Item 4: one entry per purpose.** Two entries of one purpose and platform
+  whose version ranges share a version make the allowlist invalid: new category
+  `DUPLICATE_PURPOSE`, checked after `DUPLICATE_DIGEST`
+  (docs/images-and-ownership.md section 2 rule 10). 23 new allowlist vectors for
+  items 3 and 4.
+
+### Clarified, as the Linux client reads it today (docs/client-runtime.md)
+
+- **Item 5:** an unreadable or invalid `client-profile.json` is
+  LOCAL_STORAGE_FAILED at admission check 2; every other unreadable fact fails
+  its own check. **Item 6:** check 5 also needs the effective GPU listed (fact
+  `gpu_listed`). Section 2.2; 13 admission vectors.
+- **Item 7:** `task run`, `task stop` and every drain clean up what a dead task
+  left; nothing else does (section 2.4).
+- **Item 8:** a CUDA smoke never changes `gpu_device` (schema description
+  corrected). **Item 9 (QA-2):** `device set` without `--gpu` keeps the stored
+  GPU, `--gpu ''` resets it (section 4.1).
+- **Item 10:** an `nvidia-ctk --version` that fails is a missing toolkit for the
+  status and the admission; no plan repairs that case. **Item 11:** the version
+  patterns are numeric only (section 4.2).
+- **Item 12:** the task part of a mode switch has one stop budget (90 s) for all
+  its attempts, then DRAIN_TIMEOUT; only a node's drain to OFFLINE goes on until
+  the deadline. The deadline is checked when an attempt ended: the first attempt
+  is always made, a late success completes the switch, no new attempt is made
+  after it. A switch lasts at most the deadline plus the stop budget. This
+  corrects section 9, which said that the deadline bounds the whole switch.
+  Reference `mode_drain_attempts`, 12 vectors `drain_attempts`. **Item
+  13:** `--drain-timeout` on a take-over replaces the recorded deadline, else it
+  is kept (6 vectors; `set-target-orphaned-takes-over` now names the deadline).
+- **Item 14:** `setup plan` next to a task shows the plans when any offered plan
+  has the drain-gated step and the default one is not blocked; `setup
+  apply|resume` look at the chosen plan (9 vectors `setup_lock`, new members
+  `command`, `alternative_steps` and `default_plan_blocked`). **Item
+  19:** when a plan step's DRAIN_TIMEOUT with another lock holder applies.
+- **Item 15:** an unknown task name is a usage error. **Item 16:** what `setup
+  apply|resume --json` prints when it ends before the lock. **Item 17:** an
+  interrupted `mode set --json`, or one whose last profile write failed, prints
+  no final event and no `mode_set` object; for the failed write the `cli-error`
+  object follows the events. **Item 18:** `init` prints a
+  `mode_show` object; the text output names the device policy.
+- The next action of CUDA_UNAVAILABLE names setup with GPU support (toolkit and
+  image), not only the toolkit.
+- **CR-5:** why the allowlist is checked before the GPU. **CR-12:**
+  `--drain-timeout`, `device set --gpu` and `init`: values, errors and what is
+  stored. **CR-16:** on Windows a live recorded owner is the lock holder; no
+  lookup of its pid.
+
+### Behaviour changes per client
+
+**Linux (Go), against its code at 74178fb:**
+- The allowlist reader requires both sizes and refuses `DUPLICATE_PURPOSE`.
+- The planner takes `estimated_bytes` of an `image_pull` from the entry; its
+  constants for the two images go. The diagnostic pull keeps its value
+  (164541792), so today's plans keep their `plan_id`.
+- The plan with GPU support also pulls the CUDA image when the toolkit is
+  already installed, and is offered for that pull alone.
+- A failed or timed out CUDA pull no longer ends the setup, nor does that image
+  being absent by digest or without a readable id afterwards: today every failed
+  pull is FAILED with an error event. The step stays out of `completed_steps`
+  (today a pulled image that is then absent counts as completed), one `progress`
+  event reports it, the journal's `reason_code` stays null, and the text output
+  names it.
+- The transition to SMOKE_TEST checks the diagnostic image only. Today it checks
+  every image of the plan, so a missing CUDA image leads back to PROBING.
+- None of these three has an effect before a `cuda_smoke` entry exists.
+- The text output of `init` names the device policy.
+- The next-action text of CUDA_UNAVAILABLE changes with the registry (ru, en,
+  uk).
+- Everything else is what the client does already; replay the new vectors. The
+  `attempts-node-drain-*` cases apply only to a client that has a node: until S2
+  the node status is always OFFLINE, so skip them with that reason.
+
+**Windows (Java), against v0.12.0:**
+- The same allowlist reader and `estimated_bytes` rule. `estimated_bytes` is
+  hashed: the client's own constant for the diagnostic image is 200000000
+  today, the entry gives 164541792, so the `plan_id` of a plan with that pull
+  changes once.
+- GPU support with its optional pull, admission, device policy and execution
+  modes are implemented directly in the 0.13.0 form, with the new vectors (the
+  `attempts-node-drain-*` cases only from S2, when the client has a node). As
+  today, every other failed pull ends the setup FAILED.
+- The next-action text of CUDA_UNAVAILABLE changes with the registry.
+- Lock holder: no Restart Manager lookup (CR-16). `setup_lock` and the
+  cross-process parts of items 13 and 14 as in 0.12.0: no second process runs
+  tasks on Windows.
+
+### What a `cuda_smoke` entry will need
+
+All of it in one reviewed commit, after an image was published by the trusted
+release of sprut-worker:
+
+- The entry with exactly these members: `repository`; `digest` (the manifest
+  digest of the published image); `purpose` `cuda_smoke`; `platform`
+  `linux/amd64`; `min_client_version` (the first client release that implements
+  the 0.13.0 rules); `download_bytes` and `unpacked_bytes`, measured on the
+  **published** image (docs/images-and-ownership.md section 2 rule 9). Today's
+  figures, 2.85 GB and 4.76 GB, come from an unpublished build and are only an
+  indication of the size. `max_client_version` only to end the entry later.
+- Two passed runs of the CUDA smoke protocol (docs/diagnostic-protocol.md
+  section 7) on a real NVIDIA GPU:
+  1. on the local build, before the image is published. Done on one PC
+     (sprut-worker#18): local build ba1aecf, RTX 4060 Laptop under WSL2 with
+     `--gpus all`: 5.2 s, memory.peak 1160 MiB of 4 GiB, pids.peak 6 of 256.
+     The limits stay *provisional*: there is no run on native Linux yet;
+  2. with the published digest itself, before the entry is added.
+- Provenance in the CHANGELOG as for the diagnostic entry (0.12.0 below):
+  release, source commit, build run, base image digest, manifest type, both
+  sizes, contracts and protocol version, SHA-256 of the release assets.
+- The security review of `SECURITY.md` (release checklist items 3 and 4).
+- `SPEC_BUNDLED_ALLOWLIST` in `tools/validate.py` and every sentence that says
+  there is no such entry (docs/client-runtime.md section 4.2,
+  docs/diagnostic-protocol.md sections 7 and 7.7, docs/images-and-ownership.md
+  section 2 rule 8, README.md) in the same commit.
+
+### Mirror
+
+**Both clients (Java Sprut Desktop, Go `sprut`).** Pin v0.13.0. Allowlist
+reader: two required sizes, `DUPLICATE_PURPOSE`. Planner: `plan_images` and the
+sizes of the entry. Step failures: `optional_steps` with the purpose of the
+pulled image. Replay `test-vectors/plan-images/`,
+`test-vectors/image-allowlist/`, `linux-cuda-image-pull-only`,
+`test-vectors/step-failures/` (`image_purpose`),
+`test-vectors/operation-events/` and `test-vectors/tasks/` (new section
+`drain_attempts`; new facts `gpu_listed` and `execution_mode` `unreadable`;
+`deadline_seconds` of a take-over; `command`, `alternative_steps` and
+`default_plan_blocked` in `setup_lock`). Then the list of the client above.
+
+**sprut-worker.** The release record of an image should carry `download_bytes`
+and `unpacked_bytes` in the form of the allowlist entry. **sprut-coordinator.**
+No change.
+
 ## 0.12.0 — S−1 contract gaps: GPU smoke and device policy (sprut-contracts#16), execution modes (TC23-TC25), client tasks and diagnostics report (sprut-client-linux#33), TC08 order, first diagnostic image
 
 MINOR, S−1 only (strict stage order). No Protobuf change (`buf breaking`

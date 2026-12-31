@@ -154,12 +154,13 @@ P_CUDA_SMOKE_VECTORS = "test-vectors/cuda-smoke-runs/cases.json"
 P_TASKS = "registry/tasks.json"
 P_TASK_VECTORS = "test-vectors/tasks/cases.json"
 P_CLIENT_DEVICE_VECTORS = "test-vectors/task-profiles/client-device-choice.json"
+P_PLAN_IMAGES_VECTORS = "test-vectors/plan-images/cases.json"  # 0.13.0 (sprut-contracts#29 items 1-4)
 SPEC_GPU_UUID_PATTERN = "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 P_PROFILE_TASK_HASH_VECTOR = "test-vectors/canonical-json/object-hash-profile-task.json"
 P_REQUEST_LIMIT_VECTORS = "test-vectors/node-registry/request-limits.json"
 # Files parsed under the hashing restrictions of docs/canonical-json.md section 3 (hashed or
 # hash-parsed documents and the vectors that carry them).
-HASHABLE_PREFIXES = (D_CANONICAL, D_PLANS, P_ALLOWLIST, P_ALLOWLIST_VECTORS)
+HASHABLE_PREFIXES = (D_CANONICAL, D_PLANS, P_ALLOWLIST, P_ALLOWLIST_VECTORS, P_PLAN_IMAGES_VECTORS)
 
 # Lists copied from the specification; the registry must contain all of them.
 # SPRUT-CLIENT-SPECIFICATION.md v1.1, section 8.3.
@@ -254,6 +255,18 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  # 0.12.0 round 5 (CR-26)
                  "setup_cancel_needs_gated_step": True, "setup_cancel_after_consent": True,
                  "setup_records_after_lock": True,
+                 # 0.13.0 (sprut-contracts#29)
+                 "allowlist_one_entry_per_purpose": True, "allowlist_overlap_non_empty": True,
+                 "plan_cuda_pull_without_toolkit_step": True, "plan_names_present_cuda_image": True,
+                 "plan_unknown_presence_is_absent": True, "plan_estimate_both_sizes": True,
+                 "plan_gpu_with_certainty": True, "plan_blocked_not_offered": True,
+                 "admission_profile_unreadable": True, "admission_gpu_listed": True,
+                 "take_over_deadline_replaced": True, "drain_attempt_not_cut_short": True,
+                 "drain_no_attempt_after_deadline": True, "setup_plan_all_offered": True,
+                 "setup_apply_chosen_plan_only": True,
+                 "optional_pull_goes_on": True, "optional_pull_by_purpose": True,
+                 "drain_one_task_budget": True, "drain_node_part_until_deadline": True,
+                 "setup_plan_default_blocked": True,
                  "diagnostic_image_checked": True, "diagnostic_identity_checked": True,
                  "diagnostic_isolation_checked": True, "diagnostic_limits_checked": True,
                  # 0.6.0
@@ -386,6 +399,8 @@ SPEC_FAILURE_CLASSES = {
 }
 DOCKER_DESKTOP = "Docker Desktop"
 # 0.5.0 (sprut-contracts#7): not failures in PROBING (they shape the plan), ACTION_REQUIRED after it.
+# 0.13.0 (sprut-contracts#29 item 1): steps whose failure does not end the setup: kind -> image purposes, next state, event.
+SPEC_OPTIONAL_STEPS = {"image_pull": (["cuda_smoke"], "SMOKE_TEST", "progress")}
 ENGINE_CONDITION_CLASSES = ["engine_cli_missing", "engine_daemon_stopped", "engine_permission_denied",
                             "engine_wrong_mode"]
 # Bootstrap states whose work is not a plan step, and the failure classes of their checks.
@@ -3333,8 +3348,19 @@ def _semver(text: str) -> tuple:
     return tuple(int(p) for p in core.split(".")) + (0 if pre else 1,)
 
 
-def allowlist_digests(value, ctx: dict, client_version: str) -> list:
-    """Reference allowlist reader: the guard input `allowlist` for a client, or ContractError."""
+def entries_share_a_version(a: dict, b: dict) -> bool:
+    """0.13.0 (sprut-contracts#29 item 4): some client version lies in the ranges of both entries (bounds inclusive, no
+    max_client_version = open). A range whose maximum is below its minimum is empty and shares nothing."""
+    low = max(_semver(a["min_client_version"]), _semver(b["min_client_version"]))
+    highs = [_semver(e["max_client_version"]) for e in (a, b) if "max_client_version" in e]
+    if not RULE_SWITCHES["allowlist_overlap_non_empty"]:  # --self-test only: an empty range is taken for a real one
+        return all("max_client_version" not in x or _semver(y["min_client_version"]) <= _semver(x["max_client_version"])
+                   for x, y in ((a, b), (b, a)))
+    return not highs or low <= min(highs)
+
+
+def allowlist_entries(value, ctx: dict, client_version: str) -> list:
+    """Reference allowlist reader: the entries that apply to a client, in document order, or ContractError."""
     try:
         object_hash_input(value, "image_allowlist")
     except CanonicalJsonError as exc:
@@ -3350,10 +3376,20 @@ def allowlist_digests(value, ctx: dict, client_version: str) -> list:
         if entry["digest"] in seen:
             raise ContractError("DUPLICATE_DIGEST", entry["digest"])
         seen.add(entry["digest"])
+    if RULE_SWITCHES["allowlist_one_entry_per_purpose"]:
+        for i, entry in enumerate(value["entries"]):
+            for other in value["entries"][:i]:
+                if (entry["purpose"], entry["platform"]) == (other["purpose"], other["platform"]) \
+                        and entries_share_a_version(entry, other):
+                    raise ContractError("DUPLICATE_PURPOSE", f"{entry['purpose']} {entry['platform']}")
     client = _semver(client_version)
-    return [e["repository"] + "@" + e["digest"] for e in value["entries"]
-            if _semver(e["min_client_version"]) <= client
+    return [e for e in value["entries"] if _semver(e["min_client_version"]) <= client
             and ("max_client_version" not in e or client <= _semver(e["max_client_version"]))]
+
+
+def allowlist_digests(value, ctx: dict, client_version: str) -> list:
+    """The guard input `allowlist` for a client: the ImageReferences of allowlist_entries, or ContractError."""
+    return [e["repository"] + "@" + e["digest"] for e in allowlist_entries(value, ctx, client_version)]
 
 
 CODEOWNERS_PATHS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
@@ -3397,11 +3433,13 @@ def codeowners_owners(text: str, path: str) -> list:
 
 
 # 0.12.0 round 3 (QA-1): the bundled allowlist of this release, entry by entry (the provenance is in the CHANGELOG).
-# A release that adds, drops or edits an entry changes this constant in the same reviewed change.
+# A release that adds, drops or edits an entry changes this constant in the same reviewed change. 0.13.0 (#29 item 3):
+# the sizes are measured on the published image (CHANGELOG 0.12.0 provenance).
 SPEC_BUNDLED_ALLOWLIST = [
     {"repository": "ghcr.io/alexindacomp/sprut-worker",
      "digest": "sha256:5cd39cfca1b2ab81ad50afb125fcecae068680b80afb08e233fdf7f00ab64bbc",
-     "purpose": "diagnostic", "platform": "linux/amd64", "min_client_version": "0.1.0"},
+     "purpose": "diagnostic", "platform": "linux/amd64", "min_client_version": "0.1.0",
+     "download_bytes": 46305697, "unpacked_bytes": 118236095},
 ]
 
 
@@ -3449,6 +3487,85 @@ def check_allowlist(ctx: dict, report: Report) -> None:
             report.error(P_ALLOWLIST_VECTORS, f"{where}: allowlist {got}, expected {case['allowlisted_references']}")
         else:
             report.ok()
+
+
+def plan_images(entries: list, case: dict):
+    """docs/diagnostic-protocol.md section 7.7 (0.13.0, sprut-contracts#29 items 1-3): the images an InstallationPlan
+    names and pulls, for the default plan or the plan with GPU support, and whether GPU support is offered. entries
+    are those that apply to the client (allowlist_entries). None without a diagnostic entry (no plan is built)."""
+    by_purpose = {e["purpose"]: e for e in entries}
+    diagnostic, cuda, facts = by_purpose.get("diagnostic"), by_purpose.get("cuda_smoke"), case["facts"]
+    if diagnostic is None:
+        return None
+    gpu = facts["gpu"] == "present" or (facts["gpu"] == "unknown" and not RULE_SWITCHES["plan_gpu_with_certainty"])
+
+    def present(fact):
+        return facts[fact] == "present" or \
+            (facts[fact] == "unknown" and not RULE_SWITCHES["plan_unknown_presence_is_absent"])
+
+    def plan(gpu_support):
+        install = gpu_support and gpu and not facts["toolkit_installed"]
+        images = [diagnostic]
+        pulls = [] if present("diagnostic_image") else [diagnostic]
+        if cuda is not None and gpu:
+            pull = gpu_support and not present("cuda_smoke_image")
+            if not RULE_SWITCHES["plan_cuda_pull_without_toolkit_step"]:
+                pull = pull and install  # --self-test only: the 0.12.0 rule, the pull only beside the toolkit step
+            named = present("cuda_smoke_image") and (gpu_support or RULE_SWITCHES["plan_names_present_cuda_image"])
+            if pull or named:
+                images.append(cuda)
+            if pull:
+                pulls.append(cuda)
+        size = (lambda e: e["download_bytes"] + e["unpacked_bytes"]) if RULE_SWITCHES["plan_estimate_both_sizes"] \
+            else (lambda e: e["download_bytes"])
+        return {"images": [e["repository"] + "@" + e["digest"] for e in images], "install_nvidia_toolkit": install,
+                "pulls": [{"image": e["repository"] + "@" + e["digest"], "estimated_bytes": size(e)} for e in pulls]}
+
+    blocked = case.get("gpu_plan_blocked", False) and RULE_SWITCHES["plan_blocked_not_offered"]
+    return {**plan(case["gpu_support"]), "gpu_support_offered": plan(True) != plan(False) and not blocked}
+
+
+def check_plan_images(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_PLAN_IMAGES_VECTORS)
+    if vec is None:
+        report.error(P_PLAN_IMAGES_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/plan-images-vector.schema.json", P_PLAN_IMAGES_VECTORS, ctx, report):
+        return
+    names, seen, plans = set(), set(), 0
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_PLAN_IMAGES_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        document = vec["allowlists"].get(case["allowlist"])
+        try:
+            got = plan_images(allowlist_entries(document, ctx, case["client_version"]), case)
+        except ContractError as exc:
+            report.error(P_PLAN_IMAGES_VECTORS, f"{where}: allowlist {case['allowlist']}: {exc}")
+            continue
+        if got is None:
+            report.error(P_PLAN_IMAGES_VECTORS, f"{where}: no diagnostic entry applies to {case['client_version']}")
+            continue
+        if got != case["expected"]:
+            report.error(P_PLAN_IMAGES_VECTORS, f"{where}: expected {case['expected']}, the rule gives {got}")
+            continue
+        if "plan_vector" in case:
+            plan = ctx["files"].get(f"{D_PLANS}{case['plan_vector']}.json", {}).get("document", {})
+            pulls = [{"image": s["image"], "estimated_bytes": s["estimated_bytes"]} for s in plan.get("steps", [])
+                     if s["kind"] == "image_pull"]
+            if (plan.get("images"), pulls) != (got["images"], got["pulls"]):
+                report.error(P_PLAN_IMAGES_VECTORS, f"{where}: {case['plan_vector']} has other images or pulls")
+                continue
+            plans += 1
+        seen.add((case["gpu_support"], got["gpu_support_offered"]))
+        report.ok()
+    for support in (True, False):
+        for offered in (True, False):
+            if (support, offered) not in seen:
+                report.error(P_PLAN_IMAGES_VECTORS, f"no case with gpu_support {support} and offered {offered}")
+    if not plans:
+        report.error(P_PLAN_IMAGES_VECTORS, "no case names a plan document (plan_vector)")
 
 
 def is_owned(labels: dict, profile: str, reg: dict) -> bool:
@@ -3751,7 +3868,8 @@ STATE_FAILURE_CONDITIONS = {("PROBING", "conflicting_packages"): "plan_installs_
 
 def failure_outcome(reg: dict, platform: str, case: dict):
     """(reason_code, next_state, event) of a failure class for a step kind or a state, or None when
-    the class cannot occur there. Raises KeyError for an unknown kind, state or platform."""
+    the class cannot occur there. Raises KeyError for an unknown kind, state or platform. 0.13.0: the failed pull of
+    an image whose purpose is in optional_steps keeps the reason code of its class, but does not end the setup."""
     table = reg["step_kinds"][case["step_kind"]] if "step_kind" in case else reg["states"][case["state"]]
     if case["failure"] not in table[platform]:
         return None
@@ -3759,6 +3877,12 @@ def failure_outcome(reg: dict, platform: str, case: dict):
     if condition is not None and case.get(condition) is not True:
         return None
     cls = next(c for c in reg["failure_classes"] if c["id"] == case["failure"])
+    optional = reg["optional_steps"].get(case.get("step_kind"))
+    if optional is not None and RULE_SWITCHES["optional_pull_goes_on"]:
+        purposes = optional["image_purposes"]
+        if case.get("image_purpose") in purposes or (not RULE_SWITCHES["optional_pull_by_purpose"]
+                                                     and case.get("image_purpose") != "diagnostic"):
+            return cls["reason_code"], optional["to"], optional["event"]
     return cls["reason_code"], cls["to"], cls["event"]
 
 
@@ -3950,6 +4074,13 @@ def check_step_failures(ctx: dict, report: Report) -> None:
             else:
                 from_states = ["INSTALLING"]
             check_list(where, platform, listed, from_states)
+    optional = {kind: (o["image_purposes"], o["to"], o["event"]) for kind, o in reg["optional_steps"].items()}
+    if optional != SPEC_OPTIONAL_STEPS:
+        report.error(name, f"optional_steps must be exactly {SPEC_OPTIONAL_STEPS} (0.13.0)")
+    for kind, o in reg["optional_steps"].items():
+        check_localized(o, "description", f"{name}: optional_steps {kind}", report)
+        if ("IMAGE_PULL", o["to"]) not in pairs:
+            report.error(name, f"optional_steps {kind}: IMAGE_PULL->{o['to']} is not a transition")
     if reg["states"] != SPEC_STATE_FAILURES:
         report.error(name, f"states must be exactly {SPEC_STATE_FAILURES}")
     for state, table in reg["states"].items():
@@ -3967,7 +4098,7 @@ def check_step_failures(ctx: dict, report: Report) -> None:
     if not validate_against(vec, "schemas/step-failure-vector.schema.json", P_STEP_FAILURE_VECTORS, ctx, report):
         return
     covered, names, not_applicable = set(), set(), 0
-    condition_cases = set()
+    condition_cases, purposes = set(), set()
     for i, case in enumerate(vec["cases"]):
         where = f"cases[{i}] {case['name']}"
         if case["name"] in names:
@@ -3987,6 +4118,9 @@ def check_step_failures(ctx: dict, report: Report) -> None:
             report.error(P_STEP_FAILURE_VECTORS, f"{where}: {sorted(STATE_FAILURE_CONDITIONS.values())} only for "
                                                  f"{sorted(STATE_FAILURE_CONDITIONS)} where the class applies")
             continue
+        if ("image_purpose" in case) != (case.get("step_kind") == "image_pull" and case["expected"] == "mapped"):
+            report.error(P_STEP_FAILURE_VECTORS, f"{where}: image_purpose always and only for a mapped case of image_pull")
+            continue
         try:
             got = failure_outcome(reg, case["platform"], case)
         except KeyError as exc:
@@ -4001,6 +4135,7 @@ def check_step_failures(ctx: dict, report: Report) -> None:
             not_applicable += 1
         else:
             covered.add((case.get("step_kind") or case["state"], case["platform"], case["failure"]))
+            purposes.add((case.get("image_purpose"), case["platform"], case["failure"]))
         report.ok()
     for section in ("step_kinds", "states"):
         for where_id, table in reg[section].items():
@@ -4008,6 +4143,11 @@ def check_step_failures(ctx: dict, report: Report) -> None:
                 for cid in listed:
                     if (where_id, platform, cid) not in covered:
                         report.error(P_STEP_FAILURE_VECTORS, f"no mapped case for {cid} of {where_id} on {platform}")
+    for platform, listed in reg["step_kinds"].get("image_pull", {}).items():
+        for cid in listed:
+            for purpose in ["diagnostic"] + SPEC_OPTIONAL_STEPS["image_pull"][0]:
+                if (purpose, platform, cid) not in purposes:
+                    report.error(P_STEP_FAILURE_VECTORS, f"no case for {cid} of the pull of a {purpose} image on {platform}")
     if not not_applicable:
         report.error(P_STEP_FAILURE_VECTORS, "needs a not_applicable case")
     for (state, cid), condition in STATE_FAILURE_CONDITIONS.items():
@@ -8430,6 +8570,7 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_plan_vectors(ctx, report)
     check_precondition_vectors(ctx, report)
     check_allowlist(ctx, report)
+    check_plan_images(ctx, report)
     check_ownership(ctx, report)
     check_wsl_resources(ctx, report)
     check_step_failures(ctx, report)
@@ -9505,16 +9646,23 @@ _TASK_FACTS = {"profile_lock_free": lambda f: f.get("lock_held") is False,
                "mode_not_draining": lambda f: f.get("execution_mode") in ("UNSET", "SINGLE", "NODE"),
                "profile_ready": lambda f: f.get("bootstrap_state") == "READY",
                "image_allowlisted": lambda f: f.get("image_allowlisted") is True,
-               "gpu_present": lambda f: f.get("gpu") == "present",
+               # 0.13.0 (sprut-contracts#29 item 6): and the effective GPU is still listed
+               "gpu_present": lambda f: f.get("gpu") == "present" and (f.get("gpu_listed") is True
+                                                                       or not RULE_SWITCHES["admission_gpu_listed"]),
                "toolkit_installed": lambda f: f.get("toolkit_installed") is True,
                "image_pulled": lambda f: f.get("image_pulled") is True}
 
 
 def task_admission(reg: dict, task: str, facts: dict):
     """docs/client-runtime.md section 2.2: the admission checks of registry/tasks.json in order; None when the task
-    is admitted, otherwise the reason code of the first failing check (a missing fact fails the check)."""
+    is admitted, otherwise the reason code of the first failing check (a missing fact fails the check). 0.13.0
+    (sprut-contracts#29 item 5): a client-profile.json that cannot be read or is invalid fails check 2 with
+    LOCAL_STORAGE_FAILED (section 6), not with the check's own code."""
     for entry in reg["admission"]:
         if task in entry["tasks"] and not _TASK_FACTS[entry["check"]](facts):
+            if entry["check"] == "mode_not_draining" and facts.get("execution_mode") == "unreadable" \
+                    and RULE_SWITCHES["admission_profile_unreadable"]:
+                return "LOCAL_STORAGE_FAILED"
             return entry["reason_code"]
     return None
 
@@ -9748,8 +9896,8 @@ def task_stop_wait(case: dict) -> dict:
 
 def task_stop_budget(case: dict) -> dict:
     """docs/client-runtime.md section 2.5 (QA-3): the owner's stop path. The task always ends CANCELLED (exit 130); what
-    was not removed within stop_budget_seconds stays recorded in the task record (removed by the next command that
-    takes the lock) and the text output warns."""
+    was not removed within stop_budget_seconds stays recorded in the task record (removed by the next command of
+    section 2.4 that cleans up) and the text output warns."""
     removed = case["removed_within_budget"]
     if not removed and not RULE_SWITCHES["task_stop_overrun_cancelled"]:
         return {"state": "RUNNING", "leftovers": "recorded", "warning": True}  # --self-test only
@@ -9867,7 +10015,9 @@ def setup_lock_action(step_kinds: dict, case: dict) -> dict:
     actions. Lock free: take_lock first, held to the end of the setup. Held by a task: plan and consent are read-only;
     after the consent the task is cancelled when a pending step is drain-gated and confirmed by the plan consent (its
     kind has the precondition sprut_drained), then take_lock, recheck_plan, and only then write_records (BootstrapJournal
-    and OperationEvents). Anything else: PROFILE_LOCKED. `consented` includes every required acknowledgement."""
+    and OperationEvents). Anything else: PROFILE_LOCKED. `consented` includes every required acknowledgement. 0.13.0
+    (sprut-contracts#29 item 14): `setup plan` (command plan) next to a task shows the plans when any offered plan
+    (steps, alternative_steps) has such a step; `setup apply|resume` look at the chosen plan only."""
     holder = case["lock_holder"]
     locked = {"outcome": "refused", "reason_code": "PROFILE_LOCKED", "exit_code": 8}
     if holder == "other":
@@ -9879,9 +10029,17 @@ def setup_lock_action(step_kinds: dict, case: dict) -> dict:
             return {"actions": actions, "outcome": "declined"}
         return {"actions": actions + ["recheck_plan"], "outcome": checked}
     by_consent = {k["kind"] for k in step_kinds["step_kinds"] if "sprut_drained" in k["preconditions"]}
-    if not any(s["kind"] in by_consent and not s["completed"] for s in case["steps"]) \
+    plans = [case["steps"]]
+    if case.get("command") == "plan" and RULE_SWITCHES["setup_plan_all_offered"] \
+            or not RULE_SWITCHES["setup_apply_chosen_plan_only"]:
+        plans += case.get("alternative_steps", [])
+    if not any(s["kind"] in by_consent and not s["completed"] for steps in plans for s in steps) \
             and RULE_SWITCHES["setup_cancel_needs_gated_step"]:
         return {"actions": ["plan"], **locked}
+    if case.get("command") == "plan":
+        if case.get("default_plan_blocked") and RULE_SWITCHES["setup_plan_default_blocked"]:
+            return {"actions": ["plan"], **locked}  # the blocked outcome could not be recorded without the lock
+        return {"actions": ["plan"], "outcome": "shown"}
     actions = ["plan", "consent"]
     if not RULE_SWITCHES["setup_records_after_lock"]:
         actions.insert(1, "write_records")  # --self-test only: the journal is written without the lock
@@ -9906,6 +10064,27 @@ def drain_deadline_passed(case: dict) -> bool:
     if not RULE_SWITCHES["mode_deadline_re_armed"]:
         return case["wall_seconds_since_started"] >= case["deadline_seconds"]  # --self-test only
     return case["monotonic_seconds_since_armed"] >= case["deadline_seconds"]
+
+
+def mode_drain_attempts(case: dict) -> dict:
+    """docs/client-runtime.md section 5 (0.13.0, sprut-contracts#29 item 12): the drain of a mode switch as attempts.
+    The first attempt is always made, also with the deadline 0; the deadline is looked at only when an attempt ended:
+    an attempt that confirms the release after it completes the switch, and no new attempt starts once it passed. The
+    task part has one stop budget for all its attempts (as drain_verdict): used up, the drain ends with DRAIN_TIMEOUT
+    also before the deadline; only a node's drain to OFFLINE goes on until the deadline."""
+    deadline, budget = case["deadline_seconds"], SPEC_TASK_LIMITS["stop_budget_seconds"]
+    for made, attempt in enumerate(case["attempts"], start=1):
+        end = attempt["ended_at_seconds"]
+        passed = drain_deadline_passed({"deadline_seconds": deadline, "monotonic_seconds_since_armed": end,
+                                        "wall_seconds_since_started": end})
+        if attempt["released"] and (not passed or RULE_SWITCHES["drain_attempt_not_cut_short"]):
+            return {"outcome": "switched", "attempts_made": made}
+        if passed and RULE_SWITCHES["drain_no_attempt_after_deadline"]:
+            return {"outcome": "DRAIN_TIMEOUT", "attempts_made": made}
+        task_part = not attempt["tasks_drained"] or not RULE_SWITCHES["drain_node_part_until_deadline"]
+        if task_part and end >= budget and RULE_SWITCHES["drain_one_task_budget"]:
+            return {"outcome": "DRAIN_TIMEOUT", "attempts_made": made}
+    return {"outcome": "waiting", "attempts_made": len(case["attempts"])}
 
 
 def mode_drain_status(profile: dict, live: dict):
@@ -9933,7 +10112,13 @@ def mode_set_action(case: dict) -> dict:
         if status == "running":
             return locked
         if target == profile["mode_switch"]["to"]:
-            return {"action": "take_over" if status == "orphaned" else "new_switch"}
+            if status != "orphaned":
+                return {"action": "new_switch"}
+            # 0.13.0 (sprut-contracts#29 item 13): --drain-timeout replaces the recorded deadline, else it is kept.
+            deadline = profile["mode_switch"]["deadline_seconds"]
+            if "drain_timeout" in case and RULE_SWITCHES["take_over_deadline_replaced"]:
+                deadline = case["drain_timeout"]
+            return {"action": "take_over", "deadline_seconds": deadline}
         # 0.12.0 round 3 (CR-15): the return succeeded, exit 0 also from an orphaned drain (its open operation still
         # ends CANCELLED with its state event).
         orphan_exit = 0 if RULE_SWITCHES["mode_orphan_return_exit_0"] else 130
@@ -10077,6 +10262,9 @@ def check_tasks(ctx: dict, report: Report) -> None:
     for t in SPEC_TASKS:
         if (t, None) not in admitted:
             report.error(P_TASK_VECTORS, f"no admitted case of {t}")
+    for t in SPEC_TASKS:
+        if (t, "LOCAL_STORAGE_FAILED") not in refused:
+            report.error(P_TASK_VECTORS, f"no case of {t} refused with LOCAL_STORAGE_FAILED (unreadable client profile)")
     for check, rc, scope in SPEC_TASK_ADMISSION:
         for t in (SPEC_TASKS if scope == "all" else ["cuda_smoke"]):
             if (t, rc) not in refused:
@@ -10125,7 +10313,9 @@ def check_tasks(ctx: dict, report: Report) -> None:
               "MODE_SWITCH_PENDING", "admitted"} | set(DRAIN_GATED_STEPS)),
             # 0.12.0 round 5: CR-26
             ("setup_lock", lambda c: setup_lock_action(ctx["files"][P_STEP_KINDS], c),
-             {"continue", "declined", "refused", "PLAN_STALE", "PROFILE_LOCKED", "DRAIN_TIMEOUT"}),
+             {"continue", "declined", "refused", "PLAN_STALE", "PROFILE_LOCKED", "DRAIN_TIMEOUT", "shown"}),
+            # 0.13.0: #29 item 12
+            ("drain_attempts", mode_drain_attempts, {"switched", "DRAIN_TIMEOUT", "waiting"}),
             ("drain_deadline", lambda c: {"passed": drain_deadline_passed(c)}, {True, False}),
             ("mode_switch", lambda c: ({"drain_status": mode_drain_status(c["profile"], c["live"])} if c["command"] == "mode_show"
                                        else mode_set_action(c)),
@@ -10140,7 +10330,8 @@ def check_tasks(ctx: dict, report: Report) -> None:
             if case["name"] in names:
                 report.error(P_TASK_VECTORS, f"{where}: duplicate case name")
             names.add(case["name"])
-            if section == "setup_lock" and not {s["kind"] for s in case["steps"]} <= set(SPEC_STEP_KINDS):
+            if section == "setup_lock" and not {s["kind"] for steps in [case["steps"]] + case.get("alternative_steps", [])
+                                                for s in steps} <= set(SPEC_STEP_KINDS):
                 report.error(P_TASK_VECTORS, f"{where}: a step kind that is not in {P_STEP_KINDS}")
                 continue
             got = fn(case)
@@ -14074,7 +14265,7 @@ SELF_TEST_MUTATIONS += [
 # 0.12.0 (sprut-contracts#16, sprut-client-linux#33, TC08, TC19, TC21-TC25, CF26): each mutation breaks one rule of the
 # release; the registries, the checks or the new vectors notice it.
 _REFERENCE_DEFAULTS.update({name: globals()[name] for name in (
-    "task_admission", "task_image_check", "cuda_status", "client_device_choice", "cuda_smoke_compute",
+    "allowlist_entries", "plan_images", "task_admission", "task_image_check", "cuda_status", "client_device_choice", "cuda_smoke_compute",
     "cuda_smoke_run_verdict", "node_payload_violations", "owner_live", "task_stop_action", "drain_verdict",
     "mode_set_action")})
 
@@ -14609,6 +14800,337 @@ SELF_TEST_MUTATIONS += [(f"0.12 round 5 switch: {name} off ({vector})", _switch_
     ("setup_cancel_needs_gated_step", "setup-task-no-gated-step"),
     ("setup_cancel_after_consent", "setup-task-gated-step-declined"),
     ("setup_records_after_lock", "setup-task-gated-step-cancelled"))]
+
+
+# 0.13.0 (sprut-contracts#29): sizes and one entry per purpose in the allowlist, the images of a plan, admission facts, the
+# mode deadline, `setup plan` next to a task.
+def _plan_images_cuda_first(reference):
+    def mutated(entries, case):
+        out = reference(entries, case)
+        return out if out is None else {**out, "pulls": out["pulls"][::-1]}
+    return mutated
+
+
+def _plan_images_offered_for_toolkit_only(reference):
+    def mutated(entries, case):
+        out = reference(entries, case)
+        return {**out, "gpu_support_offered": out["gpu_support_offered"] and not case["facts"]["toolkit_installed"]}
+    return mutated
+
+
+def _allowlist_single_pass(reference):
+    """--self-test only: each entry is checked against the ones before it, digest and purpose together."""
+    def mutated(value, ctx, client_version):
+        if isinstance(value, dict) and isinstance(value.get("entries"), list):
+            for n in range(1, len(value["entries"])):
+                reference({**value, "entries": value["entries"][:n]}, ctx, client_version)
+        return reference(value, ctx, client_version)
+    return mutated
+
+
+def _plan_images_default_pulls_cuda(reference):
+    def mutated(entries, case):
+        return reference(entries, {**case, "gpu_support": True})
+    return mutated
+
+
+SELF_TEST_MUTATIONS += [(f"0.13.0 switch: {name} off ({vector})", _switch_off(name), "all") for name, vector in (
+    ("allowlist_one_entry_per_purpose", "same-purpose-open-ranges"),
+    ("allowlist_overlap_non_empty", "same-purpose-empty-range"),
+    ("plan_cuda_pull_without_toolkit_step", "gpu-support-toolkit-already-installed"),
+    ("plan_names_present_cuda_image", "default-everything-present"),
+    ("plan_unknown_presence_is_absent", "gpu-support-presence-unknown"),
+    ("plan_estimate_both_sizes", "default-no-gpu"),
+    ("plan_gpu_with_certainty", "gpu-support-gpu-state-unknown"),
+    ("plan_blocked_not_offered", "default-gpu-plan-blocked"),
+    ("admission_profile_unreadable", "diagnostic-profile-unreadable"),
+    ("admission_gpu_listed", "cuda-gpu-not-listed"),
+    ("take_over_deadline_replaced", "take-over-replaces-recorded-deadline"),
+    ("drain_attempt_not_cut_short", "attempts-deadline-shorter-than-attempt"),
+    ("drain_no_attempt_after_deadline", "attempts-deadline-zero-fails"),
+    ("setup_plan_all_offered", "plan-task-gated-step-in-alternative"),
+    ("setup_apply_chosen_plan_only", "apply-task-gated-step-only-in-alternative"),
+    ("setup_plan_default_blocked", "plan-task-default-plan-blocked"),
+    ("drain_one_task_budget", "attempts-task-budget-used-before-deadline"),
+    ("drain_node_part_until_deadline", "attempts-node-drain-goes-on"),
+    ("optional_pull_goes_on", "linux-image-pull-cuda-smoke-source-unavailable"),
+    ("optional_pull_by_purpose", "linux-image-pull-worker-source-unavailable"))]
+SELF_TEST_MUTATIONS += [
+    ("0.13.0 #29-1: the CUDA image is pulled before the diagnostic one (gpu-support-fresh-computer)",
+     _reference_wrapped("plan_images", _plan_images_cuda_first), "all"),
+    ("0.13.0 #29-1: GPU support offered only without the toolkit (default-toolkit-installed-image-missing)",
+     _reference_wrapped("plan_images", _plan_images_offered_for_toolkit_only), "all"),
+    ("0.13.0 #29-1 TC21: the default plan has the GPU support steps (default-gpu-nothing-installed)",
+     _reference_wrapped("plan_images", _plan_images_default_pulls_cuda), "all"),
+    ("0.13.0 #29-1: the plan document named by a case has other images and pulls (plan_vector)",
+     _edit_file(P_PLAN_IMAGES_VECTORS, lambda v: next(c for c in v["cases"] if "plan_vector" in c).update(
+         plan_vector="linux-pull-only")), "all"),
+    ("0.13.0 #29-4: purposes checked before all digests are (duplicate-digest-after-purpose-overlap)",
+     _reference_wrapped("allowlist_entries", _allowlist_single_pass), "all"),
+    ("0.13.0 #29-3: download_bytes optional (download-bytes-missing)",
+     _edit_file(P_ALLOWLIST_SCHEMA, lambda s: s["$defs"]["entry"]["required"].remove("download_bytes")), "all"),
+    ("0.13.0 #29-3: unpacked_bytes optional (unpacked-bytes-missing)",
+     _edit_file(P_ALLOWLIST_SCHEMA, lambda s: s["$defs"]["entry"]["required"].remove("unpacked_bytes")), "all"),
+    ("0.13.0 #29-3: a size of 0 accepted (download-bytes-zero)",
+     _edit_file(P_ALLOWLIST_SCHEMA, lambda s: s["$defs"]["entry"]["properties"]["download_bytes"].update(minimum=0)), "all"),
+    ("0.13.0 #29-3: sizes up to 2^53-1 accepted (download-bytes-above-the-maximum)",
+     _edit_file(P_ALLOWLIST_SCHEMA, lambda s: s["$defs"]["entry"]["properties"]["download_bytes"].update(
+         maximum=9007199254740991)), "all"),
+    ("0.13.0 #29-1: the pull of the diagnostic image is optional too",
+     _edit_file(P_STEP_FAILURES, lambda r: r["optional_steps"]["image_pull"]["image_purposes"].insert(0, "diagnostic")), "all"),
+    ("0.13.0 #29-1: a failed CUDA pull leads to FAILED",
+     _edit_file(P_STEP_FAILURES, lambda r: r["optional_steps"]["image_pull"].update(to="FAILED")), "all"),
+    ("0.13.0 #29-1: no vector for the failed CUDA pull on Windows",
+     _edit_file(P_STEP_FAILURE_VECTORS, lambda v: v["cases"].remove(next(
+         c for c in v["cases"] if c["name"] == "windows-image-pull-cuda-smoke-source-unavailable"))), "all"),
+    ("0.13.0 #29-3: the bundled entry has another size than the released one",
+     _edit_file(P_ALLOWLIST, lambda a: a["entries"][0].update(unpacked_bytes=118236096)), "all"),
+]
+
+
+# 0.13.0 QA: wrong client implementations that only the vector in brackets catches.
+_REFERENCE_DEFAULTS.update({name: globals()[name] for name in ("mode_drain_attempts", "setup_lock_action", "failure_outcome")})
+
+
+def _plan_images_document_order(reference):
+    def mutated(entries, case):
+        out = reference(entries, case)
+        rank = {e["repository"] + "@" + e["digest"]: i for i, e in enumerate(entries)}
+        return {**out, "pulls": sorted(out["pulls"], key=lambda p: rank[p["image"]])}
+    return mutated
+
+
+def _plan_images_named_when(condition):
+    """--self-test only: an example cuda_smoke image that is present is also named when the condition holds."""
+    def wrap(reference):
+        def mutated(entries, case):
+            out = reference(entries, case)
+            entry = _SELF_TEST_BASE["files"][P_PLAN_IMAGES_VECTORS]["allowlists"]["with_cuda_smoke"]["entries"][1]
+            image = entry["repository"] + "@" + entry["digest"]
+            if case["facts"]["cuda_smoke_image"] == "present" and image not in out["images"] and condition(case):
+                out = {**out, "images": out["images"] + [image]}
+            return out
+        return mutated
+    return wrap
+
+
+def _plan_images_blocked_only_with_toolkit_step(reference):
+    def mutated(entries, case):
+        if case["facts"]["toolkit_installed"]:
+            case = {k: v for k, v in case.items() if k != "gpu_plan_blocked"}
+        return reference(entries, case)
+    return mutated
+
+
+def _plan_images_blocked_drops_image(reference):
+    def mutated(entries, case):
+        out = reference(entries, case)
+        return {**out, "images": out["images"][:1]} if case.get("gpu_plan_blocked") else out
+    return mutated
+
+
+def _allowlist_pairs(overlap, pairs):
+    """--self-test only: DUPLICATE_PURPOSE decided by `overlap(earlier, later)` on the index pairs of `pairs(count)`."""
+    def wrap(reference):
+        def mutated(value, ctx, client_version):
+            RULE_SWITCHES["allowlist_one_entry_per_purpose"] = False
+            try:
+                out = reference(value, ctx, client_version)
+            finally:
+                RULE_SWITCHES["allowlist_one_entry_per_purpose"] = True
+            entries = value["entries"]
+            if any(entries[a]["purpose"] == entries[b]["purpose"] and overlap(entries[a], entries[b])
+                   for a, b in pairs(len(entries))):
+                raise ContractError("DUPLICATE_PURPOSE", "self-test")
+            return out
+        return mutated
+    return wrap
+
+
+def _all_pairs(count):
+    return [(a, b) for b in range(count) for a in range(b)]
+
+
+def _in_range(version, entry):
+    return _semver(entry["min_client_version"]) <= _semver(version) and \
+        ("max_client_version" not in entry or _semver(version) <= _semver(entry["max_client_version"]))
+
+
+def _overlap_oldest_first(a, b):
+    return entries_share_a_version(a, a) and entries_share_a_version(b, b) and \
+        ("max_client_version" not in a or _semver(b["min_client_version"]) <= _semver(a["max_client_version"]))
+
+
+def _overlap_later_bounds_only(a, b):
+    return entries_share_a_version(a, a) and entries_share_a_version(b, b) and \
+        (_in_range(b["min_client_version"], a) or ("max_client_version" in b and _in_range(b["max_client_version"], a)))
+
+
+def _allowlist_sizes(accepted, late):
+    """--self-test only: sizes below 1 that `accepted` takes are read as 1; with `late` they are refused after the
+    duplicate checks."""
+    def wrap(reference):
+        def mutated(value, ctx, client_version):
+            value, wrong = copy.deepcopy(value), False
+            entries = value.get("entries") if isinstance(value, dict) else None
+            for entry in entries if isinstance(entries, list) else []:
+                for member in ("download_bytes", "unpacked_bytes"):
+                    size = entry.get(member)
+                    if type(size) is int and size < 1 and accepted(member, size):
+                        entry[member], wrong = 1, True
+            out = reference(value, ctx, client_version)
+            if wrong and late:
+                raise ContractError("SCHEMA_VIOLATION", "self-test")
+            return out
+        return mutated
+    return wrap
+
+
+def _failure_optional_also(platform, purpose):
+    def wrap(reference):
+        def mutated(reg, case_platform, case):
+            if (case_platform, case.get("image_purpose")) == (platform, purpose):
+                case = {**case, "image_purpose": "cuda_smoke"}
+            return reference(reg, case_platform, case)
+        return mutated
+    return wrap
+
+
+def _admission_check_moved(check, before):
+    """--self-test only: a client that runs the admission check `check` before the check `before`."""
+    def wrap(reference):
+        def mutated(reg, task, facts):
+            order = [e for e in reg["admission"] if e["check"] != check]
+            at = next(i for i, e in enumerate(order) if e["check"] == before)
+            order.insert(at, next(e for e in reg["admission"] if e["check"] == check))
+            return reference({**reg, "admission": order}, task, facts)
+        return mutated
+    return wrap
+
+
+def _admission_gpu_not_listed_first(cuda_only):
+    def wrap(reference):
+        def mutated(reg, task, facts):
+            if facts.get("gpu_listed") is False and (task == "cuda_smoke") == cuda_only and \
+                    reference(reg, task, {**facts, "image_allowlisted": True, "gpu_listed": True}) is None:
+                return "DEVICE_UNAVAILABLE"
+            return reference(reg, task, facts)
+        return mutated
+    return wrap
+
+
+def _admission_listed_is_enough(reference):
+    return lambda reg, task, facts: reference(reg, task, {**facts, "gpu": "present"} if facts.get("gpu_listed") else facts)
+
+
+def _drain_budget_kept_for_node(reference):
+    def mutated(case):
+        undrained = [i for i, a in enumerate(case["attempts"]) if not a["tasks_drained"]]
+        return reference({**case, "attempts": [{**a, "tasks_drained": a["released"] or not undrained or i < undrained[0]}
+                                               for i, a in enumerate(case["attempts"])]})
+    return mutated
+
+
+def _take_over_deadline(choose):
+    def wrap(reference):
+        def mutated(case):
+            out = reference(case)
+            if out.get("action") == "take_over" and "drain_timeout" in case:
+                recorded = case["profile"]["mode_switch"]["deadline_seconds"]
+                out = {**out, "deadline_seconds": choose(recorded, case["drain_timeout"])}
+            return out
+        return mutated
+    return wrap
+
+
+def _mode_set_re_arms_running_drain(reference):
+    def mutated(case):
+        if case["profile"]["execution_mode"] == "DRAINING" and "drain_timeout" in case:
+            return {"action": "take_over", "deadline_seconds": case["drain_timeout"]}
+        return reference(case)
+    return mutated
+
+
+def _setup_alternatives(change):
+    def wrap(reference):
+        return lambda kinds, case: reference(kinds, {**case, "alternative_steps": change(case["alternative_steps"])}
+                                             if "alternative_steps" in case else case)
+    return wrap
+
+
+def _setup_blocked_default_with_gated_step_shown(reference):
+    def mutated(kinds, case):
+        if any(s["kind"] == "install_nvidia_toolkit" for s in case["steps"]):
+            case = {k: v for k, v in case.items() if k != "default_plan_blocked"}
+        return reference(kinds, case)
+    return mutated
+
+
+SELF_TEST_MUTATIONS += [(f"0.13.0 QA {label}", _reference_wrapped(name, wrap), "all") for label, name, wrap in (
+    ("#29-1: pulls in the order of the allowlist (gpu-support-cuda-entry-listed-first)",
+     "plan_images", _plan_images_document_order),
+    ("#29-2: a present CUDA image named without a GPU (default-no-gpu-image-present)",
+     "plan_images", _plan_images_named_when(lambda case: case["facts"]["gpu"] == "absent")),
+    ("#29-2: a present CUDA image named without an applying entry (default-entry-for-newer-client-image-present)",
+     "plan_images", _plan_images_named_when(lambda case: case["client_version"] == "0.1.9" and not case["gpu_support"])),
+    ("#29-1: a blocked plan with the CUDA pull alone offered (default-gpu-plan-blocked-toolkit-installed)",
+     "plan_images", _plan_images_blocked_only_with_toolkit_step),
+    ("#29-2: a blocked GPU plan takes the image out of the default plan (default-gpu-plan-blocked-image-present)",
+     "plan_images", _plan_images_blocked_drops_image),
+    ("#29-4: entries assumed oldest first (same-purpose-disjoint-ranges-newest-first)",
+     "allowlist_entries", _allowlist_pairs(_overlap_oldest_first, _all_pairs)),
+    ("#29-4: only the later entry's bounds looked up (same-purpose-range-inside-later-entry)",
+     "allowlist_entries", _allowlist_pairs(_overlap_later_bounds_only, _all_pairs)),
+    ("#29-4: only neighbours compared (same-purpose-first-and-third-entry)",
+     "allowlist_entries", _allowlist_pairs(entries_share_a_version, lambda count: [(i - 1, i) for i in range(1, count)])),
+    ("#29-4: only the first entry compared (same-purpose-second-and-third-entry)",
+     "allowlist_entries", _allowlist_pairs(entries_share_a_version, lambda count: [(0, i) for i in range(1, count)])),
+    ("#29-4: sizes checked after the duplicates (schema-violation-before-duplicate-purpose)",
+     "allowlist_entries", _allowlist_sizes(lambda member, size: True, True)),
+    ("#29-3: a negative download size accepted (download-bytes-negative)",
+     "allowlist_entries", _allowlist_sizes(lambda member, size: member == "download_bytes" and size < 0, False)),
+    ("#29-3: a negative unpacked size accepted (unpacked-bytes-negative)",
+     "allowlist_entries", _allowlist_sizes(lambda member, size: member == "unpacked_bytes" and size < 0, False)),
+    ("#29-1: the pull of a worker image optional on Windows (windows-image-pull-worker-source-unavailable)",
+     "failure_outcome", _failure_optional_also("windows", "worker")),
+    ("#29-1: the pull of an inference image optional on Windows (windows-image-pull-inference-engine-command-failed)",
+     "failure_outcome", _failure_optional_also("windows", "inference")),
+    ("#29-1: the pull of an inference image optional on Linux (linux-image-pull-inference-engine-command-failed)",
+     "failure_outcome", _failure_optional_also("linux", "inference")),
+    ("#29-5: allowlist before the client profile (cuda-profile-unreadable-wins-over-not-allowlisted)",
+     "task_admission", _admission_check_moved("image_allowlisted", "mode_not_draining")),
+    ("#29 CR-5: allowlist before the bootstrap (cuda-not-ready-wins-over-not-allowlisted)",
+     "task_admission", _admission_check_moved("image_allowlisted", "profile_ready")),
+    ("#29-6: a listed GPU counts as present (cuda-gpu-state-unknown-but-listed)",
+     "task_admission", _admission_listed_is_enough),
+    ("#29 CR-5: the chosen GPU looked up before the allowlist (cuda-not-allowlisted-wins-over-gpu-not-listed)",
+     "task_admission", _admission_gpu_not_listed_first(True)),
+    ("#29-6: a diagnostic task needs the chosen GPU listed (diagnostic-ignores-gpu-not-listed)",
+     "task_admission", _admission_gpu_not_listed_first(False)),
+    ("#29-12: the stop budget kept for the node part (attempts-node-drain-goes-on-after-second-task-attempt)",
+     "mode_drain_attempts", _drain_budget_kept_for_node),
+    ("#29-13: the smaller deadline wins (take-over-lengthens-recorded-deadline)",
+     "mode_set_action", _take_over_deadline(min)),
+    ("#29-13: the default value read as not given (take-over-drain-timeout-equal-to-default)",
+     "mode_set_action", _take_over_deadline(lambda recorded, given: recorded if given == 600 else given)),
+    ("#29-13: --drain-timeout re-arms a running drain (set-target-while-running-drain-timeout)",
+     "mode_set_action", _mode_set_re_arms_running_drain),
+    ("#29-14: only the first alternative looked at (plan-task-gated-step-in-one-of-several-alternatives)",
+     "setup_lock_action", _setup_alternatives(lambda plans: plans[:1])),
+    ("#29-14: completed steps of an alternative count (plan-task-gated-step-completed-in-alternative)",
+     "setup_lock_action", _setup_alternatives(lambda plans: [[{**s, "completed": False} for s in p] for p in plans])),
+    ("#29-14: a blocked default plan with the gated step shown (plan-task-blocked-default-plan-has-gated-step)",
+     "setup_lock_action", _setup_blocked_default_with_gated_step_shown))]
+SELF_TEST_MUTATIONS += [
+    (f"0.13.0 QA #29-3: {label}", _edit_file(P_ALLOWLIST_SCHEMA, lambda s, member=member, change=change:
+                                          s["$defs"]["entry"]["properties"][member].update(change)), "all")
+    for label, member, change in (
+        ("SEC-4: unpacked_bytes up to 2^53-1 accepted (unpacked-bytes-above-the-maximum)",
+         "unpacked_bytes", {"maximum": 9007199254740991}),
+        ("an unpacked size of 0 accepted (unpacked-bytes-zero)", "unpacked_bytes", {"minimum": 0}),
+        ("a download size of 1 refused (sizes-at-the-minimum)", "download_bytes", {"minimum": 2}),
+        ("an unpacked size of 1 refused (sizes-at-the-minimum)", "unpacked_bytes", {"minimum": 2}),
+        ("a download size as text accepted (download-bytes-as-text)", "download_bytes", {"type": ["integer", "string"]}))]
 
 
 def ctx_diag_proto_for_cleanup():

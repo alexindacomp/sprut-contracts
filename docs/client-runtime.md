@@ -22,7 +22,8 @@ References in `tools/validate.py`: `task_admission`, `task_image_check`,
 `quarantine_name`, `task_stop_wait`, `task_stop_budget`, `run_verdict`,
 `DRAIN_GATED_STEPS`, `SPEC_BUNDLED_ALLOWLIST`; 0.12.0 round 4 (SEC-14,
 SEC-15, CR-18, CR-21): `no_record_cleanup`, `task_run_record`,
-`drain_gated_step`; 0.12.0 round 5 (CR-26): `setup_lock_action`.
+`drain_gated_step`; 0.12.0 round 5 (CR-26): `setup_lock_action`; 0.13.0
+(sprut-contracts#29): `plan_images`, `mode_drain_attempts`.
 
 Values marked *provisional* are product choices of this release that the owner
 may change (CHANGELOG 0.12.0, open questions); clients read them from the
@@ -52,23 +53,36 @@ CANCELLED) with OperationEvents of its operation kind. A diagnostic task does
 not change the bootstrap state; a `cuda_smoke` task records its outcome in
 `ClientProfile.cuda_check` (section 6).
 
+A task **name** that is not in the registry is a usage error of `task run`:
+exit 2, no reason code and no `cli-error` object. TASK_NOT_FOUND is only for a
+task **id** (section 3) (0.13.0, #29 item 15).
+
 ### 2.2. Admission
 
 Before a task exists, the client evaluates the checks of
 `registry/tasks.json` `admission` in order; the first that fails refuses the
 task with its reason code. A refused task has no operation and creates
 nothing; the CLI prints `schemas/cli-error.schema.json` and exits with the
-code's exit code. A fact that cannot be read fails its check (fail closed).
+code's exit code. A fact that cannot be read fails its own check (fail
+closed): a BootstrapJournal that cannot be read is PROFILE_NOT_READY. One
+file has its own code (0.13.0, #29 item 5): a `client-profile.json` that
+cannot be read or is invalid is LOCAL_STORAGE_FAILED (section 6), at check 2,
+so after PROFILE_LOCKED and before every other refusal.
 
 | # | Check (facts) | Tasks | Refusal |
 |---|---|---|---|
 | 1 | the profile lock is free (`lock_held` false) | all | PROFILE_LOCKED (exit 8) |
-| 2 | the execution mode is not DRAINING | all | MODE_SWITCH_PENDING (exit 8) |
+| 2 | the execution mode is not DRAINING | all | MODE_SWITCH_PENDING (exit 8); `client-profile.json` unreadable or invalid: LOCAL_STORAGE_FAILED (exit 1) |
 | 3 | the bootstrap of the profile is READY | all | PROFILE_NOT_READY (exit 1) |
 | 4 | the allowlist of this client version has an entry of the task's purpose | all | IMAGE_NOT_ALLOWED (exit 1) |
-| 5 | an NVIDIA GPU is present (`gpu` = present; absent or unknown fail) | cuda_smoke | DEVICE_UNAVAILABLE (exit 6) |
-| 6 | the NVIDIA Container Toolkit is installed | cuda_smoke | CUDA_UNAVAILABLE (exit 1) |
-| 7 | the `cuda_smoke` image was pulled and its id recorded (BootstrapJournal `image_ids`) | cuda_smoke | CUDA_UNAVAILABLE (exit 1) |
+| 5 | an NVIDIA GPU is present (`gpu` = present; absent or unknown fail) and the effective GPU (section 4.1) is listed now (`gpu_listed`; 0.13.0, #29 item 6): a chosen GPU that is no longer listed is refused, no other GPU is used | cuda_smoke | DEVICE_UNAVAILABLE (exit 6) |
+| 6 | the NVIDIA Container Toolkit is installed (section 4.2, `toolkit_installed`) | cuda_smoke | CUDA_UNAVAILABLE (exit 1) |
+| 7 | the id of the `cuda_smoke` image is recorded (BootstrapJournal `image_ids`): by the setup that pulled it, or by a later one whose plan names the image already present (0.13.0, `docs/diagnostic-protocol.md` section 7.7) | cuda_smoke | CUDA_UNAVAILABLE (exit 1) |
+
+Check 4 comes before check 5 on purpose (0.13.0, #29 CR-5): the allowlist is
+decided from the client's own bundled data, without probing the host, so a
+client without a `cuda_smoke` entry answers IMAGE_NOT_ALLOWED on every
+computer and starts no `nvidia-smi` for it.
 
 Otherwise the mode does not matter: tasks, like bootstrap, run alike in
 UNSET, SINGLE and NODE (TC23). PROFILE_NOT_READY replaces the
@@ -78,7 +92,7 @@ earlier fallback to SMOKE_TEST_FAILED for a task before READY
 ### 2.3. The image check (TC08)
 
 TC08 reading (orchestrator decision, 0.12.0): the client compares the local
-image id of the task's image with the id recorded at its pull **before it
+image id of the task's image with the recorded id **before it
 creates anything in the engine**, and on a difference the task ends FAILED
 with the task's failure code and detail `image_config_invalid`, and nothing
 was created (no volume, no container). The check is repeated before each
@@ -90,8 +104,14 @@ everything the task created, containers first, then the volume
 (`docs/diagnostic-protocol.md` section 3 rule 6). Reference
 `task_image_check`; vectors `test-vectors/tasks/cases.json` `image_check`.
 
-A null recorded image id (none was recorded at the pull, or the record lost
-it) never matches, not even a null local id (the image is missing): the task
+The **recorded id** is the one the last setup wrote into the BootstrapJournal
+`image_ids`: after it pulled the image, or when it found the image of its
+plan already present (`docs/images-and-ownership.md` section 4 rule 8). Texts
+of these contracts that say "recorded at its pull" mean both (0.13.0, #29
+item 2).
+
+A null recorded image id (none was recorded by the last setup, or the record
+lost it) never matches, not even a null local id (the image is missing): the task
 ends FAILED with `image_config_invalid` and nothing is created (0.12.0 rework,
 SEC-5; vectors `recorded-image-id-null`, `recorded-and-local-image-id-null`).
 The container create names the image by the recorded image id
@@ -104,9 +124,18 @@ test; it is a client rule and does not change diagnostic protocol version 1.
 The task record (section 3) is written before the first engine create and
 updated after each create and at the end, like the BootstrapJournal for the
 bootstrap smoke test. A process or computer restart never resumes a task: the
-next `sprut` command of the profile that takes the lock removes what the
-recorded task left (section 3 rule 6 of the protocol) and records it
-CANCELLED if it was RUNNING.
+next command listed here removes, under the profile lock, what the recorded
+task left (section 3 rule 6 of the protocol) and records it CANCELLED if it
+was RUNNING.
+
+**Which commands clean up (0.13.0, #29 item 7):** `task run` (before it
+writes its own record), `task stop`, and every drain: `mode set` when it
+switches SINGLE <-> NODE (also a take-over or a retry), and `setup apply` or
+`setup resume` with a pending drain-gated step (section 9); in the Desktop the
+same actions. Nothing else does, also when it takes the lock: not `setup
+plan`, a setup without such a step, `device set`, `init` or the first choice
+of a mode. The leftovers of the bootstrap smoke test are another record (the
+BootstrapJournal) and are removed by the next setup, as before.
 
 ### 2.5. Stop budget (CF26)
 
@@ -120,7 +149,7 @@ containers and volume are removed and the task has ended takes at most
 130) without a reason code, as every user cancel in the contracts; a run
 stopped before its result was observed has the verdict `incomplete`
 (section 3). What could not be removed within the budget stays recorded and
-is removed by the next command that takes the lock; the task still ends
+is removed by the next command that cleans up (section 2.4); the task still ends
 CANCELLED, with a warning in the text output (reference `task_stop_budget`,
 vectors `stop_budget`). The same stop path and the same one budget serve
 the cancel of a drain-gated step (section 9).
@@ -163,15 +192,23 @@ cross-process signal on Windows. For the liveness of a recorded owner the
 Windows client compares `boot_id` (the format of `elevation-grant.schema.json`),
 `pid` and `pid_start` = the process creation time from `GetProcessTimes` in
 milliseconds since 1601-01-01 UTC, and instead of the `/proc` facts the
-process user's SID and the image path of its own executable; the profile
-lock check is the same.
+process user's SID and the image path of its own executable.
+**Lock holder on Windows (0.13.0, #29 CR-16):** the profile lock is the open
+handle of the lock file, opened with share mode 0 and kept for the life of
+the process. The lock is "held" when opening the file fails with an
+ERROR_SHARING_VIOLATION that lasts over the client's short retries (an
+antivirus or the indexer may open the file for a moment). A Desktop process
+drives nothing without this lock and never gives it up before it ends, so a
+recorded owner that is live by the comparisons above **is** the holder: the
+fact "holds the profile lock" needs no lookup of the holder's pid (no Restart
+Manager).
 
 ## 3. Task record and CLI views
 
 `task-record.json` in the profile's state directory
 (`schemas/task-record.schema.json`) keeps only the last task: operation id,
 task, state, reason code and detail (`<mode>/<detail>`), the image reference
-and the image id recorded at its pull, started and updated, the runs (mode,
+and its recorded image id (section 2.3), started and updated, the runs (mode,
 container id, detail or failure class, verdict, engine observations), the
 inventory (host, engine), the owner process (`pid`, `pid_start`, `boot_id`)
 and the resources in the shape of the BootstrapJournal `diagnostic` member
@@ -279,7 +316,8 @@ last task or none, summary), `task status` (`task_status`, summary or null),
 `task logs` (`task_logs`, full view or null), `task run` and `task result`
 (`task_result`, full view). The summary of a RUNNING task in `task list` and
 `task status` carries `process_ended` when the owner process has ended. A
-task id that is not the recorded one is TASK_NOT_FOUND (exit 2).
+task id that is not the recorded one is TASK_NOT_FOUND (exit 2); an unknown
+task name in `task run` is a usage error (section 2.1).
 
 ## 4. Device policy (TC19, TC21, TC22; sprut-contracts#16)
 
@@ -295,6 +333,14 @@ smoke records the UUID of the GPU it ran on in `cuda_check.gpu_device` (never
 null) and does not change `gpu_device`. `device set` always stores a valid policy, also when no device is then
 selected (its exit code tells).
 
+**`--gpu` (0.13.0, #29 item 9, QA-2, CR-12).** `device set` without `--gpu`
+keeps the stored `gpu_device`; `--gpu ''` resets it to null (the default GPU).
+A UUID that is not of the form of `client-profile.schema.json` `gpu_device` is
+a usage error (exit 2) and nothing is stored. A well-formed UUID that
+`nvidia-smi` does not list now is stored: the CUDA status is then
+`not_qualified` (section 4.2) and the exit code follows from the selected
+device as always.
+
 **Qualified CPU:** the CPU device is qualified exactly when the bootstrap of
 the profile is READY, i.e. the diagnostic smoke test of the profile passed
 (CF16); otherwise its status is `not_ready` with PROFILE_NOT_READY. No driver
@@ -308,9 +354,9 @@ or GPU is needed for it (TC21).
 |---|---|
 | `absent` | no NVIDIA driver or GPU (`nvidia-smi` missing, or lists no GPU) |
 | `unknown` | the GPU state could not be read (`nvidia-smi` failed, timed out or printed something unparsable); #16 addition 3 |
-| `image_not_allowed` | the allowlist has no `cuda_smoke` entry for this client version (always in 0.12.0) |
-| `toolkit_missing` | the NVIDIA Container Toolkit is not installed |
-| `image_missing` | the `cuda_smoke` image was not pulled (no recorded id) |
+| `image_not_allowed` | the allowlist has no `cuda_smoke` entry for this client version (always in 0.12.0 and 0.13.0) |
+| `toolkit_missing` | the NVIDIA Container Toolkit is not installed (`toolkit_installed`, below) |
+| `image_missing` | no id of the `cuda_smoke` image is recorded: no setup pulled it, or the last setup did not find it present by digest (0.13.0, section 2.3); setup repairs it: the default plan (`setup resume`) records the id of an image that is there, when the engine runs; the plan with GPU support pulls one that is not (`docs/diagnostic-protocol.md` section 7.7) |
 | `not_qualified` | GPU present but not qualified: the effective GPU is no longer listed (`gpu_listed` false), the platform cannot select it (`gpu_selectable` false), no CUDA smoke yet, or the last one was for another GPU than the effective one (`cuda_check.gpu_device` != the effective GPU's UUID; with `gpu_device` null the default GPU, fact `default_gpu_device`, QA-2), another image id, another driver version or another toolkit version (CF34); #16 addition 2 |
 | `failed` | the last CUDA smoke for this GPU, image id, driver and toolkit failed (TC19) |
 | `qualified` | the last CUDA smoke for this GPU, image id, driver and toolkit passed |
@@ -339,7 +385,19 @@ gives `not_qualified`, fail closed):
   --query-gpu=driver_version` for the effective GPU and the version number
   `nvidia-ctk --version` prints (null when it prints none). A check counts
   only while both equal the values recorded in `cuda_check`: a driver or
-  toolkit update makes the GPU `not_qualified` until a new CUDA smoke.
+  toolkit update makes the GPU `not_qualified` until a new CUDA smoke. Both
+  patterns are numeric only: a pre-release suffix is not compared, so
+  `1.17.0-rc.1` and `1.17.0` are equal (accepted for CF34; 0.13.0, #29 item
+  11).
+- `toolkit_installed` (0.13.0, #29 item 10): the toolkit is installed by the
+  rule of the installation planner **and** `nvidia-ctk --version` answers. A
+  `nvidia-ctk` that cannot be run, times out or exits non-zero is not
+  installed for the status (`toolkit_missing`) and for the admission
+  (CUDA_UNAVAILABLE); one that succeeds without printing a version is
+  installed with the version null. The planner's own fact does not run
+  `nvidia-ctk`, so in this case setup sees an installed toolkit and offers no
+  step: no plan repairs a broken `nvidia-ctk`, the user reinstalls the
+  package.
 
 ### 4.3. Choice
 
@@ -383,8 +441,8 @@ to UNSET.
   then the guard confirms the release and the mode changes. The drain runs as
   the `mode_switch` operation (task machine) with the deadline
   `mode_switch.deadline_seconds` (default `mode_drain_timeout_seconds` 600,
-  at most 86400; *provisional*). Past the deadline without a confirmed
-  release the operation ends FAILED with DRAIN_TIMEOUT and an error event,
+  at most 86400; *provisional*). Without a confirmed release within the
+  limits of "Deadline" below the operation ends FAILED with DRAIN_TIMEOUT and an error event,
   and the mode **stays DRAINING** (CF43) with `mode_switch.reason_code`
   DRAIN_TIMEOUT: the user retries (`mode set` to the target again) or
   returns to the source mode (always allowed, no release needed).
@@ -425,6 +483,30 @@ to UNSET.
   computer restart. `started` (wall clock) is informational: a taken-over
   drain gets the full deadline again (reference `drain_deadline_passed`,
   vectors `drain_deadline`).
+- **Drain attempts and the two limits (0.13.0, #29 item 12;** reference
+  `mode_drain_attempts`, vectors `drain_attempts`).
+  - *Stop budget.* The task part (tasks ended, leftovers removed) has **one**
+    stop budget, 90 s, in total for all its attempts, counted from the stop
+    request, or from the start of the drain when no task was stopped. Within
+    it the client tries again after a short pause. Used up without a drained
+    task record: DRAIN_TIMEOUT, also long before the deadline.
+  - *Deadline.* It is checked when an attempt has ended without a release:
+    once it has passed, no new attempt is made, also in the task part (the
+    short pause after the check may still cross it). The first attempt is
+    always made, also with `--drain-timeout 0`. The deadline never cuts an
+    attempt short, and one that confirms the release after it completes the
+    switch.
+  - Only a node's drain to OFFLINE goes on after the stop budget, until the
+    deadline.
+
+  So the task part never lasts longer than the stop budget, and the whole
+  switch at most the deadline plus the stop budget.
+- **`--drain-timeout` (0.13.0, #29 item 13, CR-12).** Whole seconds from 0 to
+  `mode_drain_timeout_max_seconds`; anything else is a usage error (exit 2)
+  and nothing is changed. On a take-over the option replaces the recorded
+  `deadline_seconds`; without it the recorded value is kept (vectors
+  `take-over-*`). A new operation, also a retry, takes the option or the
+  default.
 - **Restart and orphaned drains (TC24, CR-2).** `ClientProfile.mode_switch`
   survives restarts. A drain with `reason_code` null whose owner is not live
   by the identity rules of section 2.5 (the CLI was killed or interrupted
@@ -443,7 +525,7 @@ to UNSET.
   | Drain | target = `to` | target = `from` |
   |---|---|---|
   | `running` (owner live) | PROFILE_LOCKED (exit 8) | PROFILE_LOCKED (exit 8): stop the driving process first (Ctrl+C) |
-  | `orphaned` | take-over: the same operation (operation id, `started` kept), owner = this process, deadline re-armed, the facts re-read (task record and engine, node status), then the guard | return: the open operation ends CANCELLED (one state event without a reason code), mode = `from`, exit 0 (0.12.0 round 3, CR-15: the command did what was asked; before: 130) |
+  | `orphaned` | take-over: the same operation (operation id, `started` kept), owner = this process, deadline re-armed (`--drain-timeout`, else the recorded one), the facts re-read (task record and engine, node status), then the guard | return: the open operation ends CANCELLED (one state event without a reason code), mode = `from`, exit 0 (0.12.0 round 3, CR-15: the command did what was asked; before: 130) |
   | `timed_out`, `failed` | a new `mode_switch` operation (new operation id, `started` now, owner = this process) | return: no open operation, mode = `from`, exit 0 |
 - **No history (TC25).** Registration, capabilities and heartbeats carry no
   history, prompts, sessions or other user content and no open-ended
@@ -452,7 +534,23 @@ to UNSET.
   history either, and nothing is synchronised implicitly on a switch.
 
 `mode show --json` and `mode set --json`: `schemas/cli-mode.schema.json`
-(`execution_mode`, `mode_switch`, `accepting_jobs`).
+(`execution_mode`, `mode_switch`, `accepting_jobs`). A `mode set --json` that
+is interrupted (exit 130), or whose last profile write fails
+(LOCAL_STORAGE_FAILED, exit 1), has printed the events so far and prints
+neither a final event nor a `mode_set` object: the operation is still open on
+disk (orphaned, above) and the next `mode set` takes it over or returns. An
+interrupted command prints nothing more; for the failed write the `cli-error`
+object (LOCAL_STORAGE_FAILED) follows the events (0.13.0, #29 item 17).
+
+**`sprut init` (0.13.0, #29 item 18, CR-12).** `init [--mode <single|node>]
+[--device <auto|cpu|cuda>]` stores the first choices of a profile. It never
+asks, and a value that is not given stays as it is. Both values are stored in
+one write under the profile lock; values the profile already has write
+nothing. It never switches: a mode other than the chosen one is a usage error
+(exit 2) that names `sprut mode set`, and `--mode` while a switch is pending is
+MODE_SWITCH_PENDING. A refused `init` stores nothing, the device policy
+included. The result is a `mode_show` object; it does not show the device
+policy, so the text output names it.
 
 ## 6. ClientProfile
 
@@ -570,7 +668,10 @@ this order:
    command, or by a task whose record cannot be read (its owner cannot be
    identified, so it is never signalled), is not signalled: `mode set`
    returns PROFILE_LOCKED, a plan step's drain keeps trying within the budget
-   and then ends in DRAIN_TIMEOUT.
+   and then ends in DRAIN_TIMEOUT. For a plan step this can happen only after
+   a task was cancelled and somebody else took the lock in between; at the
+   start of a setup a lock held by another command is PROFILE_LOCKED (below,
+   CR-26 item 4; 0.13.0, #29 item 19).
 4. **Drain check and step, without a gap.** The lock is held from the drain
    check until the step has finished or failed, including an elevated
    helper, `systemctl` or `wsl.exe` the client waits for; for a mode switch
@@ -596,9 +697,10 @@ confirmation and no drain; no Sprut task can exist then.
 Leftovers that cannot be removed within the budget end in DRAIN_TIMEOUT
 (kept on purpose: the next action, stop the tasks yourself, covers removing
 them; the text output names them). The mode switch's own deadline
-(`mode_switch.deadline_seconds`, section 5) still bounds the whole switch,
-including a node's drain to OFFLINE; the task part never waits longer than
-the stop budget.
+(`mode_switch.deadline_seconds`, section 5) can end the task part earlier, never
+later: all its attempts share the one stop budget. A node's drain to OFFLINE
+goes on until the deadline. The whole switch lasts at most the deadline plus
+the stop budget (0.13.0, #29 item 12).
 
 **When a setup takes the lock (0.12.0 round 5, CR-26; reference
 `setup_lock_action`, vectors `setup_lock`).**
@@ -632,6 +734,17 @@ the stop budget.
    setups never run side by side (CF04).
 5. **No consent** (declined, an acknowledgement missing, or a `--plan-id`
    that is not the plan just computed): nothing is cancelled or written.
+6. **Which plan counts (0.13.0, #29 item 14).** `setup plan` next to a task
+   shows the plans when **any** offered plan, the default one or an
+   alternative, has a step of item 3; when none has, or when the default plan
+   is blocked (its outcome could not be recorded without the lock), it is
+   PROFILE_LOCKED. It cancels nothing. `setup apply` and `setup resume` look only at the plan
+   that was chosen (`--plan-id`; `resume`: the default one).
+7. **JSON output (0.13.0, #29 item 16).** A `setup apply|resume --json` that
+   ends before it holds the lock has no operation and no events. A refusal
+   with a reason code (CONSENT_REQUIRED, PROFILE_LOCKED, DRAIN_TIMEOUT, ...)
+   prints the `cli-error` object. When the user declines on the terminal,
+   stdout stays empty and the exit code is 130.
 
 **Windows:** no second process runs tasks (section 2.5). A task the Desktop
 runs itself is not a lock holder in the sense of items 2-4, so it never makes

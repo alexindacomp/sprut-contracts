@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/task-vector.schema.json",
   "title": "Client task test vectors",
-  "description": "0.12.0 (sprut-client-linux#33, TC08; docs/client-runtime.md section 2). Format of test-vectors/tasks/cases.json. admission: the facts a client reads before a task (missing fact: the check fails, fail closed) and the outcome of the admission checks of registry/tasks.json in order (reference task_admission): admitted, or refused with the reason code and its exit code; a refused task creates nothing and has no operation. image_check: the image inspect at one checkpoint of a running task (reference task_image_check): continue, or the task ends FAILED with the task's failure_reason_code and the detail, and `cleanup` lists what the task had created and now removes (nothing at before_volume_create: TC08). 0.12.0 rework: stop_request (SEC-1, reference task_stop_action and owner_live: the identity checks before a cross-terminal task stop signals the recorded process), drain (reference drain_verdict: the task part of a drain-gated step, docs/client-runtime.md section 9), drain_deadline (CR-2, reference drain_deadline_passed: the deadline is armed on the driving process's monotonic clock) and mode_switch (CR-2, references mode_drain_status and mode_set_action: mode show and mode set after a restart). 0.12.0 round 3 (sprut-client-windows#35, QA-3): stop_wait (reference task_stop_wait: what a signalling task stop returns after its wait), stop_budget (reference task_stop_budget: the owner's stop path within and over the budget), run_verdict (reference run_verdict) and record_quarantine_name (reference quarantine_name: the name an undecodable task record is moved to); drain cases name their step, give budget_passed and, for an undecodable record, the quarantine facts. 0.12.0 round 4: no_record_cleanup (SEC-14, reference no_record_cleanup: what may be removed while the task record cannot be read, and that the quarantine and the drain go on past everything else), task_run_record (CR-18, reference task_run_record: an admitted task run that finds an undecodable record) and gated_step (SEC-15, CR-21, reference drain_gated_step: the order of a drain-gated step, the profile lock held from the drain check to the end of the step, and what a task run from another terminal gets meanwhile). 0.12.0 round 5: setup_lock (CR-26, reference setup_lock_action: when a setup takes the profile lock, what it does while a task holds it, and that nothing is written before the lock is held).",
+  "description": "0.12.0 (sprut-client-linux#33, TC08; docs/client-runtime.md section 2). Format of test-vectors/tasks/cases.json. admission: the facts a client reads before a task (missing fact: the check fails, fail closed) and the outcome of the admission checks of registry/tasks.json in order (reference task_admission): admitted, or refused with the reason code and its exit code; a refused task creates nothing and has no operation. image_check: the image inspect at one checkpoint of a running task (reference task_image_check): continue, or the task ends FAILED with the task's failure_reason_code and the detail, and `cleanup` lists what the task had created and now removes (nothing at before_volume_create: TC08). 0.12.0 rework: stop_request (SEC-1, reference task_stop_action and owner_live: the identity checks before a cross-terminal task stop signals the recorded process), drain (reference drain_verdict: the task part of a drain-gated step, docs/client-runtime.md section 9), drain_deadline (CR-2, reference drain_deadline_passed: the deadline is armed on the driving process's monotonic clock) and mode_switch (CR-2, references mode_drain_status and mode_set_action: mode show and mode set after a restart). 0.12.0 round 3 (sprut-client-windows#35, QA-3): stop_wait (reference task_stop_wait: what a signalling task stop returns after its wait), stop_budget (reference task_stop_budget: the owner's stop path within and over the budget), run_verdict (reference run_verdict) and record_quarantine_name (reference quarantine_name: the name an undecodable task record is moved to); drain cases name their step, give budget_passed and, for an undecodable record, the quarantine facts. 0.12.0 round 4: no_record_cleanup (SEC-14, reference no_record_cleanup: what may be removed while the task record cannot be read, and that the quarantine and the drain go on past everything else), task_run_record (CR-18, reference task_run_record: an admitted task run that finds an undecodable record) and gated_step (SEC-15, CR-21, reference drain_gated_step: the order of a drain-gated step, the profile lock held from the drain check to the end of the step, and what a task run from another terminal gets meanwhile). 0.12.0 round 5: setup_lock (CR-26, reference setup_lock_action: when a setup takes the profile lock, what it does while a task holds it, and that nothing is written before the lock is held). 0.13.0 (sprut-contracts#29): the admission fact execution_mode is `unreadable` when client-profile.json cannot be read or is invalid (LOCAL_STORAGE_FAILED at check 2, item 5), and gpu_listed says whether the effective GPU is listed now (check 5, item 6); drain_attempts (item 12, reference mode_drain_attempts: the deadline of a mode switch is looked at between two attempts); mode_switch cases may give drain_timeout and a take-over gives its deadline (item 13); setup_lock cases name the command and the steps of the other offered plans (item 14).",
   "type": "object",
   "required": [
     "description",
@@ -11,6 +11,7 @@
     "stop_request",
     "drain",
     "drain_deadline",
+    "drain_attempts",
     "mode_switch",
     "stop_wait",
     "stop_budget",
@@ -59,11 +60,13 @@
                 "type": "boolean"
               },
               "execution_mode": {
+                "description": "The mode of client-profile.json; unreadable (0.13.0): the file cannot be read or is invalid.",
                 "enum": [
                   "UNSET",
                   "SINGLE",
                   "NODE",
-                  "DRAINING"
+                  "DRAINING",
+                  "unreadable"
                 ]
               },
               "bootstrap_state": {
@@ -79,6 +82,10 @@
                   "unknown",
                   "present"
                 ]
+              },
+              "gpu_listed": {
+                "description": "0.13.0: the effective GPU (gpu_device, or the first GPU listed when it is null) is in the list nvidia-smi prints now.",
+                "type": "boolean"
               },
               "toolkit_installed": {
                 "type": "boolean"
@@ -684,6 +691,97 @@
         }
       }
     },
+    "drain_attempts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "deadline_seconds",
+          "attempts",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deadline_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "attempts": {
+            "description": "What the attempts of the drain would give, in order: when each ends (whole seconds on the monotonic clock of the driving process since it took the drain) whether the tasks were then drained (drain_verdict `drained`, reached within the one stop budget; here no task was stopped before, so the budget starts with the drain), and whether the guard mode_release_confirmed confirms the release (tasks drained and, when leaving NODE, the node OFFLINE). The client does not make the ones after the last it is allowed.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "ended_at_seconds",
+                "tasks_drained",
+                "released"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ended_at_seconds": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "tasks_drained": {
+                  "type": "boolean"
+                },
+                "released": {
+                  "type": "boolean"
+                }
+              },
+              "if": {
+                "properties": {
+                  "released": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "tasks_drained": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "outcome",
+              "attempts_made"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "outcome": {
+                "description": "switched: the mode changes; DRAIN_TIMEOUT: the operation ends FAILED and the mode stays DRAINING; waiting: the drain goes on.",
+                "enum": [
+                  "switched",
+                  "DRAIN_TIMEOUT",
+                  "waiting"
+                ]
+              },
+              "attempts_made": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
     "mode_switch": {
       "type": "array",
       "minItems": 1,
@@ -805,6 +903,12 @@
               "not_ended"
             ]
           },
+          "drain_timeout": {
+            "description": "0.13.0: the value of --drain-timeout (absent: not given).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400
+          },
           "expected": {
             "type": "object",
             "additionalProperties": false,
@@ -828,6 +932,10 @@
                 "type": "string"
               },
               "exit_code": {
+                "type": "integer"
+              },
+              "deadline_seconds": {
+                "description": "0.13.0, take_over only: the deadline written with the take-over.",
                 "type": "integer"
               }
             }
@@ -1441,6 +1549,13 @@
             "type": "string",
             "minLength": 1
           },
+          "command": {
+            "description": "0.13.0: apply (setup apply and setup resume; also when absent) or plan (setup plan).",
+            "enum": [
+              "apply",
+              "plan"
+            ]
+          },
           "lock_holder": {
             "description": "Who holds the profile lock: none, task a live diagnostic or cuda_smoke task of this profile in another process, other anything else (another setup, mode set, a holder that cannot be identified).",
             "enum": [
@@ -1450,7 +1565,7 @@
             ]
           },
           "steps": {
-            "description": "The steps of the plan; completed: already done, so not run again.",
+            "description": "The steps of the plan (setup apply|resume: the chosen one; setup plan: the default one); completed: already done, so not run again.",
             "type": "array",
             "items": {
               "type": "object",
@@ -1467,6 +1582,17 @@
                   "type": "boolean"
                 }
               }
+            }
+          },
+          "default_plan_blocked": {
+            "description": "0.13.0, command plan only: the default plan is blocked, for example INSUFFICIENT_DISK (absent: not blocked).",
+            "type": "boolean"
+          },
+          "alternative_steps": {
+            "description": "0.13.0: the steps of every other offered plan, in the client's order. Only setup plan looks at them.",
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/setup_lock/items/properties/steps"
             }
           },
           "consented": {
@@ -1511,7 +1637,8 @@
                   "continue",
                   "declined",
                   "refused",
-                  "PLAN_STALE"
+                  "PLAN_STALE",
+                  "shown"
                 ]
               },
               "reason_code": {
@@ -1524,6 +1651,39 @@
                 "type": "integer"
               }
             }
+          }
+        },
+        "if": {
+          "properties": {
+            "command": {
+              "const": "plan"
+            }
+          },
+          "required": [
+            "command"
+          ]
+        },
+        "then": {
+          "required": [
+            "alternative_steps"
+          ],
+          "properties": {
+            "lock_holder": {
+              "enum": [
+                "task",
+                "other"
+              ]
+            },
+            "consented": {
+              "const": false
+            }
+          }
+        },
+        "else": {
+          "not": {
+            "required": [
+              "default_plan_blocked"
+            ]
           }
         }
       }

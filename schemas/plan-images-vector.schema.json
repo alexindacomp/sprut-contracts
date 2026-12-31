@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/plan-images-vector.schema.json",
+  "title": "Plan image test vectors",
+  "description": "0.13.0 (sprut-contracts#29 items 1-4; docs/diagnostic-protocol.md section 7.7). Format of test-vectors/plan-images/cases.json: which images an InstallationPlan names (images[]) and pulls, for the default plan or the plan with GPU support, and whether GPU support is offered as an alternative plan (reference plan_images). allowlists are the documents the cases name; every case has an applying diagnostic entry (without one no plan is built: IMAGE_NOT_ALLOWED). The other steps of a plan (engine, group) are not part of these cases.",
+  "type": "object",
+  "required": [
+    "description",
+    "allowlists",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "allowlists": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "image-allowlist.schema.json"
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "allowlist",
+          "client_version",
+          "gpu_support",
+          "facts",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "allowlist": {
+            "description": "A name in allowlists.",
+            "type": "string",
+            "minLength": 1
+          },
+          "client_version": {
+            "$ref": "image-allowlist-vector.schema.json#/properties/cases/items/properties/client_version"
+          },
+          "gpu_support": {
+            "description": "The plan with the option GPU support (true) or the default plan (false).",
+            "type": "boolean"
+          },
+          "facts": {
+            "type": "object",
+            "required": [
+              "gpu",
+              "toolkit_installed",
+              "diagnostic_image",
+              "cuda_smoke_image"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "gpu": {
+                "description": "present only with certainty; a toolkit state that cannot be read makes it unknown too.",
+                "enum": [
+                  "absent",
+                  "unknown",
+                  "present"
+                ]
+              },
+              "toolkit_installed": {
+                "description": "The planner's own fact: the toolkit is installed and configured for the engine (install_nvidia_toolkit has nothing to do).",
+                "type": "boolean"
+              },
+              "diagnostic_image": {
+                "description": "The image by digest in the engine; unknown: the engine does not run or does not answer, or was not asked.",
+                "enum": [
+                  "present",
+                  "absent",
+                  "unknown"
+                ]
+              },
+              "cuda_smoke_image": {
+                "description": "The image by digest in the engine; unknown: the engine does not run or does not answer, or was not asked.",
+                "enum": [
+                  "present",
+                  "absent",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "gpu_plan_blocked": {
+            "description": "The plan with GPU support is blocked, for example INSUFFICIENT_DISK (absent: not blocked). Only with gpu_support false: a blocked plan has no document.",
+            "type": "boolean"
+          },
+          "plan_vector": {
+            "description": "The vector of test-vectors/installation-plans/ whose document has exactly these images and pulls.",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "images",
+              "install_nvidia_toolkit",
+              "pulls",
+              "gpu_support_offered"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "images": {
+                "description": "images[] of the plan, in order.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@]+@sha256:[0-9a-f]{64}$"
+                }
+              },
+              "install_nvidia_toolkit": {
+                "description": "The plan has the step install_nvidia_toolkit, before every pull.",
+                "type": "boolean"
+              },
+              "pulls": {
+                "description": "The image_pull steps of the plan, in order.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "image",
+                    "estimated_bytes"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "image": {
+                      "type": "string",
+                      "pattern": "^[^@]+@sha256:[0-9a-f]{64}$"
+                    },
+                    "estimated_bytes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
+                  }
+                }
+              },
+              "gpu_support_offered": {
+                "description": "The plan with GPU support differs from the default one and is not blocked.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "if": {
+          "required": [
+            "gpu_plan_blocked"
+          ]
+        },
+        "then": {
+          "properties": {
+            "gpu_support": {
+              "const": false
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -32,7 +32,7 @@
       "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
     },
     "reason_code": {
-      "description": "Code from registry/reason-codes.json. Required for type=error; may accompany other types (e.g. state ACTION_REQUIRED).",
+      "description": "Code from registry/reason-codes.json. Required for type=error; may accompany other types (e.g. state ACTION_REQUIRED, or progress for an optional step that failed, docs/installation-plan.md section 8.3).",
       "type": "string",
       "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
     },

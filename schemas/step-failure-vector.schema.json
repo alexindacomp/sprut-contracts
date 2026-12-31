@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/step-failure-vector.schema.json",
   "title": "Step-failure test vectors",
-  "description": "Format of test-vectors/step-failures/cases.json (registry/step-failures.json, docs/installation-plan.md section 8). Each case names a platform, either a plan step kind or a bootstrap state whose work is not a plan step, and a failure class. expected=mapped: the class can occur there; the operation reports reason_code, moves to expected_next_state and emits an event of type expected_event. expected=not_applicable: the class cannot occur there, and an implementation never reports that failure with the class's reason code. classification_cases fix how the class is chosen from how a command ended (docs/installation-plan.md section 8.2): `command` is the kind of command, `result` how it ended, `expected` a failure class of that step kind or state, or `ok` (no failure), `answer` (the exit status of the probe is its answer; also an engine identity that could not be read while the service manager reports the daemon inactive: the daemon is stopped) or `evidence` (a complete, well-formed answer that is not the expected one).",
+  "description": "Format of test-vectors/step-failures/cases.json (registry/step-failures.json, docs/installation-plan.md section 8). Each case names a platform, either a plan step kind or a bootstrap state whose work is not a plan step, and a failure class. expected=mapped: the class can occur there; the operation reports reason_code, moves to expected_next_state and emits an event of type expected_event (0.13.0: progress for the pull of an image whose purpose is in optional_steps: the operation does not end). expected=not_applicable: the class cannot occur there, and an implementation never reports that failure with the class's reason code. classification_cases fix how the class is chosen from how a command ended (docs/installation-plan.md section 8.2): `command` is the kind of command, `result` how it ended, `expected` a failure class of that step kind or state, or `ok` (no failure), `answer` (the exit status of the probe is its answer; also an engine identity that could not be read while the service manager reports the daemon inactive: the daemon is stopped) or `evidence` (a complete, well-formed answer that is not the expected one).",
   "type": "object",
   "required": ["description", "cases", "classification_cases"],
   "additionalProperties": false,
@@ -22,6 +22,10 @@
           "step_kind": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
           "state": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
           "failure": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+          "image_purpose": {
+            "description": "Always and only for a mapped case of image_pull (0.13.0): the purpose of the pulled image in the allowlist.",
+            "$ref": "image-allowlist.schema.json#/$defs/entry/properties/purpose"
+          },
           "plan_installs_engine": {
             "description": "Only and always for conflicting_packages in PROBING on Linux (0.6.0, CR-1): whether the plan built from the other answers of the probe would contain install_docker_engine (Docker Engine is not installed; a stopped engine or one with a permission problem is never reinstalled). The class applies only when true; false: not_applicable, the host is never refused for these packages (docs/installation-plan.md section 8.4).",
             "type": "boolean"
@@ -29,7 +33,7 @@
           "expected": {"enum": ["mapped", "not_applicable"]},
           "reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
           "expected_next_state": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
-          "expected_event": {"enum": ["error", "state"]}
+          "expected_event": {"enum": ["error", "state", "progress"]}
         },
         "oneOf": [{"required": ["step_kind"]}, {"required": ["state"]}],
         "if": {"properties": {"expected": {"const": "mapped"}}, "required": ["expected"]},

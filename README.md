@@ -22,7 +22,7 @@ them by conformance tests in its own CI.
 | `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED; the compared container inspect fields and the recorded container id pattern (0.7.0) |
 | `registry/cuda-smoke-protocol.json` | The CUDA smoke protocol (0.12.0, sprut-contracts#16): one run on one GPU by UUID, the check product, the stderr marker, limits and the detail codes of CUDA_UNAVAILABLE |
 | `registry/tasks.json` | Client tasks run on demand (0.12.0): `diagnostic` and `cuda_smoke` with their operation kind, purpose, protocol and failure code; the admission checks in order, the image check of TC08, the stop budget of CF26, the drain deadlines and the file names |
-| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); from 0.12.0 one entry, the diagnostic image sprut-worker v0.1.0 (provenance in CHANGELOG.md); no `cuda_smoke` entry, so a CUDA smoke is refused (fail closed) |
+| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); from 0.12.0 one entry, the diagnostic image sprut-worker v0.1.0 (provenance in CHANGELOG.md; its download and unpacked sizes from 0.13.0); no `cuda_smoke` entry, so a CUDA smoke is refused (fail closed) |
 | `registry/node-registry.json` | The coordinator's node registry (0.8.0): limits and timing (heartbeat, lease, deadlines, long-poll, payload, retries), the mTLS identity rule for the node and the operator role, profiling parameters, request bounds and retention caps (`bounds`, with `list_nodes_max_items` for the `ListNodes` snapshot), device types and policies, ordered preflight checks with `evaluated_by`, caller role (`rpcs[].caller`), deadline and retry class per RPC, and the gRPC status and fixed message of each rejection |
 | `registry/collectives.json` | The collective transport (0.10.0, S2): limits and timing, bounded attempt timeouts, collective smoke parameters, tensor schema rules, TCPStore keys and first-message checks, the status/count table, the static NetworkPlan rules with address classes and the probe line protocol, the AttemptPlan rules, the failure -> reason code table, deadline and retry class per RPC, bounds of `collective.proto` |
 | `registry/operator.json` | The coordinator's operator service (0.11.0): caller role, deadline, retry class and idempotency per RPC of `OperatorService`, the answers of each RPC in check order, the cancel reason code, the coordinator CLI commands that wrap the RPCs, the retention cap of operator request_ids and the bounds of `operator.proto` |
@@ -49,7 +49,7 @@ them by conformance tests in its own CI.
 | `test-vectors/guards/` | Guard evaluations: transition + context → allowed, or rejected with a reason code |
 | `test-vectors/effects/` | Effect preconditions: consent is set only when every licence and acknowledgement was given |
 | `test-vectors/step-preconditions/` | Plan step + facts observed before it runs → allowed, or rejected with a reason code and next state |
-| `test-vectors/step-failures/` | Step kind or bootstrap state + failure class → reason code, next state and event, or not applicable; kind of command + how it ended → failure class |
+| `test-vectors/step-failures/` | Step kind (0.13.0: and the purpose of a pulled image) or bootstrap state + failure class → reason code, next state and event, or not applicable; kind of command + how it ended → failure class |
 | `test-vectors/elevation-batches/` | Plan steps (id, privileged, requires_reboot) → the privilege batches |
 | `test-vectors/elevation-grants/` | Consented plan + elevation grant + time and events since issue → valid, or refused with a reason code |
 | `test-vectors/elevated-helper-results/` | Start of the elevated helper for one batch + what it reported → next state, reason code, event and completed steps |
@@ -58,7 +58,7 @@ them by conformance tests in its own CI.
 | `test-vectors/run-profiles/` | `docker run` options and arguments after the image → conforming to the run profile or not |
 | `test-vectors/diagnostic-runs/` | One diagnostic run (stdout, stderr, stop, OOM) → pass, or SMOKE_TEST_FAILED with a detail code (0.7.0: or ENGINE_COMMAND_FAILED for an unreadable engine time) |
 | `test-vectors/cuda-smoke-runs/` | One CUDA smoke run → pass, or CUDA_UNAVAILABLE with a detail code (0.12.0) |
-| `test-vectors/tasks/` | Task admission facts → admitted or refused with a reason code and exit code; the image check of a running task (TC08) → continue, or FAILED with what is cleaned up (0.12.0) |
+| `test-vectors/tasks/` | Task admission facts → admitted or refused with a reason code and exit code; the image check of a running task (TC08) → continue, or FAILED with what is cleaned up (0.12.0); the drain attempts of a mode switch around its deadline, `setup plan` next to a running task (0.13.0) |
 | `test-vectors/diagnostic-cleanup/` | Journal-recorded diagnostic resources → what the cleanup may look up and remove (0.7.0); a recorded container + its inspect after the lookup → not found, FOREIGN_RESOURCE or removed (0.9.0) |
 | `test-vectors/journal-read/` | What is at the BootstrapJournal path (type, size) → no journal, read, or unreadable (0.9.0) |
 | `test-vectors/privilege-round-flags/` | Requests, re-asks and round ends of one operation → round started or ignored (0.7.0) |
@@ -73,6 +73,7 @@ them by conformance tests in its own CI.
 | `test-vectors/exit-codes/` | Inputs (final state, reason code, interactivity) and the expected CLI exit code |
 | `test-vectors/installation-plans/` | Valid plans with the derived guard inputs, and invalid plans with the expected error category |
 | `test-vectors/image-allowlist/` | Allowlist documents, client version and the resulting `allowlist` guard input or error |
+| `test-vectors/plan-images/` | GPU, toolkit and image presence, the allowlist and the client version → the images a plan names, its pulls with their disk estimate, and whether GPU support is offered (0.13.0) |
 | `test-vectors/ownership/` | Inspected labels → owned or not; journal + inspect → adoptable or not; caller-supplied labels → accepted or refused |
 | `test-vectors/wsl-resources/` | WSL resource values → valid or not; configured and effective resources → match or WSL_RESOURCES_MISMATCH; client mode, Windows build, WSL version, mirrored consent and the effective mode after the restart → networkingMode, WSL_MIRRORED_UNSUPPORTED, WSL_OUTDATED or CONSENT_REQUIRED (0.11.0) |
 | `tools/validate.py` | Validator, Python 3 standard library only |
@@ -332,7 +333,7 @@ exact `plan_id`:
   | WAITING_FOR_PRIVILEGE → INSTALLING | PRIVILEGE_REQUIRED | stay | state |
   | ENGINE_CHECK → IMAGE_PULL | CONSENT_REQUIRED | PROBING | state |
   | ENGINE_CHECK → IMAGE_PULL | PLAN_STALE | FAILED | error |
-  | ENGINE_CHECK / IMAGE_PULL → SMOKE_TEST | PLAN_STALE (image absent) | PROBING | state |
+  | ENGINE_CHECK / IMAGE_PULL → SMOKE_TEST | PLAN_STALE (diagnostic image absent) | PROBING | state |
   | ENGINE_CHECK → IMAGE_PULL / SMOKE_TEST | ENGINE_REMOTE_CONTEXT, ENGINE_TCP_EXPOSED | ACTION_REQUIRED | error |
   | any guard | IMAGE_NOT_ALLOWED | FAILED | error |
 - In the CLI, `--yes` is valid only together with `--plan-id <hash>` equal to
@@ -496,6 +497,13 @@ release train so that the same operation yields the same states, reason codes
 and result shape on both platforms.
 
 ## Status
+
+`0.13.0` — answers to sprut-contracts#29 on top of `0.12.0` (S−1: GPU smoke,
+device policy, execution modes, client tasks, the first diagnostic image): when
+the CUDA image is pulled and that its failed pull does not end a setup,
+required image sizes in the allowlist, one entry per purpose, client-runtime
+clarifications. MINOR: new required registry members, breaking for clients
+that move their pin. No Protobuf change. Client impact: CHANGELOG 0.13.0.
 
 `0.11.0` — MINOR of the S2 contracts with the owner decisions of
 sprut-contracts#24 (Part 1, collectives; sprut-contracts#27): Windows nodes

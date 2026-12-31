@@ -73,6 +73,10 @@
       "linux": ["source_unavailable", "engine_command_failed"]
     }
   },
+  "optional_steps": {
+    "image_pull": {"image_purposes": ["cuda_smoke"], "to": "SMOKE_TEST", "event": "progress",
+      "description": {"ru": "Загрузка образа cuda_smoke не решает исход настройки. Если она не удалась, превысила время или id образа после неё нельзя прочитать, шаг не записывается как выполненный, id образа не записывается, клиент отправляет одно событие progress в IMAGE_PULL с кодом причины этого класса, и операция продолжается так же, как с планом по умолчанию.", "en": "The pull of a cuda_smoke image does not decide the outcome of a setup. When it fails or times out, or the image id cannot be read after it, the step is not recorded as completed, no image id is recorded, the client emits one progress event in IMAGE_PULL with the reason code of the class, and the operation goes on as with the default plan.", "uk": "Завантаження образу cuda_smoke не вирішує результат налаштування. Якщо воно не вдалося, перевищило час або id образу після нього не можна прочитати, крок не записується як виконаний, id образу не записується, клієнт надсилає одну подію progress у IMAGE_PULL з кодом причини цього класу, і операція триває так само, як із планом за замовчуванням."}}
+  },
   "states": {
     "PROBING": {
       "windows": ["wsl_command_failed", "engine_docker_desktop", "engine_command_failed", "probe_failed"],

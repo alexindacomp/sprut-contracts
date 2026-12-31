@@ -1,0 +1,59 @@
+{
+  "name": "linux-cuda-image-pull-only",
+  "description": "0.13.0 (sprut-contracts#29 item 1): GPU support on a computer whose NVIDIA Container Toolkit is already installed (by the user, by an earlier setup, or by one that stopped before or failed in the pull): the only action is the pull of the cuda_smoke image. images[] names the present diagnostic image too; worker_image is absent because one image of images[] is missing. estimated_bytes is download_bytes + unpacked_bytes of the allowlist entry (example sizes of test-vectors/plan-images/). No acknowledgement: nothing restarts the engine.",
+  "document": {
+    "kind": "installation_plan",
+    "schema_version": 1,
+    "platform": "linux",
+    "current_state": {
+      "docker_engine": "running",
+      "docker_group": "member",
+      "nvidia_toolkit": "installed",
+      "worker_image": "absent"
+    },
+    "target_state": {
+      "docker_engine": "running",
+      "docker_group": "member",
+      "nvidia_toolkit": "installed",
+      "worker_image": "present"
+    },
+    "steps": [
+      {
+        "id": "pull-cuda-smoke",
+        "kind": "image_pull",
+        "title": {
+          "ru": "Загрузить образ ghcr.io/alexindacomp/sprut-worker",
+          "en": "Download image ghcr.io/alexindacomp/sprut-worker",
+          "uk": "Завантажити образ ghcr.io/alexindacomp/sprut-worker"
+        },
+        "privileged": false,
+        "requires_reboot": false,
+        "requires_relogin": false,
+        "requires_wsl_restart": false,
+        "estimated_bytes": 8000000000,
+        "image": "ghcr.io/alexindacomp/sprut-worker@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      }
+    ],
+    "images": [
+      "ghcr.io/alexindacomp/sprut-worker@sha256:5cd39cfca1b2ab81ad50afb125fcecae068680b80afb08e233fdf7f00ab64bbc",
+      "ghcr.io/alexindacomp/sprut-worker@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ],
+    "licences": [],
+    "docker_access": "docker_group",
+    "disk_estimate_bytes": 8000000000,
+    "hash": "a73b09a8e4675407a835c96f2fbcb23ce01b46e80fad047c4d3964b61a9d1284"
+  },
+  "expected": "valid",
+  "derived": {
+    "plan_id": "a73b09a8e4675407a835c96f2fbcb23ce01b46e80fad047c4d3964b61a9d1284",
+    "plan_action_count": 1,
+    "consented_image_references": [
+      "ghcr.io/alexindacomp/sprut-worker@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ],
+    "privileged_step_ids": [],
+    "windows_elevated_steps": [],
+    "privilege_batches": [],
+    "required_licence_ids": [],
+    "required_acknowledgements": []
+  }
+}

@@ -34,7 +34,8 @@ The definitions are copied verbatim into the schemas that use them;
 Sprut may pull or run. Each entry: `repository`, `digest`, `purpose`
 (`diagnostic`, `cuda_smoke` (0.12.0), `worker`, `inference`), `platform` (`linux/amd64`),
 `min_client_version` and optional `max_client_version` (`MAJOR.MINOR.PATCH`,
-inclusive).
+inclusive), and from 0.13.0 the sizes `download_bytes` and `unpacked_bytes`
+(rule 9).
 
 1. **Bundled.** Each client embeds `registry/image-allowlist.json` from its
    pinned sprut-contracts submodule at build time (Java: resource generated
@@ -43,9 +44,10 @@ inclusive).
    coordinator. `sprut --version` shows it (spec 7.5). A signed, updatable
    allowlist is a later stage and needs its own contract.
 2. **Strict parsing.** Parse with the hashing restrictions, check
-   `kind = image_allowlist`, the schema (unknown members rejected) and unique
-   digests (`DUPLICATE_DIGEST`). An invalid bundled allowlist is a build
-   failure; at runtime it means every image is refused.
+   `kind = image_allowlist`, the schema (unknown members rejected), unique
+   digests (`DUPLICATE_DIGEST`) and one entry per purpose
+   (`DUPLICATE_PURPOSE`, rule 10), in this order. An invalid bundled allowlist
+   is a build failure; at runtime it means every image is refused.
 3. **Fail closed.** An empty `entries` array is valid: every pull and run is
    refused with IMAGE_NOT_ALLOWED. 0.3.0 still ships it empty because no
    image is pinned yet.
@@ -86,8 +88,28 @@ inclusive).
    stays empty until such an image is released (no digest is named here).
    `tools/validate.py` fails on an entry whose purpose has no such profile.
    The same holds for a `cuda_smoke` image and the CUDA smoke protocol
-   (`docs/diagnostic-protocol.md` section 7, 0.12.0); 0.12.0 has no such
-   entry, so every CUDA smoke is refused with IMAGE_NOT_ALLOWED.
+   (`docs/diagnostic-protocol.md` section 7, 0.12.0); 0.12.0 and 0.13.0 have
+   no such entry, so every CUDA smoke is refused with IMAGE_NOT_ALLOWED.
+9. **Sizes (0.13.0, sprut-contracts#29 item 3).** Every entry has two required
+   integers from 1 to 2^52-1 (so that their sum always fits `estimated_bytes`,
+   at most 2^53-1):
+   - `download_bytes`: the size of the config blob plus the sum of the layer
+     `size` values of the manifest that `digest` names;
+   - `unpacked_bytes`: the sum of the sizes of the uncompressed layer tars.
+
+   Their sum is the disk estimate of the pull (`docs/installation-plan.md`
+   section 3 rule 20). The entry is the only source: a client has no constant
+   of its own and does not ask the registry server. `schema_version` stays 1:
+   the list is embedded together with its schema at build time (rule 1) and
+   read from nowhere else, so no reader ever meets a list of another version.
+10. **One entry per purpose (0.13.0, sprut-contracts#29 item 4).** Two entries
+    of the same purpose and platform must not share a client version: their
+    ranges [`min_client_version`, `max_client_version`] (both inclusive, no
+    maximum = open) are disjoint. Otherwise the document is invalid
+    (`DUPLICATE_PURPOSE`) for every client, also one that neither entry applies
+    to. The rule holds for every purpose, so at most one image of a purpose
+    applies to a client and there is no choice to make. Reader rule of both
+    clients and of `tools/validate.py`.
 
 ## 3. Docker Engine endpoint (SEC-B1)
 
@@ -181,7 +203,11 @@ Rules (the `rules` of the registry):
    not Sprut's uses the image. IMAGE_PULL also records the image `Id` (from an
    image inspect by the digest reference) in the journal, both after a pull
    and when the image is already present; the diagnostic protocol compares
-   against it (`docs/diagnostic-protocol.md` section 2.1 rule 1).
+   against it (`docs/diagnostic-protocol.md` section 2.1 rule 1). This holds
+   for every image of the plan's `images[]`, also the `cuda_smoke` image that a
+   plan names without a step (0.13.0, `docs/diagnostic-protocol.md` section
+   7.7). An id of the `cuda_smoke` image that cannot be read is not recorded
+   and does not end the setup.
 
 `test-vectors/ownership/cases.json` fixes the ownership decision and the
 caller-label check.
