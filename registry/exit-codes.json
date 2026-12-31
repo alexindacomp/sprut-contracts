@@ -117,7 +117,8 @@
         "ru": "Ошибка использования: аргументы или конфигурация.",
         "en": "Usage error: arguments or configuration.",
         "uk": "Помилка використання: аргументи або конфігурація."
-      }
+      },
+      "reason_codes": ["TASK_NOT_FOUND"]
     },
     {
       "code": 3,
@@ -177,7 +178,7 @@
         "en": "The profile is locked or the operation is already running (PROFILE_LOCKED).",
         "uk": "Профіль заблоковано або операція вже виконується (PROFILE_LOCKED)."
       },
-      "reason_codes": ["PROFILE_LOCKED"]
+      "reason_codes": ["PROFILE_LOCKED", "MODE_SWITCH_PENDING"]
     },
     {
       "code": 130,

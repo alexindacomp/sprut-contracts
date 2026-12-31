@@ -14,7 +14,8 @@ needs both runs below to pass. The allowlist stays empty until a diagnostic
 image that implements this protocol is released through the trusted process
 (`docs/images-and-ownership.md` section 2, `SECURITY.md`); nothing here names
 a digest. GPU checks are not part of protocol version 1 (C1 needs none;
-CF16 lists none).
+CF16 lists none); the GPU is qualified by the separate CUDA smoke of
+section 7 (0.12.0).
 
 ## 1. Overview
 
@@ -109,13 +110,22 @@ The create request alone does not prove what the engine made of it (an image
 `VOLUME` adds an anonymous volume, an engine or plugin may add defaults).
 Reference: `diagnostic_config_verdict` in `tools/validate.py`.
 
-1. **Before the create**, inspect the image by the reference that was pulled:
+1. **Before anything is created (0.12.0, TC08), and again before each
+   container create**, inspect the image by the reference that was pulled:
    its `Id` must equal the image id recorded in the journal at IMAGE_PULL
    (`docs/images-and-ownership.md` section 4 rule 8; recorded after a pull and
    when the image was already present),
    `Config.Volumes` must be empty or absent, and `Config.Healthcheck` absent
    (or `Test: ["NONE"]`). Otherwise `image_config_invalid`; no container is
-   created.
+   created. The first inspect comes before the volume create (section 3
+   rule 4), so a local image that changed since the pull refuses the run
+   with nothing created in the engine (no volume, no container); before
+   0.12.0 the first inspect came only before the container create, after the
+   volume existed. A change found by a later inspect, or by the container
+   inspect of rule 2 (`Image`), is a race after something was created: the
+   run fails and the cleanup removes what was created (section 3 rule 6;
+   reference `task_image_check`, `test-vectors/tasks/cases.json`
+   `image_check`). The image behaviour is unchanged: protocol version 1.
 2. **After the create and before the start**, inspect the container. It must
    show, field by field (a null list counts as empty, a null `PidsLimit` or
    `Ulimits` counts as unset, and the leading `/` that the engine puts on
@@ -262,7 +272,9 @@ involved here.
    FOREIGN_RESOURCE (ACTION_REQUIRED): the client never creates a diagnostic
    container under a name it did not record first, so a conflict on a fresh
    name is not its own.
-4. **Create.** Inspect the name first: it must not exist; an existing volume
+4. **Create.** First the image check of section 2.1 rule 1 (0.12.0, TC08):
+   a changed image ends the smoke test here, nothing created. Then inspect
+   the name: it must not exist; an existing volume
    with that name is FOREIGN_RESOURCE (ACTION_REQUIRED) and is not touched.
    Create it with the `local` driver, **no driver options** (a driver option
    could bind a host path) and the ownership labels; inspect it again: driver
@@ -576,3 +588,198 @@ the integer range check); Java needs the same with its JSON library.
 
 The worst case takes about 2 × (60 + 30) seconds plus engine time; no other
 smoke-test timeout applies.
+
+## 7. CUDA smoke (0.12.0, sprut-contracts#16; CF31, TC19, TC22)
+
+Status: normative from sprut-contracts 0.12.0. Files:
+`registry/cuda-smoke-protocol.json`, `schemas/cuda-smoke-protocol.schema.json`,
+`schemas/cuda-smoke-result.schema.json`, the `cuda_smoke` profile of
+`registry/run-profiles.json`, `test-vectors/cuda-smoke-runs/`,
+`test-vectors/run-profiles/`. Reference: `cuda_smoke_run_verdict` and
+`cuda_smoke_compute` in `tools/validate.py`. The task that runs it, its
+admission and its effect on the device policy are in
+`docs/client-runtime.md` (task `cuda_smoke`, sections 2 and 4).
+
+The CUDA smoke qualifies **one** NVIDIA GPU for the `cuda` device: a real
+forward, backward and optimizer step and a check matrix product on the GPU
+inside a container of the allowlisted `cuda_smoke` image. It is not part of
+bootstrap: READY needs only the diagnostic smoke of sections 1-6 (CF16), and
+a computer without NVIDIA is READY with the CPU (TC21). **0.12.0 has no
+`cuda_smoke` allowlist entry**: every CUDA smoke is refused with
+IMAGE_NOT_ALLOWED and no GPU is qualified (fail closed) until an image that
+implements this section is released through the trusted process
+(`SECURITY.md`) and its digest is added.
+
+### 7.1. Machinery shared with the diagnostic protocol
+
+Unchanged from sections 2-6 and not repeated here: the nonce and the state
+volume (section 3 rules 1-5: same random source, same volume name form, the
+volume is created and checked the same way, then removed), journal first
+(the task record of `docs/client-runtime.md` section 3 records the volume and
+the container `sprut-diag-<32 hex>-cuda` before each create; the cleanup of
+section 3 rule 6 applies with the run mode `cuda`), the image check before
+anything is created and before the container create (section 2.1 rule 1),
+the container inspect before the start (section 2.1 rule 2, the same fields
+and families), the image user `65532:65532`, the stop observation and the
+untrusted output rules (SR-4: stdout is parsed only as the result line,
+stderr is only searched for the marker, neither is stored, shown or
+exported). There is one run, `cuda`.
+
+### 7.2. Container start
+
+The `cuda_smoke` run profile is the diagnostic profile with three
+differences, each part of its security review (SEC-15):
+
+1. **One GPU, by UUID:** `--gpus device=GPU-<uuid>` (parameter `gpus`). The
+   UUID is the chosen GPU (`ClientProfile.gpu_device`, as `nvidia-smi
+   --query-gpu=uuid` prints it); an index is refused because it can name
+   another GPU after a reboot or a driver change, and `all` is refused. The
+   container inspect must show exactly one `HostConfig.DeviceRequests` entry
+   {`Driver` "", `Count` 0, `DeviceIDs` [the recorded UUID], `Capabilities`
+   [["gpu"]], `Options` empty (null and {} are both empty)} and still no
+   `HostConfig.Devices`: the GPU device nodes come only through the
+   NVIDIA Container Toolkit hook. Anything else is
+   `container_config_mismatch`. This is the **Linux** selection
+   (`registry/cuda-smoke-protocol.json` `gpu_selection`, platform `linux`,
+   normative).
+
+   **WSL2 variant (0.12.0 rework, CR-4; provisional: verify on a real
+   Windows NVIDIA PC).** On the Windows client the engine runs in the Sprut
+   WSL2 distribution (CW09), where the GPU reaches a container through
+   `/dev/dxg` and the toolkit's WSL mode is believed to expose only all GPUs,
+   so a request by UUID may be refused or not isolate. There, and only there
+   (platform `windows_wsl2`), the run uses `--gpus all`, and only while
+   `nvidia-smi` in the Sprut distribution lists exactly one GPU
+   (`max_listed_gpus` 1), read right before the run. Two or more (or none):
+   the run is refused before anything is created with the detail
+   `gpu_selection_unsupported`, and the CUDA status is `not_qualified`
+   (`docs/client-runtime.md` section 4.2, fact `gpu_selectable`). The
+   container inspect must show exactly one `HostConfig.DeviceRequests` entry
+   {`Driver` "", `Count` -1, `DeviceIDs` empty (null and [] are both
+   empty), `Capabilities` [["gpu"]], `Options` empty}. The image still
+   reports the UUID of the device it sees, and it must be the chosen
+   (single) GPU's UUID (`device_mismatch` otherwise); `cuda_device` still
+   requires exactly one visible device. On Linux a `--gpus all` request is
+   `container_config_mismatch`. Owner/real-PC verification item: check on a
+   Windows PC with an NVIDIA GPU, Docker Engine and the toolkit in the Sprut
+   distribution whether `--gpus device=GPU-<uuid>` works and isolates; if it
+   does, the Linux selection replaces this variant (a contract change), and
+   with more than one GPU the variant stays refused until then.
+2. **Runtime `runc`**, as for the diagnostic container, so a daemon
+   `default-runtime` of `nvidia` never applies and no runtime name from the
+   daemon configuration is involved. With the NVIDIA Container Toolkit
+   installed by `install_nvidia_toolkit` (`nvidia-ctk runtime configure`),
+   dockerd serves a `DeviceRequests` entry with the `gpu` capability by
+   adding the toolkit's prestart hook under runc and passing the selection
+   to it as `NVIDIA_VISIBLE_DEVICES` in the OCI process environment.
+   `--runtime nvidia` is not used. An `NVIDIA_*` variable in the image's
+   `Config.Env` (for example `NVIDIA_VISIBLE_DEVICES=all`, common in CUDA
+   base images, or `NVIDIA_DRIVER_CAPABILITIES`) could take part in that
+   selection or widen the driver capabilities the hook mounts, so **the
+   `cuda_smoke` image's `Config.Env` sets no `NVIDIA_*` variable**; the image
+   check of section 2.1 rule 1 refuses it as `image_config_invalid`
+   (0.12.0 rework, SEC-4, CR-10). The hook's default capabilities
+   (`compute,utility`) are what the smoke needs.
+3. **Fixed limits** for a PyTorch train step (provisional, measured at S−1,
+   owner question): `--memory 4g` (= `--memory-swap`), `--cpus 2`,
+   `--pids-limit 256`; the shm size stays 64m (no DataLoader workers). GPU
+   memory is not limited by the engine; the image keeps its own use small
+   (section 7.4).
+
+Container name: `sprut-diag-<32 hex>-cuda` (parameter `cuda_container_name`,
+the state volume's name and `-cuda`); arguments after the image:
+`cuda <nonce>`.
+
+### 7.3. The image and its result line
+
+The image runs as `65532:65532` with no network. For `cuda <nonce>` it
+
+1. checks that exactly one CUDA device is visible and can be opened
+   (`cuda_device`; device facts below);
+2. runs one forward pass, one backward pass and one optimizer step of a small
+   fixed model in float32 on the GPU and checks that every value is finite
+   (`train_step`);
+3. computes the check product of section 7.4 on the GPU (`compute`, with its
+   value);
+4. writes one line `SPRUT_CUDA_SMOKE_LOG cuda` + LF to stderr (`logs`);
+5. prints the result line on stdout (UTF-8 JSON, then one LF, nothing else on
+   stdout; `schemas/cuda-smoke-result.schema.json`, kind
+   `sprut_cuda_smoke_result`, `protocol_version` 1, `mode` `cuda`) and waits
+   for SIGTERM, then exits 0; it exits by itself after `self_stop_seconds`.
+
+A check that passed has detail `ok`; a failed check another detail code
+(`[a-z][a-z0-9_]*`, chosen by the image, informational). `device` {`uuid`,
+`name`, `capability`, `memory_mib`, `cuda_runtime`, `torch`} is present
+exactly when `cuda_device` passed; its members pass closed patterns, so the
+client may record them as inventory (TC13).
+
+### 7.4. Check product
+
+The byte stream is block_0 || block_1 || ..., with block_k =
+SHA-256(UTF-8(`seed_prefix` + nonce) || k as 4 bytes big-endian),
+`seed_prefix` = `sprut-cuda-smoke-compute:`. Its first 64 × 64 bytes give
+the matrix A row by row, the next 64 × 64 bytes the matrix B; each byte b
+gives the entry `values[b mod 5]` with `values` = [-2, -1, 0, 1, 2]. The
+image computes C = A × B on the GPU in float32 and prints as `value` the
+lowercase hex SHA-256 of the 4096 entries of C, each as a 16-bit signed
+big-endian integer, row by row. Every entry is an integer of at most
+64 × 4 = 256 in magnitude, so float32 (and TF32, whose inputs -2..2 are
+exact) computes it exactly; the client computes the same value with
+integers. A different value is `compute_mismatch`: the GPU computed wrongly.
+
+### 7.5. Verdict of the run
+
+Limits (`registry/cuda-smoke-protocol.json` `limits`): those of section 5
+except `result_timeout_seconds` 180 (a cold CUDA context and the first train
+step; provisional). The client follows section 5 steps 1-7 with one run;
+the verdict takes the first detail that applies, in this order:
+
+| # | Condition | Detail |
+|---|---|---|
+| −1 | (0.12.0 rework, CR-4) the WSL2 variant of section 7.2 and `nvidia-smi` in the Sprut distribution does not list exactly one GPU; nothing was created | `gpu_selection_unsupported` |
+| 0 | the random source failed (section 3 rule 1); nothing was created | `random_source_failed` |
+| 1 | the image id is not the one recorded at the pull of the `cuda_smoke` image (a null recorded id never matches), or the image declares `Volumes` or a `Healthcheck` (section 2.1 rule 1), or its `Config.Env` sets an `NVIDIA_*` variable (section 7.2 item 2, SEC-4); before the volume create nothing was created | `image_config_invalid` |
+| 2 | the container inspect differs from section 7.2 (including the GPU request of the platform's selection) or `Config.Cmd` is not `cuda <nonce>` | `container_config_mismatch` |
+| 3 | the engine answered the start with an error (for example the toolkit hook found no driver or device); a start without an answer is ENGINE_COMMAND_FAILED | `gpu_start_refused` |
+| 4 | `State.OOMKilled` | `oom_killed` |
+| 5-9 | the result line is oversized, missing or malformed, has another `protocol_version`, or fails the result schema (sections 4.2 and 5) | `result_oversized`, `result_missing`, `result_malformed`, `protocol_version_unsupported`, `result_schema_invalid` |
+| 10-13 | a check failed, in the order `cuda_device`, `train_step`, `compute`, `logs` | `<check>_failed` |
+| 14 | `device.uuid` is not the recorded UUID (also in the WSL2 variant) | `device_mismatch` |
+| 15 | the compute value is not that of section 7.4 | `compute_mismatch` |
+| 16 | no complete marker line in the first `stderr_max_bytes` of stderr | `logs_missing` |
+| 17-18 | the stop observation of section 5 step 3 | `exited_early`, `stop_failed` |
+
+`mode` is the const `cuda` in the result schema, so there is no
+`result_mode_mismatch` in this protocol. An unreadable engine time (section
+3 rule 4) is ENGINE_COMMAND_FAILED without a detail, as in the diagnostic
+protocol.
+
+### 7.6. Failures and their codes
+
+Every detail of section 7.5 is **CUDA_UNAVAILABLE**: the `cuda_smoke` task
+ends FAILED with an error event and the detail `cuda/<detail>`; the outcome
+is recorded in `ClientProfile.cuda_check` (`docs/client-runtime.md` section
+6) and the CUDA status becomes `failed` (TC19); `gpu_selection_unsupported`
+is the exception: the GPU was not judged, `cuda_check` is not changed and
+the status is `not_qualified` by the fact `gpu_selectable` (0.12.0 rework).
+The check records the driver and toolkit versions read before the run
+(`docs/client-runtime.md` section 4.2, SEC-6). DEVICE_UNAVAILABLE is never
+a detail of this protocol: it is the refusal of an explicitly requested
+device (`device_policy` cuda, or `task run cuda_smoke` without a present
+GPU), `docs/client-runtime.md` sections 2.2 and 4.3. Around the run, the
+classes of section 6 step 5 apply unchanged: an engine command that fails is
+ENGINE_COMMAND_FAILED, positive evidence of an engine condition its class,
+a name collision or a resource that is not Sprut's FOREIGN_RESOURCE; the
+task then ends FAILED with that code and `cuda_check` is not changed (the
+GPU was not judged). A user cancel or `task stop` follows section 6 step 6
+within the stop budget of `docs/client-runtime.md` section 2.5.
+
+### 7.7. Pull
+
+The client never pulls the `cuda_smoke` image during a task (`--pull=never`).
+When the allowlist has an entry of purpose `cuda_smoke` for the client
+version and the host has an NVIDIA GPU, the installation plan that installs
+the toolkit (`install_nvidia_toolkit`) also carries an `image_pull` step for
+that ImageReference, consented with the plan like every pull (SEC-M1); the
+image id is recorded in the BootstrapJournal `image_ids` like the diagnostic
+image's. In 0.12.0 there is no such entry, so no plan pulls it.

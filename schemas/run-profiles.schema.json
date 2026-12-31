@@ -44,7 +44,7 @@
       "required": ["id", "status", "description", "note"],
       "additionalProperties": false,
       "properties": {
-        "id": {"description": "Equals the image purpose it applies to.", "enum": ["diagnostic", "worker", "inference"]},
+        "id": {"description": "Equals the image purpose it applies to.", "enum": ["diagnostic", "cuda_smoke", "worker", "inference"]},
         "status": {"enum": ["normative", "to_be_defined"]},
         "docker_run_options": {
           "description": "Option groups of `docker run`, each a fixed token sequence. Every run of the profile contains every group exactly once as consecutive tokens, before the image reference.",

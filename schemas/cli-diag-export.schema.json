@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-diag-export.schema.json",
+  "title": "sprut CLI result: diag export",
+  "description": "0.12.0 (CF81; docs/client-runtime.md section 7). The one result object of `sprut diag export --to <dir> --json`: the report id, the path of the file written (sprut-diag-<report_id>.json in the directory) and the members of the report that are null because their record could not be read (the same list as the report's `unreadable`). Text warnings are for the text output only. The format is closed.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "profile",
+    "report_id",
+    "path",
+    "unreadable"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "kind": {
+      "const": "diag_export"
+    },
+    "profile": {
+      "$ref": "cli-host-probe.schema.json#/$defs/profile"
+    },
+    "report_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "path": {
+      "description": "Absolute path of the report file (POSIX, or a Windows drive or UNC path); any characters the file system allows except control characters. Its file name is sprut-diag-<report_id>.json (0.12.0 round 3, QA-4: tools/validate.py cli_semantic_errors).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^[^\u0000-\u001f\u007f-\u009f]*sprut-diag-[0-9a-f]{32}\\.json$"
+    },
+    "unreadable": {
+      "$ref": "diagnostic-report.schema.json#/properties/unreadable"
+    }
+  }
+}

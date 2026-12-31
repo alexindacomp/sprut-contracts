@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cuda-smoke-run-vector.schema.json",
+  "title": "CUDA smoke run test vectors",
+  "description": "0.12.0 (sprut-contracts#16). Format of test-vectors/cuda-smoke-runs/cases.json (docs/diagnostic-protocol.md section 7, registry/cuda-smoke-protocol.json; reference cuda_smoke_run_verdict). Each case is the one run of a CUDA smoke: the nonce, what the client recorded before the run (`recorded`: the cuda_smoke image id at its pull, the state volume, the container name and the UUID of the chosen GPU), the create labels and what it observed, in the members of test-vectors/diagnostic-runs/ (image inspect, container inspect, stdout or stdout_base64, stderr, the stop observations), plus start_refused: the engine answered ContainerStart with an error (the container was never running). expected pass, or fail with the detail and CUDA_UNAVAILABLE (every detail), or ENGINE_COMMAND_FAILED without a detail for an engine time that could not be read; the task ends FAILED with an error event.",
+  "type": "object",
+  "required": ["description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "mode", "nonce", "recorded", "create_labels", "observed", "expected"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "note": {"type": "string", "minLength": 1},
+          "mode": {"const": "cuda"},
+          "nonce": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "recorded": {
+            "type": "object",
+            "required": ["image_id", "volume", "container_name", "gpu_device"],
+            "additionalProperties": false,
+            "properties": {
+              "image_id": {"$ref": "diagnostic-run-vector.schema.json#/$defs/image_id"},
+              "volume": {"type": "string", "pattern": "^sprut-diag-[0-9a-f]{32}$"},
+              "container_name": {"type": "string", "pattern": "^sprut-diag-[0-9a-f]{32}-cuda$"},
+              "gpu_device": {"type": "string", "pattern": "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+              "gpu_selection": {"description": "0.12.0 rework (CR-4): the platform of registry/cuda-smoke-protocol.json gpu_selection; absent: linux (one GPU by UUID). windows_wsl2: --gpus all (provisional).", "enum": ["linux", "windows_wsl2"]},
+              "listed_gpus": {"description": "0.12.0 rework (CR-4): how many GPUs nvidia-smi listed right before the run (needed for windows_wsl2: exactly one).", "type": "integer", "minimum": 0, "maximum": 64}
+            }
+          },
+          "create_labels": {"$ref": "diagnostic-run-vector.schema.json#/$defs/labels"},
+          "observed": {
+            "type": "object",
+            "required": ["image", "container", "stderr", "exited_before_stop", "running_after_stop", "exit_code", "oom_killed"],
+            "additionalProperties": false,
+            "if": {"properties": {"exited_before_stop": {"const": true}}, "required": ["exited_before_stop"]},
+            "then": {"properties": {"running_after_stop": {"const": false}}},
+            "properties": {
+              "image": {"$ref": "diagnostic-run-vector.schema.json#/properties/cases/items/properties/observed/properties/image"},
+              "container": {"$ref": "diagnostic-run-vector.schema.json#/$defs/container"},
+              "stdout": {"type": "string"},
+              "stdout_base64": {"type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$"},
+              "stderr": {"type": "string"},
+              "exited_before_stop": {"type": "boolean"},
+              "running_after_stop": {"type": "boolean"},
+              "exit_code": {"type": "integer", "minimum": 0, "maximum": 255},
+              "oom_killed": {"type": "boolean"},
+              "start_refused": {"description": "The engine answered ContainerStart with an error (an answer, not a missing one: a start that got no answer is ENGINE_COMMAND_FAILED). Nothing after the start is observed.", "type": "boolean"},
+              "engine_time_unreadable": {"enum": ["system_time", "created_at"]},
+              "random_source_failed": {"type": "boolean"}
+            }
+          },
+          "expected": {"enum": ["pass", "fail"]},
+          "detail": {"type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"},
+          "reason_code": {"enum": ["CUDA_UNAVAILABLE", "ENGINE_COMMAND_FAILED"]},
+          "expected_next_state": {"const": "FAILED"},
+          "expected_event": {"const": "error"}
+        },
+        "if": {"properties": {"expected": {"const": "fail"}}, "required": ["expected"]},
+        "then": {"required": ["reason_code", "expected_next_state", "expected_event"],
+                 "if": {"properties": {"reason_code": {"const": "CUDA_UNAVAILABLE"}}},
+                 "then": {"required": ["detail"]},
+                 "else": {"not": {"required": ["detail"]}}},
+        "else": {"not": {"anyOf": [{"required": ["detail"]}, {"required": ["reason_code"]}, {"required": ["expected_next_state"]}, {"required": ["expected_event"]}]}}
+      }
+    }
+  }
+}

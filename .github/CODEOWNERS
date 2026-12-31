@@ -1,0 +1,10 @@
+# Code owners of sprut-contracts (SECURITY.md "Repository protection").
+# Changes here decide what Sprut clients may run and change on users'
+# machines; every path needs a code-owner review.
+*                 @alexindacomp
+/registry/        @alexindacomp
+/schemas/         @alexindacomp
+/proto/           @alexindacomp
+/tools/           @alexindacomp
+/.github/         @alexindacomp
+/SECURITY.md      @alexindacomp

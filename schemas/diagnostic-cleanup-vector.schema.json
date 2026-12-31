@@ -18,6 +18,7 @@
         "properties": {
           "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "note": {"type": "string", "minLength": 1},
+          "protocol": {"description": "0.12.0: the protocol whose state rules apply (default diagnostic); a cuda_smoke task records its container as <volume>-cuda.", "enum": ["diagnostic", "cuda_smoke"]},
           "record": {"type": "object"},
           "expected": {
             "type": "object",

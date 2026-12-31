@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-device.schema.json",
+  "title": "sprut CLI result: device show and device set",
+  "description": "0.12.0 (sprut-contracts#16; TC19, TC21, TC22; docs/client-runtime.md section 4). The one result object of `sprut device show --json` (device_show) and `sprut device set <auto|cpu|cuda> [--gpu <uuid>] --json` (device_set: the same view after the policy was stored). cpu: the CPU is qualified exactly when the bootstrap of the profile is READY (its diagnostic smoke passed); otherwise PROFILE_NOT_READY. cuda: the status in the order of section 4.2 with CUDA_UNAVAILABLE unless qualified (shown also without NVIDIA, TC21). selected, candidates, excluded and reason_code are client_device_choice of tools/validate.py (test-vectors/task-profiles/client-device-choice.json): cuda never falls back to the CPU (DEVICE_UNAVAILABLE, exit 6). gpus lists what nvidia-smi on the host reported (empty when the status is absent or unknown). Exit code: 0 when selected is not null, else the exit code of reason_code. The format is closed.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "profile",
+    "device_policy",
+    "gpu_device",
+    "cpu",
+    "cuda",
+    "selected",
+    "candidates",
+    "excluded",
+    "reason_code"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "device_show",
+        "device_set"
+      ]
+    },
+    "profile": {
+      "$ref": "cli-host-probe.schema.json#/$defs/profile"
+    },
+    "device_policy": {
+      "$ref": "client-profile.schema.json#/properties/device_policy"
+    },
+    "gpu_device": {
+      "$ref": "client-profile.schema.json#/properties/gpu_device"
+    },
+    "cpu": {
+      "type": "object",
+      "required": [
+        "status",
+        "reason_code"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "qualified",
+            "not_ready"
+          ]
+        },
+        "reason_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "qualified"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reason_code": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason_code": {
+            "const": "PROFILE_NOT_READY"
+          }
+        }
+      }
+    },
+    "cuda": {
+      "type": "object",
+      "required": [
+        "status",
+        "reason_code",
+        "gpus",
+        "check"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "absent",
+            "unknown",
+            "image_not_allowed",
+            "toolkit_missing",
+            "image_missing",
+            "not_qualified",
+            "failed",
+            "qualified"
+          ]
+        },
+        "reason_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+        },
+        "gpus": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "index",
+              "uuid",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              },
+              "uuid": {
+                "type": "string",
+                "pattern": "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "name": {
+                "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+              }
+            }
+          }
+        },
+        "check": {
+          "$ref": "client-profile.schema.json#/$defs/cuda_check"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "qualified"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reason_code": {
+            "type": "null"
+          },
+          "gpus": {
+            "minItems": 1
+          },
+          "check": {
+            "type": "object"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason_code": {
+            "const": "CUDA_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "selected": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "enum": [
+            "cpu",
+            "cuda"
+          ]
+        }
+      ]
+    },
+    "candidates": {
+      "type": "array",
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "cpu",
+          "cuda"
+        ]
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "required": [
+          "device_type",
+          "reason_code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "device_type": {
+            "enum": [
+              "cpu",
+              "cuda"
+            ]
+          },
+          "reason_code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          }
+        }
+      }
+    },
+    "reason_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+    }
+  }
+}

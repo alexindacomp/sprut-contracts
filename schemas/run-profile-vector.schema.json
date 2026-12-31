@@ -18,7 +18,7 @@
         "properties": {
           "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "note": {"type": "string", "minLength": 1},
-          "profile": {"enum": ["diagnostic", "worker", "inference"]},
+          "profile": {"enum": ["diagnostic", "cuda_smoke", "worker", "inference"]},
           "options": {"type": "array", "items": {"type": "string", "minLength": 1}},
           "after_image": {"type": "array", "items": {"type": "string", "minLength": 1}},
           "expected": {"enum": ["conforming", "non_conforming"]}

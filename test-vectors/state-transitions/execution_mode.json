@@ -1,0 +1,22 @@
+{
+  "machine": "execution_mode",
+  "description": "0.12.0 (TC23-TC25, CF43; docs/client-runtime.md section 5): the execution mode of the client profile. UNSET has no default and is never re-entered; SINGLE and NODE are entered only by an explicit choice; every switch between them goes through DRAINING. The guard of the edges out of DRAINING is in test-vectors/guards/execution_mode.json.",
+  "sequences": [
+    {"name": "first-choice-single", "expected": "allowed", "note": "TC23: single needs no network, CA, wallet or SYS", "path": ["UNSET", "SINGLE"]},
+    {"name": "first-choice-node", "expected": "allowed", "note": "the choice only; registration needs an explicit node join afterwards", "path": ["UNSET", "NODE"]},
+    {"name": "single-to-node-through-drain", "expected": "allowed", "note": "TC24", "path": ["UNSET", "SINGLE", "DRAINING", "NODE"]},
+    {"name": "node-to-single-through-drain", "expected": "allowed", "note": "TC24", "path": ["UNSET", "NODE", "DRAINING", "SINGLE"]},
+    {"name": "switch-returned-to-source", "expected": "allowed", "note": "a drain that timed out stays DRAINING (CF43); the user may return to the source mode", "path": ["UNSET", "SINGLE", "DRAINING", "SINGLE"]},
+    {"name": "node-switch-returned-to-node", "expected": "allowed", "path": ["UNSET", "NODE", "DRAINING", "NODE"]},
+    {"name": "switch-without-drain", "expected": "rejected", "note": "TC24: no direct switch", "path": ["UNSET", "SINGLE", "NODE"]},
+    {"name": "mode-reset-to-unset", "expected": "rejected", "note": "there is no way back to no mode; a reset of the profile is a new profile", "path": ["UNSET", "SINGLE", "DRAINING", "UNSET"]}
+  ],
+  "cases": [
+    {"from": "NODE", "to": "SINGLE", "expected": "rejected", "note": "TC24: only through DRAINING"},
+    {"from": "SINGLE", "to": "NODE", "expected": "rejected"},
+    {"from": "UNSET", "to": "DRAINING", "expected": "rejected", "note": "nothing to drain before a mode is chosen"},
+    {"from": "SINGLE", "to": "UNSET", "expected": "rejected"},
+    {"from": "NODE", "to": "UNSET", "expected": "rejected"},
+    {"from": "DRAINING", "to": "DRAINING", "expected": "rejected", "note": "no self-transition: a new mode set while draining changes mode_switch.to, not the state"}
+  ]
+}

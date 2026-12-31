@@ -66,7 +66,13 @@
               "given_acknowledgements": {"type": "array", "items": {"type": "string"}},
               "image_present": {"type": "boolean"},
               "consented_image_references": {"type": "array", "items": {"type": "string"}},
-              "allowlist": {"type": "array", "items": {"type": "string"}}
+              "allowlist": {"type": "array", "items": {"type": "string"}},
+              "switch_from": {"description": "0.12.0 (execution_mode).", "enum": ["SINGLE", "NODE"]},
+              "switch_to": {"enum": ["SINGLE", "NODE"]},
+              "accepting_jobs": {"type": "boolean"},
+              "running_tasks": {"type": "integer", "minimum": 0},
+              "node_status": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+              "drain_deadline_passed": {"type": "boolean"}
             }
           },
           "expected": {"enum": ["allowed", "rejected"]},

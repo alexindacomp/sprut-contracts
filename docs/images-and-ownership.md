@@ -32,7 +32,7 @@ The definitions are copied verbatim into the schemas that use them;
 
 `registry/image-allowlist.json` (`kind: image_allowlist`) lists the images
 Sprut may pull or run. Each entry: `repository`, `digest`, `purpose`
-(`diagnostic`, `worker`, `inference`), `platform` (`linux/amd64`),
+(`diagnostic`, `cuda_smoke` (0.12.0), `worker`, `inference`), `platform` (`linux/amd64`),
 `min_client_version` and optional `max_client_version` (`MAJOR.MINOR.PATCH`,
 inclusive).
 
@@ -65,12 +65,18 @@ inclusive).
 6. **Repository.** A pull or run uses the entry's reference. A task manifest or
    user input can never supply an image, repository, tag, Dockerfile, mount,
    socket or `privileged` (CF21).
-7. **Before the first non-empty allowlist (SEC-m4)** the repository must have
-   CODEOWNERS for `registry/`, `schemas/`, `proto/`, `tools/`, `.github/`,
-   branch protection on `master` with the `validate` check required, and
-   signed release tags; clients pin only signed tags. `tools/validate.py`
-   fails on a non-empty allowlist while `CODEOWNERS` is missing; the release
-   checklist is in `SECURITY.md`.
+7. **A non-empty allowlist (SEC-m4; accepted state from 0.12.0, owner
+   decision)** needs CODEOWNERS for `registry/`, `schemas/`, `proto/`,
+   `tools/`, `.github/` and the release checklist of `SECURITY.md`.
+   `master` is protected by the ruleset `protect-master` (no force push, no
+   deletion; no required review and no required status check); release tags
+   are **unsigned**, an accepted risk recorded with its limits in
+   `SECURITY.md` ("Current state and accepted risks"); clients pin the tag's
+   commit id. `tools/validate.py` fails on a non-empty allowlist while
+   `CODEOWNERS` is missing, empty or gives `registry/image-allowlist.json` no
+   owner (0.12.0, SEC-2), and on bundled entries other than the released ones
+   (0.12.0 round 3, QA-1: `SPEC_BUNDLED_ALLOWLIST`, changed only together with
+   the entry and its CHANGELOG provenance).
 8. **Run profile first (SEC-15).** An image is allowlisted only for a purpose
    whose run profile is normative and has fixed limits (section 5), and a
    diagnostic image only after the diagnostic image protocol is part of these
@@ -79,6 +85,9 @@ inclusive).
    allowlisted only when it implements that protocol version, and the list
    stays empty until such an image is released (no digest is named here).
    `tools/validate.py` fails on an entry whose purpose has no such profile.
+   The same holds for a `cuda_smoke` image and the CUDA smoke protocol
+   (`docs/diagnostic-protocol.md` section 7, 0.12.0); 0.12.0 has no such
+   entry, so every CUDA smoke is refused with IMAGE_NOT_ALLOWED.
 
 ## 3. Docker Engine endpoint (SEC-B1)
 
@@ -139,6 +148,10 @@ Rules (the `rules` of the registry):
 1. **Labels are a hint.** Anyone with engine access can set them. Before a
    stop, removal or change the client inspects the resource and checks the
    labels, and acts only on ids it recorded when it created the resource.
+   The labels name no installation and no OS user (the profile id `default`
+   is the same for every user of a shared engine), so while the client's own
+   record cannot be read, nothing is removed because of its labels (0.12.0
+   round 4, SEC-14; `docs/client-runtime.md` section 3).
 2. **Filter, never prune.** Listing, stop and cleanup filter by `managed` and
    `profile` in the engine and re-check with inspect. No global prune, no
    unfiltered operation.
@@ -181,6 +194,7 @@ purpose. A client never starts a container in another way.
 | Profile | Status |
 |---|---|
 | `diagnostic` (smoke test, CF16) | normative, below |
+| `cuda_smoke` (GPU qualification, CF31; 0.12.0) | normative: the diagnostic options plus one GPU by UUID (`--gpus device=GPU-<uuid>`; on the Windows client's Sprut WSL2 distribution the provisional variant `--gpus all` while exactly one GPU is listed, CR-4), the container name `sprut-diag-<32 hex>-cuda` and its own fixed limits; `docs/diagnostic-protocol.md` section 7.2 |
 | `worker`, `inference` | to be defined with their own security review; until then no container of that purpose is run and no image of that purpose is allowlisted |
 
 The diagnostic container is started with exactly these options (0.5.0: the

@@ -1,0 +1,345 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/diagnostic-report.schema.json",
+  "title": "Diagnostics report (CF81)",
+  "description": "0.12.0 (CF81, sprut-client-linux#33; docs/client-runtime.md section 7). The file `sprut diag export` (Desktop: Export diagnostics) writes: one canonical JSON document (docs/canonical-json.md) followed by one LF, named sprut-diag-<report_id>.json, created new (never overwriting) in the chosen directory. report_id is 32 lowercase hex digits from the OS cryptographic random source. It carries the bootstrap summary, the host, engine and image inventory taken at export time (0.12.0 rework, CR-1: also when there is no task, e.g. after a failed bootstrap smoke test), the ClientProfile summary, the last task with its runs and inventory, and `unreadable`: the members that are null because their record could not be read. It never carries tokens, keys, credentials, environment dumps, prompts, history or container output (SR-4). The format is closed.",
+  "type": "object",
+  "required": [
+    "kind",
+    "schema_version",
+    "report_id",
+    "profile",
+    "created",
+    "client_version",
+    "contracts_version",
+    "bootstrap",
+    "inventory",
+    "client_profile",
+    "task",
+    "unreadable"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "sprut_diagnostic_report"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "report_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "profile": {
+      "$ref": "cli-host-probe.schema.json#/$defs/profile"
+    },
+    "created": {
+      "$ref": "operation-event.schema.json#/properties/ts"
+    },
+    "client_version": {
+      "$ref": "cli-host-probe.schema.json#/$defs/version"
+    },
+    "contracts_version": {
+      "$ref": "cli-host-probe.schema.json#/$defs/version"
+    },
+    "bootstrap": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation_id",
+            "state",
+            "reason_code",
+            "plan_id",
+            "completed_steps",
+            "smoke_test_detail",
+            "updated"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "operation_id": {
+              "$ref": "operation-event.schema.json#/properties/operation_id"
+            },
+            "state": {
+              "$ref": "operation-event.schema.json#/properties/state"
+            },
+            "reason_code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            },
+            "plan_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "completed_steps": {
+              "$ref": "bootstrap-journal.schema.json#/properties/completed_steps"
+            },
+            "smoke_test_detail": {
+              "$ref": "bootstrap-journal.schema.json#/properties/smoke_test_detail"
+            },
+            "updated": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "operation-event.schema.json#/properties/ts"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "inventory": {
+      "description": "0.12.0 rework (CR-1, TC13, CF81): taken when the report is written, independent of any task: the members of the task-record inventory (null: the host or the engine did not report it, e.g. the engine cannot be reached), and for each ImageReference of the bundled allowlist that applies to this client version the id of the local image (null: not present, or the engine cannot be reached).",
+      "type": "object",
+      "required": [
+        "os_id",
+        "os_codename",
+        "architecture",
+        "kernel",
+        "engine_endpoint",
+        "engine_os_type",
+        "engine_operating_system",
+        "engine_version",
+        "images"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "os_id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+            }
+          ]
+        },
+        "os_codename": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+            }
+          ]
+        },
+        "architecture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+            }
+          ]
+        },
+        "kernel": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+            }
+          ]
+        },
+        "engine_endpoint": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+            }
+          ]
+        },
+        "engine_os_type": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+            }
+          ]
+        },
+        "engine_operating_system": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+            }
+          ]
+        },
+        "engine_version": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+            }
+          ]
+        },
+        "images": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "reference",
+              "image_id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "reference": {
+                "$ref": "image-reference.schema.json#/$defs/image_reference"
+              },
+              "image_id": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "client_profile": {
+      "description": "0.12.0 rework (CR-1): the configuration of the profile without secrets: execution_mode, mode_switch, device_policy, gpu_device and cuda_check of client-profile.json (absent file: its defaults); null only when the file exists but could not be read (listed in unreadable).",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "execution_mode",
+            "mode_switch",
+            "device_policy",
+            "gpu_device",
+            "cuda_check"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "execution_mode": {
+              "$ref": "client-profile.schema.json#/properties/execution_mode"
+            },
+            "mode_switch": {
+              "$ref": "client-profile.schema.json#/properties/mode_switch"
+            },
+            "device_policy": {
+              "$ref": "client-profile.schema.json#/properties/device_policy"
+            },
+            "gpu_device": {
+              "$ref": "client-profile.schema.json#/properties/gpu_device"
+            },
+            "cuda_check": {
+              "$ref": "client-profile.schema.json#/properties/cuda_check"
+            }
+          }
+        }
+      ]
+    },
+    "task": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "task-record.schema.json#/$defs/task_full"
+        }
+      ]
+    },
+    "unreadable": {
+      "description": "Members that are null because their record exists but could not be read (LOCAL_STORAGE_FAILED); a null member not listed here had no record.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 3,
+      "items": {
+        "enum": [
+          "bootstrap",
+          "client_profile",
+          "task"
+        ]
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "unreadable": {
+            "contains": {
+              "const": "bootstrap"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "bootstrap": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "unreadable": {
+            "contains": {
+              "const": "client_profile"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "client_profile": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "unreadable": {
+            "contains": {
+              "const": "task"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -27,6 +27,45 @@
       "expected": "valid"
     },
     {
+      "name": "task-not-found",
+      "note": "QA 0.12.0 (sprut-client-linux#33): `task status <id>` with an id that is not the recorded one; exit 2",
+      "output": {
+        "kind": "error",
+        "message": "No task with the given id: the client keeps only the last task of the profile.",
+        "next_action": "Check the id with task list.",
+        "profile": "default",
+        "reason_code": "TASK_NOT_FOUND",
+        "schema_version": 1
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "profile-not-ready",
+      "note": "QA 0.12.0 (sprut-client-linux#33): a task refused by admission before READY; exit 1",
+      "output": {
+        "kind": "error",
+        "message": "The profile is not ready: bootstrap has not ended in READY (the diagnostic smoke test of the profile has not passed or has not run), so tasks and the CPU device are not available.",
+        "next_action": "Run or resume the setup and wait for the READY state.",
+        "profile": "default",
+        "reason_code": "PROFILE_NOT_READY",
+        "schema_version": 1
+      },
+      "expected": "valid"
+    },
+    {
+      "name": "mode-switch-pending",
+      "note": "QA 0.12.0 (TC24): a task refused while the mode switch drains; exit 8",
+      "output": {
+        "kind": "error",
+        "message": "A mode switch is in progress (DRAINING): no new task is accepted until the release of the resources is confirmed.",
+        "next_action": "Wait for the switch to finish (mode show) or switch back to the previous mode.",
+        "profile": "default",
+        "reason_code": "MODE_SWITCH_PENDING",
+        "schema_version": 1
+      },
+      "expected": "valid"
+    },
+    {
       "name": "unregistered-reason-code",
       "output": {
         "kind": "error",

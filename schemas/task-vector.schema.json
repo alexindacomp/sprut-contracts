@@ -1,0 +1,1532 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/task-vector.schema.json",
+  "title": "Client task test vectors",
+  "description": "0.12.0 (sprut-client-linux#33, TC08; docs/client-runtime.md section 2). Format of test-vectors/tasks/cases.json. admission: the facts a client reads before a task (missing fact: the check fails, fail closed) and the outcome of the admission checks of registry/tasks.json in order (reference task_admission): admitted, or refused with the reason code and its exit code; a refused task creates nothing and has no operation. image_check: the image inspect at one checkpoint of a running task (reference task_image_check): continue, or the task ends FAILED with the task's failure_reason_code and the detail, and `cleanup` lists what the task had created and now removes (nothing at before_volume_create: TC08). 0.12.0 rework: stop_request (SEC-1, reference task_stop_action and owner_live: the identity checks before a cross-terminal task stop signals the recorded process), drain (reference drain_verdict: the task part of a drain-gated step, docs/client-runtime.md section 9), drain_deadline (CR-2, reference drain_deadline_passed: the deadline is armed on the driving process's monotonic clock) and mode_switch (CR-2, references mode_drain_status and mode_set_action: mode show and mode set after a restart). 0.12.0 round 3 (sprut-client-windows#35, QA-3): stop_wait (reference task_stop_wait: what a signalling task stop returns after its wait), stop_budget (reference task_stop_budget: the owner's stop path within and over the budget), run_verdict (reference run_verdict) and record_quarantine_name (reference quarantine_name: the name an undecodable task record is moved to); drain cases name their step, give budget_passed and, for an undecodable record, the quarantine facts. 0.12.0 round 4: no_record_cleanup (SEC-14, reference no_record_cleanup: what may be removed while the task record cannot be read, and that the quarantine and the drain go on past everything else), task_run_record (CR-18, reference task_run_record: an admitted task run that finds an undecodable record) and gated_step (SEC-15, CR-21, reference drain_gated_step: the order of a drain-gated step, the profile lock held from the drain check to the end of the step, and what a task run from another terminal gets meanwhile). 0.12.0 round 5: setup_lock (CR-26, reference setup_lock_action: when a setup takes the profile lock, what it does while a task holds it, and that nothing is written before the lock is held).",
+  "type": "object",
+  "required": [
+    "description",
+    "admission",
+    "image_check",
+    "stop_request",
+    "drain",
+    "drain_deadline",
+    "mode_switch",
+    "stop_wait",
+    "stop_budget",
+    "run_verdict",
+    "record_quarantine_name",
+    "no_record_cleanup",
+    "task_run_record",
+    "gated_step",
+    "setup_lock"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "admission": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "task",
+          "facts",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "lock_held": {
+                "type": "boolean"
+              },
+              "execution_mode": {
+                "enum": [
+                  "UNSET",
+                  "SINGLE",
+                  "NODE",
+                  "DRAINING"
+                ]
+              },
+              "bootstrap_state": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+              },
+              "image_allowlisted": {
+                "type": "boolean"
+              },
+              "gpu": {
+                "enum": [
+                  "absent",
+                  "unknown",
+                  "present"
+                ]
+              },
+              "toolkit_installed": {
+                "type": "boolean"
+              },
+              "image_pulled": {
+                "type": "boolean"
+              }
+            }
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "admitted",
+                  "refused"
+                ]
+              },
+              "reason_code": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+              },
+              "exit_code": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "if": {
+              "properties": {
+                "outcome": {
+                  "const": "refused"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "reason_code",
+                "exit_code"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "reason_code"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "exit_code"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "image_check": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "task",
+          "checkpoint",
+          "created",
+          "expected"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "image_matches"
+            ]
+          },
+          {
+            "required": [
+              "recorded_image_id",
+              "local_image_id"
+            ]
+          }
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task": {
+            "type": "string"
+          },
+          "checkpoint": {
+            "enum": [
+              "before_volume_create",
+              "before_container_create",
+              "container_inspect"
+            ]
+          },
+          "created": {
+            "description": "What the task has created so far: volume, and container:<mode> for a container that exists.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^(volume|container:(write|read|cuda))$"
+            }
+          },
+          "image_matches": {
+            "type": "boolean"
+          },
+          "recorded_image_id": {
+            "description": "0.12.0 rework (SEC-5): the image id recorded at the pull (null: none recorded); with local_image_id instead of image_matches. A null recorded id never matches.",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
+              }
+            ]
+          },
+          "local_image_id": {
+            "description": "The Id of the local image the inspect returned (null: no such image).",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
+              }
+            ]
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "continue",
+                  "failed"
+                ]
+              },
+              "reason_code": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+              },
+              "detail": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+              },
+              "cleanup": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^(volume|container:(write|read|cuda))$"
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "reason_code",
+                "detail",
+                "cleanup"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "reason_code"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "detail"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "cleanup"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "stop_request": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "record",
+          "live",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "anyOf": [
+              {
+                "const": "unreadable"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "state",
+                  "pid",
+                  "pid_start",
+                  "boot_id",
+                  "leftovers"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "enum": [
+                      "RUNNING",
+                      "SUCCEEDED",
+                      "FAILED",
+                      "CANCELLED"
+                    ]
+                  },
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "pid_start": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "boot_id": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "elevation-grant.schema.json#/properties/boot_id"
+                      }
+                    ]
+                  },
+                  "leftovers": {
+                    "description": "The record still lists resources that exist.",
+                    "type": "boolean"
+                  }
+                }
+              }
+            ]
+          },
+          "live": {
+            "type": "object",
+            "required": [
+              "boot_id",
+              "self_pid",
+              "process"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "boot_id": {
+                "$ref": "elevation-grant.schema.json#/properties/boot_id"
+              },
+              "self_pid": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "process": {
+                "description": "The live process at the recorded pid (null: none).",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "start_time",
+                      "uid_matches",
+                      "exe_is_sprut",
+                      "holds_profile_lock"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "start_time": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "uid_matches": {
+                        "description": "Linux: the uid of /proc/<pid> (the process's effective uid) equals the caller's uid.",
+                        "type": "boolean"
+                      },
+                      "exe_is_sprut": {
+                        "description": "Linux: /proc/<pid>/exe is the same file as /proc/self/exe.",
+                        "type": "boolean"
+                      },
+                      "holds_profile_lock": {
+                        "description": "The process holds the exclusive lock on the profile's lock file.",
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              },
+              "lock_free": {
+                "type": "boolean"
+              },
+              "lock_holder": {
+                "enum": [
+                  "none",
+                  "task",
+                  "other"
+                ]
+              }
+            }
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "enum": [
+                  "signal",
+                  "clean_up",
+                  "none",
+                  "refused",
+                  "quarantine"
+                ]
+              },
+              "signal": {
+                "const": "SIGUSR1"
+              },
+              "record_state": {
+                "enum": [
+                  "RUNNING",
+                  "SUCCEEDED",
+                  "FAILED",
+                  "CANCELLED"
+                ]
+              },
+              "reason_code": {
+                "type": "string"
+              },
+              "exit_code": {
+                "type": "integer"
+              }
+            }
+          },
+          "quarantine": {
+            "description": "0.12.0 round 3 (windows#35): an undecodable record under the profile lock (reference record_quarantine).",
+            "type": "object",
+            "required": [
+              "owned_left",
+              "moved",
+              "foreign"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "owned_left": {
+                "description": "A resource the cleanup without a readable record may remove (reference no_record_cleanup) could not be removed.",
+                "type": "boolean"
+              },
+              "moved": {
+                "description": "The record was moved aside (or would have been: the move did not fail).",
+                "type": "boolean"
+              },
+              "foreign": {
+                "description": "Another resource with a Sprut task name exists (reference no_record_cleanup): FOREIGN_RESOURCE, not touched.",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "drain": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "step",
+          "record",
+          "budget_passed",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "step": {
+            "description": "The drain-gated step (docs/client-runtime.md section 9).",
+            "enum": [
+              "mode_switch",
+              "install_nvidia_toolkit",
+              "configure_distro",
+              "resize_distro_disk",
+              "unregister_distro",
+              "restart_wsl",
+              "install_wsl",
+              "update_wsl"
+            ]
+          },
+          "record": {
+            "anyOf": [
+              {
+                "enum": [
+                  "absent",
+                  "unreadable"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "state",
+                  "owner_live",
+                  "leftovers",
+                  "leftovers_removed"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "enum": [
+                      "RUNNING",
+                      "SUCCEEDED",
+                      "FAILED",
+                      "CANCELLED"
+                    ]
+                  },
+                  "owner_live": {
+                    "type": "boolean"
+                  },
+                  "leftovers": {
+                    "type": "boolean"
+                  },
+                  "leftovers_removed": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            ]
+          },
+          "quarantine": {
+            "description": "0.12.0 round 3 (windows#35): an undecodable record under the profile lock (reference record_quarantine).",
+            "type": "object",
+            "required": [
+              "owned_left",
+              "moved",
+              "foreign"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "owned_left": {
+                "description": "A resource the cleanup without a readable record may remove (reference no_record_cleanup) could not be removed.",
+                "type": "boolean"
+              },
+              "moved": {
+                "description": "The record was moved aside (or would have been: the move did not fail).",
+                "type": "boolean"
+              },
+              "foreign": {
+                "description": "Another resource with a Sprut task name exists (reference no_record_cleanup): FOREIGN_RESOURCE, not touched.",
+                "type": "boolean"
+              }
+            }
+          },
+          "budget_passed": {
+            "description": "stop_budget_seconds have passed since the stop request (or since the drain began when no task ran).",
+            "type": "boolean"
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "verdict",
+              "stop"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "verdict": {
+                "enum": [
+                  "drained",
+                  "waiting",
+                  "DRAIN_TIMEOUT",
+                  "LOCAL_STORAGE_FAILED"
+                ]
+              },
+              "stop": {
+                "enum": [
+                  "cancel",
+                  "clean_up",
+                  "none"
+                ]
+              },
+              "quarantine": {
+                "enum": [
+                  "kept",
+                  "moved",
+                  "move_failed"
+                ]
+              },
+              "foreign": {
+                "const": "FOREIGN_RESOURCE"
+              },
+              "next_state": {
+                "enum": [
+                  "DRAINING",
+                  "ACTION_REQUIRED"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "drain_deadline": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "deadline_seconds",
+          "monotonic_seconds_since_armed",
+          "wall_seconds_since_started",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deadline_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "monotonic_seconds_since_armed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wall_seconds_since_started": {
+            "type": "integer"
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "passed"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "passed": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "mode_switch": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "command",
+          "profile",
+          "live",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "command": {
+            "enum": [
+              "mode_show",
+              "mode_set"
+            ]
+          },
+          "target": {
+            "enum": [
+              "SINGLE",
+              "NODE"
+            ]
+          },
+          "profile": {
+            "type": "object",
+            "required": [
+              "execution_mode",
+              "mode_switch"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "execution_mode": {
+                "$ref": "client-profile.schema.json#/properties/execution_mode"
+              },
+              "mode_switch": {
+                "$ref": "client-profile.schema.json#/properties/mode_switch"
+              }
+            }
+          },
+          "live": {
+            "type": "object",
+            "required": [
+              "boot_id",
+              "self_pid",
+              "process"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "boot_id": {
+                "$ref": "elevation-grant.schema.json#/properties/boot_id"
+              },
+              "self_pid": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "process": {
+                "description": "The live process at the recorded pid (null: none).",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "start_time",
+                      "uid_matches",
+                      "exe_is_sprut",
+                      "holds_profile_lock"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "start_time": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "uid_matches": {
+                        "description": "Linux: the uid of /proc/<pid> (the process's effective uid) equals the caller's uid.",
+                        "type": "boolean"
+                      },
+                      "exe_is_sprut": {
+                        "description": "Linux: /proc/<pid>/exe is the same file as /proc/self/exe.",
+                        "type": "boolean"
+                      },
+                      "holds_profile_lock": {
+                        "description": "The process holds the exclusive lock on the profile's lock file.",
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              },
+              "lock_free": {
+                "type": "boolean"
+              },
+              "lock_holder": {
+                "enum": [
+                  "none",
+                  "task",
+                  "other"
+                ]
+              }
+            }
+          },
+          "task_stop": {
+            "description": "0.12.0 round 3: the outcome of cancelling the running task within the stop budget (absent: not yet known).",
+            "enum": [
+              "ended",
+              "not_ended"
+            ]
+          },
+          "expected": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "drain_status": {
+                "$ref": "cli-mode.schema.json#/properties/drain_status"
+              },
+              "action": {
+                "enum": [
+                  "take_over",
+                  "new_switch",
+                  "return",
+                  "none",
+                  "set",
+                  "switch",
+                  "stop_task_then_switch",
+                  "refused"
+                ]
+              },
+              "reason_code": {
+                "type": "string"
+              },
+              "exit_code": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "stop_wait": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "state_after_wait",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state_after_wait": {
+            "enum": [
+              "RUNNING",
+              "SUCCEEDED",
+              "FAILED",
+              "CANCELLED"
+            ]
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "action",
+              "exit_code"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "enum": [
+                  "task_status",
+                  "refused"
+                ]
+              },
+              "reason_code": {
+                "type": "string"
+              },
+              "exit_code": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "stop_budget": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "removed_within_budget",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "removed_within_budget": {
+            "type": "boolean"
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "state",
+              "exit_code",
+              "leftovers",
+              "warning"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "const": "CANCELLED"
+              },
+              "exit_code": {
+                "type": "integer",
+                "const": 130
+              },
+              "leftovers": {
+                "enum": [
+                  "none",
+                  "recorded"
+                ]
+              },
+              "warning": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "run_verdict": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "result_observed",
+          "detail",
+          "failure_class",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "result_observed": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure_class": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "verdict"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "verdict": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "record_quarantine_name": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "now",
+          "existing",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "now": {
+            "description": "The clock at the move: RFC 3339 with Z or a UTC offset (the name always uses UTC).",
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+          },
+          "existing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "no_record_cleanup": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "profile",
+          "journal",
+          "resources",
+          "removal_failed",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "profile": {
+            "description": "The profile id of the client (not unique per OS user).",
+            "type": "string"
+          },
+          "journal": {
+            "description": "The diagnostic member of this installation's BootstrapJournal (null: none), or `unreadable` when the journal cannot be read.",
+            "anyOf": [
+              {
+                "const": "unreadable"
+              },
+              {
+                "$ref": "bootstrap-journal.schema.json#/properties/diagnostic"
+              }
+            ]
+          },
+          "resources": {
+            "description": "What the engine has.",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "name",
+                    "id",
+                    "labels",
+                    "image",
+                    "running",
+                    "volumes"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "container"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "labels": {
+                      "description": "The ownership labels of registry/ownership.json by short name (absent: no label).",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "managed": {
+                          "type": "string"
+                        },
+                        "profile": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "pattern": "^sha256:[0-9a-f]{64}$"
+                    },
+                    "running": {
+                      "description": "Not part of the decision.",
+                      "type": "boolean"
+                    },
+                    "volumes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "name",
+                    "labels",
+                    "driver",
+                    "options"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "volume"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "labels": {
+                      "description": "The ownership labels of registry/ownership.json by short name (absent: no label).",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "managed": {
+                          "type": "string"
+                        },
+                        "profile": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "driver": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "removal_failed": {
+            "description": "The engine refuses a removal.",
+            "type": "boolean"
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "remove",
+              "foreign",
+              "quarantine",
+              "drain"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "remove": {
+                "description": "Full container ids, then volume names, in the order of the removal.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "foreign": {
+                "description": "Reported as FOREIGN_RESOURCE in the text output, never touched.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "quarantine": {
+                "enum": [
+                  "kept",
+                  "moved"
+                ]
+              },
+              "drain": {
+                "enum": [
+                  "drained",
+                  "waiting"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "task_run_record": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "quarantine",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quarantine": {
+            "description": "0.12.0 round 3 (windows#35): an undecodable record under the profile lock (reference record_quarantine).",
+            "type": "object",
+            "required": [
+              "owned_left",
+              "moved",
+              "foreign"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "owned_left": {
+                "description": "A resource the cleanup without a readable record may remove (reference no_record_cleanup) could not be removed.",
+                "type": "boolean"
+              },
+              "moved": {
+                "description": "The record was moved aside (or would have been: the move did not fail).",
+                "type": "boolean"
+              },
+              "foreign": {
+                "description": "Another resource with a Sprut task name exists (reference no_record_cleanup): FOREIGN_RESOURCE, not touched.",
+                "type": "boolean"
+              }
+            }
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "enum": [
+                  "proceed",
+                  "refused"
+                ]
+              },
+              "reason_code": {
+                "type": "string"
+              },
+              "exit_code": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "gated_step": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "step",
+          "confirmed",
+          "lock_holder",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "step": {
+            "description": "The drain-gated step (docs/client-runtime.md section 9).",
+            "enum": [
+              "mode_switch",
+              "install_nvidia_toolkit",
+              "configure_distro",
+              "resize_distro_disk",
+              "unregister_distro",
+              "restart_wsl",
+              "install_wsl",
+              "update_wsl"
+            ]
+          },
+          "confirmed": {
+            "description": "The user confirmed the step: the dialog (WSL restart, Desktop), the acknowledgement and plan consent, or the `mode set` command itself.",
+            "type": "boolean"
+          },
+          "lock_holder": {
+            "description": "Who holds the profile lock when the step is due: self is this process (a setup), task a live task, other another command.",
+            "enum": [
+              "none",
+              "self",
+              "task",
+              "other"
+            ]
+          },
+          "task_stop": {
+            "description": "With lock_holder task: the cancel within the one stop budget.",
+            "enum": [
+              "ended",
+              "not_ended"
+            ]
+          },
+          "drain": {
+            "description": "The verdict of drain_verdict under the lock.",
+            "enum": [
+              "drained",
+              "DRAIN_TIMEOUT",
+              "LOCAL_STORAGE_FAILED"
+            ]
+          },
+          "step_succeeds": {
+            "type": "boolean"
+          },
+          "task_run_at": {
+            "description": "A `task run diagnostic` from another terminal while this action runs (`after`: after the last one).",
+            "enum": [
+              "drain_check",
+              "run_step",
+              "after"
+            ]
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "actions",
+              "outcome"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "actions": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "confirm",
+                    "cancel_task",
+                    "take_lock",
+                    "drain_check",
+                    "run_step",
+                    "release_lock"
+                  ]
+                }
+              },
+              "outcome": {
+                "enum": [
+                  "step_done",
+                  "step_failed",
+                  "declined",
+                  "DRAIN_TIMEOUT",
+                  "LOCAL_STORAGE_FAILED",
+                  "PROFILE_LOCKED"
+                ]
+              },
+              "task_run": {
+                "description": "What that task run gets: admitted, or its refusal.",
+                "enum": [
+                  "admitted",
+                  "PROFILE_LOCKED",
+                  "MODE_SWITCH_PENDING"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "setup_lock": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "lock_holder",
+          "steps",
+          "consented",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lock_holder": {
+            "description": "Who holds the profile lock: none, task a live diagnostic or cuda_smoke task of this profile in another process, other anything else (another setup, mode set, a holder that cannot be identified).",
+            "enum": [
+              "none",
+              "task",
+              "other"
+            ]
+          },
+          "steps": {
+            "description": "The steps of the plan; completed: already done, so not run again.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "completed"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "$ref": "installation-plan.schema.json#/$defs/step/properties/kind"
+                },
+                "completed": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "consented": {
+            "description": "The user consents to the plan when asked, with every required licence and acknowledgement (Linux: engine_restart).",
+            "type": "boolean"
+          },
+          "task_stop": {
+            "description": "With lock_holder task: whether the cancelled task ended and the lock was free within the one stop budget.",
+            "enum": [
+              "ended",
+              "not_ended"
+            ]
+          },
+          "plan_unchanged": {
+            "description": "The plan computed again under the lock has the plan_id of the consent.",
+            "type": "boolean"
+          },
+          "expected": {
+            "type": "object",
+            "required": [
+              "actions",
+              "outcome"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "actions": {
+                "description": "write_records: from here on the setup writes the BootstrapJournal and OperationEvents.",
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "take_lock",
+                    "write_records",
+                    "plan",
+                    "consent",
+                    "cancel_task",
+                    "recheck_plan"
+                  ]
+                }
+              },
+              "outcome": {
+                "enum": [
+                  "continue",
+                  "declined",
+                  "refused",
+                  "PLAN_STALE"
+                ]
+              },
+              "reason_code": {
+                "enum": [
+                  "PROFILE_LOCKED",
+                  "DRAIN_TIMEOUT"
+                ]
+              },
+              "exit_code": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

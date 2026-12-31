@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cli-task.schema.json",
+  "title": "sprut CLI result: task list, status, logs, result",
+  "description": "0.12.0 (sprut-client-linux#33, CF26; docs/client-runtime.md section 3). The one result object of `sprut task list --json` (task_list: the last task of the profile, or none), `task status` (task_status: the summary, or null when no task has run), `task logs` (task_logs: the full view with the runs and the inventory) and `task run`/`task result` (task_result: the full view). `task stop` prints task_status. An unknown task id is TASK_NOT_FOUND (exit 2, schemas/cli-error.schema.json). The format is closed.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "profile"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "task_list",
+        "task_status",
+        "task_logs",
+        "task_result"
+      ]
+    },
+    "profile": {
+      "$ref": "cli-host-probe.schema.json#/$defs/profile"
+    },
+    "tasks": {
+      "type": "array",
+      "maxItems": 1,
+      "items": {
+        "$ref": "task-record.schema.json#/$defs/task_summary"
+      }
+    },
+    "task": {}
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "task_list"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "tasks"
+        ],
+        "not": {
+          "required": [
+            "task"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "task"
+        ],
+        "not": {
+          "required": [
+            "tasks"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "task_status"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "task-record.schema.json#/$defs/task_summary"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "task_logs"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "task-record.schema.json#/$defs/task_full"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "task_result"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "task": {
+            "$ref": "task-record.schema.json#/$defs/task_full"
+          }
+        }
+      }
+    }
+  ]
+}

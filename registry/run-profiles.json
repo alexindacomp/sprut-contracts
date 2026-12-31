@@ -13,6 +13,10 @@
      "description": "The nonce of one smoke test: 32 bytes from a cryptographic random source as 64 lowercase hex digits (docs/diagnostic-protocol.md section 3). Not a secret."},
     {"name": "container_name", "pattern": "^sprut-diag-[0-9a-f]{32}-(write|read)$",
      "description": "Name of a diagnostic container (0.5.0, mandatory): sprut-diag-, the 32 hex digits of the state volume of this smoke test, - and the mode of the run (the first argument after the image). Recorded in the BootstrapJournal before the create, so a crash never leaves an unknown container (docs/diagnostic-protocol.md section 3)."},
+    {"name": "gpus", "pattern": "^(device=GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|all)$",
+     "description": "0.12.0 (sprut-contracts#16): the one GPU of a CUDA smoke run (docker run --gpus device=<uuid>; Engine API HostConfig.DeviceRequests = [{Driver: \"\", Count: 0, DeviceIDs: [<uuid>], Capabilities: [[\"gpu\"]], Options: {}}]). The uuid is the GPU's NVIDIA UUID as nvidia-smi --query-gpu=uuid prints it (GPU- and lowercase hex), the gpu_device of the ClientProfile (docs/client-runtime.md section 4). Never an index, never a MIG device. 0.12.0 rework (CR-4): `all` only in the provisional WSL2 variant of docs/diagnostic-protocol.md section 7.2 (the Windows client's Sprut WSL2 distribution while nvidia-smi there lists exactly one GPU; HostConfig.DeviceRequests = [{Driver: \"\", Count: -1, DeviceIDs: null, Capabilities: [[\"gpu\"]], Options: {}}]); on Linux `all` is refused (the container inspect expects the request by UUID)."},
+    {"name": "cuda_container_name", "pattern": "^sprut-diag-[0-9a-f]{32}-cuda$",
+     "description": "0.12.0 (sprut-contracts#16): name of a CUDA smoke container: sprut-diag-, the 32 hex digits of its state volume and -cuda (the mode of the run). Recorded before the create like container_name (docs/diagnostic-protocol.md section 7)."},
     {"name": "label", "pattern": "^[A-Za-z0-9._/:@+-]{1,1024}=[A-Za-z0-9._/:=@+-]{1,1024}$",
      "description": "One label as key=value: the ownership labels of registry/ownership.json and accepted caller labels, in its charset."}
   ],
@@ -57,6 +61,48 @@
         "uk": "Diagnostic-контейнер smoke test (CF16), протокол docs/diagnostic-protocol.md: без завантаження образу, без мережі, без capabilities, без підвищення привілеїв, з кореневою ФС лише для читання, від користувача 65532:65532, з обмеженням кількості процесів, пам’яті (без swap) і CPU, без core-файлів, не більше 1024 відкритих файлів, з журналом json-file, обов’язковим ім’ям і єдиним томом — власним іменованим томом Sprut для стану. Після образу йдуть лише аргументи прогону (write <nonce> або read). Контейнер видаляється після кожного запуску — також у разі помилки, тайм-ауту й скасування."
       },
       "note": "SEC-15, CR-57, CR-76; fixed in 0.5.0 with the diagnostic image protocol (sprut-contracts#4). 0.6.0 (SR-9, sprut-contracts#13): --log-opt max-size=4m and max-file=1, so the log keeps the whole output of a conforming run (docs/diagnostic-protocol.md section 2.2); --detach of other_options is only for docker run, the docker create form omits it. --runtime runc is explicit, so a daemon default-runtime (for example nvidia, set by the NVIDIA Container Toolkit) never applies to the diagnostic container. 0.7.0 (sprut-contracts#15 CR-1): --shm-size 64m (Engine API HostConfig.ShmSize = 67108864) is explicit too, so a daemon default-shm-size never applies. 0.9.0 (sprut-contracts#18): --cgroupns private (Engine API HostConfig.CgroupnsMode = private) is explicit too, so neither the daemon's default-cgroupns-mode nor the cgroup version decides it. limits fix pids_limit, memory_limit (also the --memory-swap value) and cpus; state_mount and container_name are run parameters (new per smoke test and run), not limits. The container name ends with the volume's 32 hex digits and the run's mode. --ulimit core=0 and nofile=1024: Engine API HostConfig.Resources.Ulimits = [{Name: core, Soft: 0, Hard: 0}, {Name: nofile, Soft: 1024, Hard: 1024}]. The option set is closed and every option group occurs exactly once. After the image reference exactly one of `arguments` follows; with the Engine API Config carries Image, Labels, User = 65532:65532, StopSignal = SIGTERM and Cmd = the arguments, and nothing else (no Entrypoint, Env, WorkingDir, Volumes, ExposedPorts, Healthcheck)."
+    },
+    {
+      "id": "cuda_smoke",
+      "status": "normative",
+      "docker_run_options": [
+        ["--pull=never"],
+        ["--network", "none"],
+        ["--cap-drop", "ALL"],
+        ["--security-opt", "no-new-privileges"],
+        ["--read-only"],
+        ["--user", "65532:65532"],
+        ["--pids-limit", "{pids_limit}"],
+        ["--memory", "{memory_limit}"],
+        ["--memory-swap", "{memory_limit}"],
+        ["--cpus", "{cpus}"],
+        ["--stop-signal", "SIGTERM"],
+        ["--runtime", "runc"],
+        ["--shm-size", "64m"],
+        ["--cgroupns", "private"],
+        ["--log-driver", "json-file"],
+        ["--log-opt", "max-size=4m"],
+        ["--log-opt", "max-file=1"],
+        ["--ulimit", "core=0"],
+        ["--ulimit", "nofile=1024"],
+        ["--gpus", "{gpus}"],
+        ["--mount", "{state_mount}"],
+        ["--name", "{cuda_container_name}"]
+      ],
+      "other_options": [
+        ["--detach"],
+        ["--label", "{label}"]
+      ],
+      "arguments": [["cuda", "{nonce}"]],
+      "run_parameters": ["gpus", "state_mount", "cuda_container_name"],
+      "limits": {"pids_limit": "256", "memory_limit": "4g", "cpus": "2"},
+      "removal": "always",
+      "description": {
+        "ru": "Контейнер CUDA smoke (CF31, TC19, TC22), протокол docs/diagnostic-protocol.md, раздел 7: те же ограничения, что у diagnostic (без загрузки образа, без сети, без capabilities, без повышения привилегий, корневая ФС только для чтения, пользователь 65532:65532, журнал json-file, обязательное имя, единственный том — собственный том Sprut), плюс ровно одна выбранная GPU по UUID (--gpus device=<uuid>) через обычный runtime runc и hook NVIDIA Container Toolkit; лимиты 256 процессов, 4 ГиБ памяти без swap, 2 CPU. После образа идут только аргументы cuda <nonce>. Контейнер удаляется после каждого запуска — также при ошибке, таймауте и отмене.",
+        "en": "The CUDA smoke container (CF31, TC19, TC22), protocol docs/diagnostic-protocol.md section 7: the restrictions of the diagnostic profile (no image pull, no network, no capabilities, no privilege escalation, a read-only root filesystem, user 65532:65532, the json-file log, a mandatory name, a single mount: the Sprut-owned state volume) plus exactly one chosen GPU by its UUID (--gpus device=<uuid>) through the plain runc runtime and the NVIDIA Container Toolkit hook; limits of 256 processes, 4 GiB of memory without swap and 2 CPUs. Only the arguments cuda <nonce> follow the image reference. The container is removed after every run, also after a failure, a timeout and a cancellation.",
+        "uk": "Контейнер CUDA smoke (CF31, TC19, TC22), протокол docs/diagnostic-protocol.md, розділ 7: ті самі обмеження, що в diagnostic (без завантаження образу, без мережі, без capabilities, без підвищення привілеїв, коренева ФС лише для читання, користувач 65532:65532, журнал json-file, обов’язкове ім’я, єдиний том — власний том Sprut), плюс рівно одна вибрана GPU за UUID (--gpus device=<uuid>) через звичайний runtime runc і hook NVIDIA Container Toolkit; ліміти 256 процесів, 4 ГіБ пам’яті без swap, 2 CPU. Після образу йдуть лише аргументи cuda <nonce>. Контейнер видаляється після кожного запуску — також у разі помилки, тайм-ауту й скасування."
+      },
+      "note": "0.12.0 (sprut-contracts#16, owner decision 2026-12-15: full GPU scope in S-1). Runtime: --runtime runc stays explicit (as in the diagnostic profile, so a daemon default-runtime nvidia never applies) and the GPU comes from --gpus, which dockerd serves by adding the NVIDIA Container Toolkit's prestart hook under runc and passing the selection to it as NVIDIA_VISIBLE_DEVICES in the OCI process environment; --runtime nvidia is not used. 0.12.0 rework (SEC-4, CR-10): an NVIDIA_* variable in the image's Config.Env could take part in that selection or widen the driver capabilities, so the cuda_smoke image sets none (image_config_invalid at the image inspect). One GPU per run, by UUID on Linux (the provisional WSL2 variant: --gpus all while exactly one GPU is listed, docs/diagnostic-protocol.md section 7.2): CF31 qualifies a GPU, the cuda policy uses the chosen verified GPU, a rank keeps the whole model on one device, and --gpus all would qualify an unknown set and hide which device failed. HostConfig.DeviceRequests is the only field that differs from the diagnostic container besides the limits (container inspect: exactly one request with DeviceIDs [<uuid>], Capabilities [[gpu]], Driver empty, Count 0, no Options); HostConfig.Devices stays empty (the hook adds the device nodes at start). Limits: the CUDA context and the PyTorch CUDA libraries need about 2 GiB of host memory, so 4g; PyTorch and the CUDA driver start helper threads, which count against --pids-limit, so 256; cpus 2. The state volume is the image's only writable directory (cache and temporary files of the CUDA stack). The image is the cuda_smoke purpose of the sprut-worker image family; no entry is allowlisted in 0.12.0, so every CUDA smoke run is refused with IMAGE_NOT_ALLOWED (fail closed) until sprut-worker publishes one."
     },
     {
       "id": "worker",

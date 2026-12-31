@@ -23,8 +23,8 @@
         "repository": {"$ref": "#/$defs/repository"},
         "digest": {"$ref": "#/$defs/image_digest"},
         "purpose": {
-          "description": "diagnostic: smoke-test / doctor container; worker: training and task worker; inference: local generation backend.",
-          "enum": ["diagnostic", "worker", "inference"]
+          "description": "diagnostic: smoke-test / doctor container; cuda_smoke (0.12.0, sprut-contracts#16): the CUDA smoke container that qualifies one GPU (docs/diagnostic-protocol.md section 7); worker: training and task worker; inference: local generation backend.",
+          "enum": ["diagnostic", "cuda_smoke", "worker", "inference"]
         },
         "platform": {
           "description": "Container platform of the image. Only linux/amd64 is supported (spec 2).",

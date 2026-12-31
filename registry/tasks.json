@@ -1,0 +1,23 @@
+{
+  "kind": "client_tasks",
+  "schema_version": 1,
+  "tasks": [
+    {"id": "diagnostic", "operation": "diagnostic_task", "purpose": "diagnostic", "protocol": "registry/diagnostic-protocol.json", "runs": ["write", "read"], "failure_reason_code": "SMOKE_TEST_FAILED", "device": "none", "description": {"ru": "Диагностический прогон профиля вне bootstrap: обе проверки диагностического протокола на новом томе состояния; не меняет состояние bootstrap.", "en": "A diagnostic run of the profile outside bootstrap: both runs of the diagnostic protocol on a new state volume; it does not change the bootstrap state.", "uk": "Діагностичний прогін профілю поза bootstrap: обидва прогони діагностичного протоколу на новому томі стану; не змінює стан bootstrap."}},
+    {"id": "cuda_smoke", "operation": "cuda_smoke_task", "purpose": "cuda_smoke", "protocol": "registry/cuda-smoke-protocol.json", "runs": ["cuda"], "failure_reason_code": "CUDA_UNAVAILABLE", "device": "cuda", "description": {"ru": "CUDA smoke-тест выбранной GPU (протокол раздела 7): его итог записывается в ClientProfile.cuda_check и квалифицирует GPU для политики устройств.", "en": "CUDA smoke test of the chosen GPU (the protocol of section 7): its outcome is recorded in ClientProfile.cuda_check and qualifies the GPU for the device policy.", "uk": "CUDA smoke-тест вибраної GPU (протокол розділу 7): його підсумок записується в ClientProfile.cuda_check і кваліфікує GPU для політики пристроїв."}}
+  ],
+  "admission": [
+    {"check": "profile_lock_free", "reason_code": "PROFILE_LOCKED", "tasks": ["diagnostic", "cuda_smoke"]},
+    {"check": "mode_not_draining", "reason_code": "MODE_SWITCH_PENDING", "tasks": ["diagnostic", "cuda_smoke"]},
+    {"check": "profile_ready", "reason_code": "PROFILE_NOT_READY", "tasks": ["diagnostic", "cuda_smoke"]},
+    {"check": "image_allowlisted", "reason_code": "IMAGE_NOT_ALLOWED", "tasks": ["diagnostic", "cuda_smoke"]},
+    {"check": "gpu_present", "reason_code": "DEVICE_UNAVAILABLE", "tasks": ["cuda_smoke"]},
+    {"check": "toolkit_installed", "reason_code": "CUDA_UNAVAILABLE", "tasks": ["cuda_smoke"]},
+    {"check": "image_pulled", "reason_code": "CUDA_UNAVAILABLE", "tasks": ["cuda_smoke"]}
+  ],
+  "image_check": {"checkpoints": ["before_volume_create", "before_container_create", "container_inspect"], "detail_before_create": "image_config_invalid", "detail_after_create": "container_config_mismatch"},
+  "limits": {"stop_budget_seconds": 90, "stop_timeout_seconds": 10, "stop_wait_seconds": 30, "container_remove_timeout_seconds": 30, "volume_remove_timeout_seconds": 30, "stop_request_wait_seconds": 90, "mode_drain_timeout_seconds": 600, "mode_drain_timeout_max_seconds": 86400},
+  "record_file": "task-record.json",
+  "profile_file": "client-profile.json",
+  "report_file_pattern": "^sprut-diag-[0-9a-f]{32}\\.json$",
+  "record_quarantine_pattern": "^task-record\\.corrupt-[0-9]{8}T[0-9]{6}Z(-[1-9])?\\.json$"
+}

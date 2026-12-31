@@ -459,6 +459,52 @@
         {"from": "RUNNING", "to": "ABORTING", "note": "FAILED (e.g. COLLECTIVE_TIMEOUT, PEER_UNREACHABLE), run deadline, lost node, a member's superseded network plan or an operator cancel (OPERATOR_CANCELLED)"},
         {"from": "ABORTING", "to": "ABORTED", "note": "every member reported ABORTED, or the abort deadline passed"}
       ]
+    },
+    {
+      "id": "execution_mode",
+      "kind": "lifecycle",
+      "title": "Execution mode of the client profile: single (local) or node (network member), chosen by the user (TC23-TC25)",
+      "spec_refs": ["TC23", "TC24", "TC25", "CF42", "CF43", "SPRUT-CLIENT-SPECIFICATION 7.1", "sprut-contracts docs/client-runtime.md section 5"],
+      "semantics": {
+        "ru": "Режим профиля хранится в ClientProfile (execution_mode, mode_switch) и переживает перезапуск. UNSET (начальное) — режим не выбран: режима по умолчанию нет, регистрации в сети нет (node join отклоняется с NODE_MODE_REQUIRED); bootstrap от режима не зависит и не требует CA, кошелька или SYS. SINGLE и NODE выбираются только явной командой пользователя (mode set). Переключение между ними всегда проходит через DRAINING: новые задачи не принимаются (MODE_SWITCH_PENDING), задачи текущего режима завершаются или отменяются, в режиме node узел уходит в OFFLINE (drain), затем освобождение подтверждается охранником и режим меняется. Если освобождение не подтверждено к сроку, операция mode_switch завершается FAILED с DRAIN_TIMEOUT, а режим остаётся DRAINING (CF43) до повтора или возврата к исходному режиму. После перезапуска процесса в DRAINING клиент заново проверяет фактическое освобождение.",
+        "en": "The mode of the profile is kept in the ClientProfile (execution_mode, mode_switch) and survives restarts. UNSET (initial): no mode chosen; there is no default mode and nothing is registered with the network (node join is refused with NODE_MODE_REQUIRED); bootstrap does not depend on the mode and needs no CA, wallet or SYS. SINGLE and NODE are entered only by an explicit user command (mode set). A switch between them always goes through DRAINING: no new task is accepted (MODE_SWITCH_PENDING), the tasks of the current mode end or are cancelled, in node mode the node drains to OFFLINE, then the guard confirms the release and the mode changes. When the release is not confirmed by the deadline, the mode_switch operation ends FAILED with DRAIN_TIMEOUT and the mode stays DRAINING (CF43) until a retry or a return to the source mode. After a process restart in DRAINING the client re-checks the actual release.",
+        "uk": "Режим профілю зберігається в ClientProfile (execution_mode, mode_switch) і переживає перезапуск. UNSET (початковий) — режим не вибрано: режиму за замовчуванням немає, реєстрації в мережі немає (node join відхиляється з NODE_MODE_REQUIRED); bootstrap від режиму не залежить і не потребує CA, гаманця чи SYS. SINGLE і NODE вибираються лише явною командою користувача (mode set). Перемикання між ними завжди проходить через DRAINING: нові задачі не приймаються (MODE_SWITCH_PENDING), задачі поточного режиму завершуються або скасовуються, у режимі node вузол переходить в OFFLINE (drain), потім охоронець підтверджує звільнення і режим змінюється. Якщо звільнення не підтверджено до строку, операція mode_switch завершується FAILED з DRAIN_TIMEOUT, а режим лишається DRAINING (CF43) до повтору або повернення до вихідного режиму. Після перезапуску процесу в DRAINING клієнт заново перевіряє фактичне звільнення."
+      },
+      "decisions": [
+        {"ref": "sprut-contracts 0.12.0 TC23-TC25", "date": "2026-12-18", "decided_by": "orchestrator", "text": "Execution mode is its own persisted machine (UNSET, SINGLE, NODE, DRAINING) in the ClientProfile; the drain itself runs as the mode_switch operation on the generic task machine. No direct SINGLE<->NODE edge. A return from DRAINING to the source mode needs no release confirmation (the source mode's resources were never handed over). The drain deadline default (600 s) is provisional."}
+      ],
+      "initial": "UNSET",
+      "terminal": ["SINGLE", "NODE"],
+      "waiting": ["DRAINING"],
+      "guard_context": [
+        {"name": "switch_from", "description": {"ru": "Режим до входа в DRAINING (SINGLE или NODE), из ClientProfile.mode_switch.from.", "en": "The mode before DRAINING was entered (SINGLE or NODE), from ClientProfile.mode_switch.from.", "uk": "Режим до входу в DRAINING (SINGLE або NODE), з ClientProfile.mode_switch.from."}},
+        {"name": "switch_to", "description": {"ru": "Состояние, в которое выполняется переход: запрошенный режим или switch_from при возврате.", "en": "The state the transition enters: the requested mode, or switch_from for a return.", "uk": "Стан, у який виконується перехід: запитаний режим або switch_from під час повернення."}},
+        {"name": "accepting_jobs", "description": {"ru": "Клиент ещё принимает новые задачи или задания сети (true/false).", "en": "The client still accepts new tasks or network jobs (true/false).", "uk": "Клієнт ще приймає нові задачі або завдання мережі (true/false)."}},
+        {"name": "running_tasks", "description": {"ru": "Число задач профиля в состоянии RUNNING, проверенное заново (запись задачи, владелец блокировки и контейнеры по меткам).", "en": "Number of tasks of the profile in RUNNING, re-checked (the task record, the lock holder and the containers by label).", "uk": "Кількість задач профілю в стані RUNNING, перевірена заново (запис задачі, власник блокування й контейнери за мітками)."}},
+        {"name": "node_status", "description": {"ru": "Состояние машины node_status этого узла; OFFLINE, если узел не присоединялся.", "en": "State of this node's node_status machine; OFFLINE when the node never joined.", "uk": "Стан машини node_status цього вузла; OFFLINE, якщо вузол не приєднувався."}},
+        {"name": "drain_deadline_passed", "description": {"ru": "Срок drain (tasks.json limits.mode_drain_timeout_seconds или значение пользователя) истёк по монотонным часам.", "en": "The drain deadline (tasks.json limits.mode_drain_timeout_seconds or the user's value) has passed on the monotonic clock.", "uk": "Строк drain (tasks.json limits.mode_drain_timeout_seconds або значення користувача) минув за монотонним годинником."}}
+      ],
+      "guard_predicates": [
+        {"id": "mode_release_confirmed", "reads": ["switch_from", "switch_to", "accepting_jobs", "running_tasks", "node_status", "drain_deadline_passed"], "requires_consent": false, "fails_with": ["MODE_SWITCH_PENDING", "DRAIN_TIMEOUT"], "description": {"ru": "Возврат к исходному режиму (switch_to = switch_from) разрешён всегда. Иначе освобождение подтверждено: accepting_jobs = false, running_tasks = 0 и, если switch_from = NODE, node_status = OFFLINE. Если не подтверждено: DRAIN_TIMEOUT при истёкшем сроке, иначе MODE_SWITCH_PENDING. Отсутствующие данные — не подтверждено.", "en": "A return to the source mode (switch_to = switch_from) is always allowed. Otherwise the release is confirmed: accepting_jobs = false, running_tasks = 0 and, when switch_from = NODE, node_status = OFFLINE. If it is not confirmed: DRAIN_TIMEOUT when the deadline has passed, otherwise MODE_SWITCH_PENDING. Missing inputs: not confirmed.", "uk": "Повернення до вихідного режиму (switch_to = switch_from) дозволене завжди. Інакше звільнення підтверджено: accepting_jobs = false, running_tasks = 0 і, якщо switch_from = NODE, node_status = OFFLINE. Якщо не підтверджено: DRAIN_TIMEOUT після строку, інакше MODE_SWITCH_PENDING. Відсутні дані — не підтверджено."}}
+      ],
+      "guards": [
+        {"from": "DRAINING", "to": "SINGLE", "checks": ["mode_release_confirmed"], "on_reject": {"MODE_SWITCH_PENDING": {"stay": true, "event": "state"}, "DRAIN_TIMEOUT": {"stay": true, "event": "error"}}},
+        {"from": "DRAINING", "to": "NODE", "checks": ["mode_release_confirmed"], "on_reject": {"MODE_SWITCH_PENDING": {"stay": true, "event": "state"}, "DRAIN_TIMEOUT": {"stay": true, "event": "error"}}}
+      ],
+      "states": [
+        {"name": "UNSET", "description": {"ru": "Режим не выбран; регистрации в сети нет.", "en": "No mode chosen; nothing is registered with the network.", "uk": "Режим не вибрано; реєстрації в мережі немає."}},
+        {"name": "SINGLE", "description": {"ru": "Локальный режим: задачи только на этом компьютере, без сети.", "en": "Local mode: tasks only on this computer, no network.", "uk": "Локальний режим: задачі лише на цьому комп’ютері, без мережі."}},
+        {"name": "NODE", "description": {"ru": "Режим узла сети: после явного node join компьютер может принимать задания сети.", "en": "Network node mode: after an explicit node join the computer may accept network jobs.", "uk": "Режим вузла мережі: після явного node join комп’ютер може приймати завдання мережі."}},
+        {"name": "DRAINING", "description": {"ru": "Идёт переключение режима: новые задачи не принимаются, ждём подтверждения освобождения ресурсов.", "en": "A mode switch is in progress: no new task is accepted; waiting for the release of the resources to be confirmed.", "uk": "Триває перемикання режиму: нові задачі не приймаються, чекаємо підтвердження звільнення ресурсів."}}
+      ],
+      "transitions": [
+        {"from": "UNSET", "to": "SINGLE"},
+        {"from": "UNSET", "to": "NODE"},
+        {"from": "SINGLE", "to": "DRAINING"},
+        {"from": "NODE", "to": "DRAINING"},
+        {"from": "DRAINING", "to": "SINGLE"},
+        {"from": "DRAINING", "to": "NODE"}
+      ]
     }
   ],
   "operation_kinds": [
@@ -470,6 +516,8 @@
     {"kind": "image_update", "machine": "task", "description": {"ru": "Обновление worker-образа по доверенному digest.", "en": "Worker image update to a trusted digest.", "uk": "Оновлення worker-образу за довіреним digest."}},
     {"kind": "diag_export", "machine": "task", "description": {"ru": "Экспорт диагностического архива.", "en": "Diagnostics archive export.", "uk": "Експорт діагностичного архіву."}},
     {"kind": "train_run", "machine": "task", "description": {"ru": "Задача обучения (с S0).", "en": "Training run (from S0).", "uk": "Завдання навчання (з S0)."}},
-    {"kind": "mode_switch", "machine": "task", "description": {"ru": "Переключение режима single/node с drain.", "en": "Switching between single and node mode with drain.", "uk": "Перемикання режиму single/node з drain."}}
+    {"kind": "mode_switch", "machine": "task", "description": {"ru": "Переключение режима single/node с drain.", "en": "Switching between single and node mode with drain.", "uk": "Перемикання режиму single/node з drain."}},
+    {"kind": "diagnostic_task", "machine": "task", "description": {"ru": "Диагностическая задача профиля (task run diagnostic): прогон диагностического образа вне bootstrap.", "en": "Diagnostic task of the profile (task run diagnostic): a run of the diagnostic image outside bootstrap.", "uk": "Діагностична задача профілю (task run diagnostic): прогін діагностичного образу поза bootstrap."}},
+    {"kind": "cuda_smoke_task", "machine": "task", "description": {"ru": "CUDA smoke-тест выбранной GPU (task run cuda_smoke): квалификация GPU для политики устройств.", "en": "CUDA smoke test of the chosen GPU (task run cuda_smoke): qualifies the GPU for the device policy.", "uk": "CUDA smoke-тест вибраної GPU (task run cuda_smoke): кваліфікація GPU для політики пристроїв."}}
   ]
 }

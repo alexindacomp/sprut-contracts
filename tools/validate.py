@@ -56,6 +56,13 @@ Checks:
     the tensor schema and first message, the status table and operation
     sequence, the smoke result, the latency series, the coordinator's
     attempt model and the agent's attempt actions.
+  * (0.12.0) the CUDA smoke protocol (docs/diagnostic-protocol.md section 7)
+    against the cuda_smoke run profile and the diagnostic protocol, its run
+    verdict and check product; the client tasks (registry/tasks.json:
+    admission, the TC08 image check, the CF26 stop budget); the CUDA status
+    and device choice; the execution_mode machine and its guard; the task
+    record, task CLI views, diagnostics report, ClientProfile, device and
+    mode CLI results; no user content in node messages (TC25).
 
 Exits 0 when everything passes, 1 otherwise. Every failure is printed as
 "FAIL <file>: <message>".
@@ -65,8 +72,10 @@ from __future__ import annotations
 import base64
 import concurrent.futures
 import copy
+import datetime
 import hashlib
 import hmac
+import fnmatch
 import ipaddress
 import json
 import math
@@ -138,6 +147,14 @@ P_AGENT_COMMAND_VECTORS = "test-vectors/node-registry/agent-commands.json"
 P_PROFILE_STAT_VECTORS = "test-vectors/task-profiles/statistics.json"
 P_FRESHNESS_VECTORS = "test-vectors/task-profiles/freshness.json"
 P_DEVICE_VECTORS = "test-vectors/task-profiles/device-selection.json"
+# 0.12.0 (sprut-contracts#16, sprut-client-linux#33): the GPU smoke, client tasks, device policy and execution modes
+P_CUDA_SMOKE_PROTOCOL = "registry/cuda-smoke-protocol.json"
+P_CUDA_SMOKE_RESULT_SCHEMA = "schemas/cuda-smoke-result.schema.json"
+P_CUDA_SMOKE_VECTORS = "test-vectors/cuda-smoke-runs/cases.json"
+P_TASKS = "registry/tasks.json"
+P_TASK_VECTORS = "test-vectors/tasks/cases.json"
+P_CLIENT_DEVICE_VECTORS = "test-vectors/task-profiles/client-device-choice.json"
+SPEC_GPU_UUID_PATTERN = "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 P_PROFILE_TASK_HASH_VECTOR = "test-vectors/canonical-json/object-hash-profile-task.json"
 P_REQUEST_LIMIT_VECTORS = "test-vectors/node-registry/request-limits.json"
 # Files parsed under the hashing restrictions of docs/canonical-json.md section 3 (hashed or
@@ -188,6 +205,9 @@ CONTRACT_REASON_CODES_0_10 = ["NETWORK_PLAN_INVALID", "ATTEMPT_PLAN_INVALID", "R
 CONTRACT_REASON_CODES_0_11 = ["PEER_AUTH_FAILED", "WSL_MIRRORED_UNSUPPORTED",
                               # Part 2 (#24 item 10): an attempt cancelled by the operator
                               "OPERATOR_CANCELLED"]
+# sprut-contracts 0.12.0 (sprut-client-linux#33, TC23-TC25): a task before READY, an unknown task id, an action that
+# needs node mode, and a task or job while the mode switch drains.
+CONTRACT_REASON_CODES_0_12 = ["PROFILE_NOT_READY", "TASK_NOT_FOUND", "NODE_MODE_REQUIRED", "MODE_SWITCH_PENDING"]
 RAW_INVISIBLE = re.compile("[\u0000-\u001f\u007f-\u009f​-‏ -‮⁦-⁩﻿]")
 # Plan and ownership rules that --self-test switches off to prove the vectors notice.
 RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_replaced": True,
@@ -213,7 +233,27 @@ RULE_SWITCHES = {"unregister_pairing": True, "docker_access": True, "wslconfig_r
                  "diagnostic_logs_checked": True, "diagnostic_single_line": True,
                  "diagnostic_version_checked": True,
                  # 0.5.0 rework round 1
-                 "diagnostic_name_bound": True, "diagnostic_running_after_stop": True,
+                 "diagnostic_name_bound": True, "cuda_smoke_name_bound": True, "task_image_checked_before_volume": True, "task_race_cleans_up": True,
+                 "cuda_check_bound": True, "task_detail_bound": True, "cli_device_choice_bound": True, "mode_return_without_release": True, "mode_node_drained": True, "cuda_smoke_device_requests_checked": True, "cuda_smoke_start_refused_checked": True,
+                 "cuda_smoke_device_checked": True, "diagnostic_running_after_stop": True,
+                 # 0.12.0 rework round 1 (CR-1..CR-4, SEC-1, SEC-2, SEC-4, SEC-5)
+                 "codeowners_cover_registry": True, "cuda_gpu_listed": True, "cuda_driver_bound": True,
+                 "cuda_wsl2_single_gpu": True, "cuda_smoke_nvidia_env_refused": True, "task_null_image_id_never_matches": True,
+                 "task_stop_identity_checked": True, "mode_drain_owner_checked": True, "mode_deadline_re_armed": True,
+                 # 0.12.0 round 3 (windows#35, QA-1..QA-4, CR-15)
+                 "drain_quarantines_unreadable_record": True, "drain_cancels_running_task": True,
+                 "quarantine_after_cleanup": True, "quarantine_name_utc": True, "quarantine_never_overwrites": True,
+                 "task_stop_overrun_cancelled": True, "task_run_incomplete": True, "task_verdict_bound": True,
+                 "cuda_check_effective_gpu": True, "mode_orphan_return_exit_0": True,
+                 "mode_task_overrun_drain_timeout": True, "diag_export_path_bound": True,
+                 "wsl_restart_drain_timeout": True,
+                 # 0.12.0 round 4 (SEC-14, SEC-15, CR-18, CR-21)
+                 "no_record_cleanup_recorded_only": True, "drain_lock_held_to_step_end": True,
+                 "confirm_before_cancel": True, "wsl_confirmation_before_drain": True,
+                 "task_run_refused_without_quarantine": True,
+                 # 0.12.0 round 5 (CR-26)
+                 "setup_cancel_needs_gated_step": True, "setup_cancel_after_consent": True,
+                 "setup_records_after_lock": True,
                  "diagnostic_image_checked": True, "diagnostic_identity_checked": True,
                  "diagnostic_isolation_checked": True, "diagnostic_limits_checked": True,
                  # 0.6.0
@@ -383,7 +423,16 @@ SPEC_DIAGNOSTIC_ARGUMENTS = [["write", "{nonce}"], ["read"]]
 SPEC_DIAGNOSTIC_RUN_PARAMETERS = ["state_mount", "container_name"]
 SPEC_DIAGNOSTIC_LIMITS = {"pids_limit": "64", "memory_limit": "256m", "cpus": "1"}
 SPEC_DIAGNOSTIC_OTHER_OPTIONS = [["--detach"], ["--label", "{label}"]]
-SPEC_RUN_PROFILES = {"diagnostic": "normative", "worker": "to_be_defined", "inference": "to_be_defined"}
+SPEC_RUN_PROFILES = {"diagnostic": "normative", "cuda_smoke": "normative", "worker": "to_be_defined",
+                     "inference": "to_be_defined"}
+# 0.12.0 (sprut-contracts#16, CF31, TC19, TC22): the GPU smoke container. Its own security review: the diagnostic
+# options unchanged plus exactly one GPU by UUID (--gpus device=GPU-<uuid>), the runc runtime with the NVIDIA
+# Container Toolkit hook (never --runtime nvidia), larger fixed limits for a PyTorch train step, one run.
+SPEC_CUDA_SMOKE_OPTIONS = SPEC_DIAGNOSTIC_OPTIONS[:-2] + [["--gpus", "{gpus}"], ["--mount", "{state_mount}"],
+                                                          ["--name", "{cuda_container_name}"]]
+SPEC_CUDA_SMOKE_ARGUMENTS = [["cuda", "{nonce}"]]
+SPEC_CUDA_SMOKE_RUN_PARAMETERS = ["gpus", "state_mount", "cuda_container_name"]
+SPEC_CUDA_SMOKE_LIMITS = {"pids_limit": "256", "memory_limit": "4g", "cpus": "2"}  # provisional (owner question)
 SPEC_PLACEHOLDERS = {"system32", "distro_name", "distro_base_path", "verified_file", "target_user", "codename",
                      "distro_disk_size"}
 # Placeholder -> step member it needs (a kind may use the placeholder only if it has that member).
@@ -591,6 +640,18 @@ SPEC_MACHINES = {
         "succ_subset": {"terminal": set()},  # CR-18: no restart edge; a resumed task is a new operation
         "must_pass": [],
     },
+    # 0.12.0 (TC23-TC25, CF43; docs/client-runtime.md section 5): the execution mode of the client profile.
+    "execution_mode": {
+        "states": {"UNSET", "SINGLE", "NODE", "DRAINING"},
+        "required_edges": [("UNSET", "SINGLE"), ("UNSET", "NODE"), ("SINGLE", "DRAINING"), ("NODE", "DRAINING"),
+                           ("DRAINING", "SINGLE"), ("DRAINING", "NODE")],
+        "preds_equal": {"UNSET": set()},                        # no default: UNSET is never re-entered
+        "preds_subset": {"DRAINING": {"SINGLE", "NODE"}},
+        "succ_subset": {"SINGLE": {"DRAINING"}, "NODE": {"DRAINING"}},  # TC24: no switch without the drain
+        "must_pass": [("SINGLE", "NODE", "DRAINING"), ("NODE", "SINGLE", "DRAINING")],
+        "required_guards": {("DRAINING", "SINGLE"): {"mode_release_confirmed"},
+                            ("DRAINING", "NODE"): {"mode_release_confirmed"}},
+    },
 }
 
 # CR-18: operation kinds and the machine each one uses.
@@ -598,6 +659,8 @@ SPEC_OPERATION_KINDS = {
     "bootstrap": "bootstrap", "node_status": "node_status", "model_pull": "task", "model_import": "task",
     "model_load": "task", "image_update": "task", "diag_export": "task", "train_run": "task",
     "mode_switch": "task",
+    # 0.12.0 (sprut-client-linux#33, sprut-contracts#16): client tasks (registry/tasks.json)
+    "diagnostic_task": "task", "cuda_smoke_task": "task",
 }
 
 
@@ -683,6 +746,20 @@ def _p_image_present_by_digest(c: dict):
     return None if c.get("image_present") is True else "PLAN_STALE"
 
 
+def _p_mode_release_confirmed(c: dict):
+    # 0.12.0 (TC24, CF43): a return to the source mode needs no release; otherwise no job is accepted, no task of
+    # the profile runs and a node has drained to OFFLINE. Missing or ill-typed inputs: not confirmed.
+    src, dst = c.get("switch_from"), c.get("switch_to")
+    if src in ("SINGLE", "NODE") and dst == src and RULE_SWITCHES["mode_return_without_release"]:
+        return None
+    released = c.get("accepting_jobs") is False and type(c.get("running_tasks")) is int and c["running_tasks"] == 0 \
+        and src in ("SINGLE", "NODE") and dst in ("SINGLE", "NODE") \
+        and (src != "NODE" or c.get("node_status") == "OFFLINE" or not RULE_SWITCHES["mode_node_drained"])
+    if released:
+        return None
+    return "DRAIN_TIMEOUT" if c.get("drain_deadline_passed") is True else "MODE_SWITCH_PENDING"
+
+
 # Reference implementation of the guard predicates of registry/state-machines.json.
 # Each returns None when the predicate holds, otherwise the reason code. Missing inputs fail.
 # (function, requires_consent, guard_context members the function reads; `reads` in the registry
@@ -700,6 +777,9 @@ PREDICATES = {
     "image_in_consented_plan": (_p_image_in_consented_plan, True,
                                 {"consented_plan_id", "image_reference", "consented_image_references"}),
     "image_present_by_digest": (_p_image_present_by_digest, False, {"image_present"}),
+    "mode_release_confirmed": (_p_mode_release_confirmed, False,
+                               {"switch_from", "switch_to", "accepting_jobs", "running_tasks", "node_status",
+                                "drain_deadline_passed"}),
 }
 
 
@@ -1218,8 +1298,12 @@ def load_repo(report: Report) -> dict:
                 continue
             if name.startswith(D_CANONICAL):
                 ctx["canonical"][name] = parsed
-    # SEC-N3: CODEOWNERS must exist before the allowlist may contain entries.
+    # SEC-N3: CODEOWNERS must exist before the allowlist may contain entries. 0.12.0 (SEC-2): its text is kept, so
+    # the allowlist check can require that it is non-empty and gives /registry/ an owner. GitHub uses the first
+    # file found in this order.
     ctx["codeowners"] = any((ROOT / p).is_file() for p in ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"))
+    ctx["codeowners_text"] = next(((ROOT / p).read_text(encoding="utf-8") for p in CODEOWNERS_PATHS
+                                   if (ROOT / p).is_file()), "")
     version = ROOT / "VERSION"
     ctx["version"] = version.read_text(encoding="utf-8").strip() if version.exists() else None
     # 0.8.0: Protobuf sources, read as text for the cross-checks with the registry (no protoc needed).
@@ -1398,7 +1482,8 @@ def check_reason_codes(ctx: dict, report: Report) -> dict:
                           ("sprut-contracts 0.6.0", CONTRACT_REASON_CODES_0_6),
                           ("sprut-contracts 0.8.0", CONTRACT_REASON_CODES_0_8),
                           ("sprut-contracts 0.10.0", CONTRACT_REASON_CODES_0_10),
-                          ("sprut-contracts 0.11.0", CONTRACT_REASON_CODES_0_11)):
+                          ("sprut-contracts 0.11.0", CONTRACT_REASON_CODES_0_11),
+                          ("sprut-contracts 0.12.0", CONTRACT_REASON_CODES_0_12)):
         for rc in codes:
             if rc not in by_code:
                 report.error(name, f"{rc} from {source} is missing")
@@ -2203,6 +2288,15 @@ def _pc_wsl_restart_confirmed(step, rule, o, env):
             return "WSL_RESTART_REQUIRED"
         if not registered:
             return None
+    # 0.12.0 round 4 (CR-21): the confirmation comes first; a declined or missing one is WSL_RESTART_REQUIRED whatever
+    # the drain fact says, and the drain (which cancels a running task) was not started.
+    if o.get("wsl_restart_confirmed") is not True and RULE_SWITCHES["wsl_confirmation_before_drain"]:
+        return "WSL_RESTART_REQUIRED"
+    # 0.12.0 round 3 (windows#35): a drain that failed (a running Sprut task not stopped within the stop budget,
+    # leftovers that could not be removed) is DRAIN_TIMEOUT, as for every drain-gated step; before 0.12.0 it was
+    # WSL_RESTART_REQUIRED.
+    if o.get("sprut_drained") is not True and RULE_SWITCHES["wsl_restart_drain_timeout"]:
+        return "DRAIN_TIMEOUT"
     ok = o.get("sprut_drained") is True and o.get("wsl_restart_confirmed") is True
     return None if ok else "WSL_RESTART_REQUIRED"
 
@@ -3262,6 +3356,55 @@ def allowlist_digests(value, ctx: dict, client_version: str) -> list:
             and ("max_client_version" not in e or client <= _semver(e["max_client_version"]))]
 
 
+CODEOWNERS_PATHS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
+CODEOWNERS_GUARDED_PATH = "registry/image-allowlist.json"
+
+
+def _codeowners_pattern_matches(pattern: str, path: str) -> bool:
+    """The CODEOWNERS (gitignore) patterns this repository uses: `*`, `/dir/`, `dir/`, `/dir/**`, a file path, and
+    fnmatch globs. A pattern with a / other than a trailing one is anchored at the root; a pattern without one
+    matches at any depth."""
+    if pattern in ("*", "**", "/**"):
+        return True
+    anchored = "/" in pattern.rstrip("/")
+    body = pattern.lstrip("/")
+    if body.endswith("/**"):
+        body = body[:-2]
+    candidates = [path] if anchored else [path[i + 1:] for i in range(-1, len(path)) if i == -1 or path[i] == "/"]
+    for cand in candidates:
+        if body.endswith("/"):
+            if cand.startswith(body):
+                return True
+            # a directory pattern without an anchor matches a directory at any depth
+            continue
+        if fnmatch.fnmatchcase(cand, body) or cand.startswith(body + "/"):
+            return True
+    return False
+
+
+def codeowners_owners(text: str, path: str) -> list:
+    """0.12.0 (SEC-2): the owners CODEOWNERS gives `path`: those of the last rule whose pattern matches (GitHub
+    semantics; a matching rule without owners removes ownership). Comments and blank lines are ignored."""
+    owners = []
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        pattern, *names = line.split()
+        if _codeowners_pattern_matches(pattern, path):
+            owners = names
+    return owners
+
+
+# 0.12.0 round 3 (QA-1): the bundled allowlist of this release, entry by entry (the provenance is in the CHANGELOG).
+# A release that adds, drops or edits an entry changes this constant in the same reviewed change.
+SPEC_BUNDLED_ALLOWLIST = [
+    {"repository": "ghcr.io/alexindacomp/sprut-worker",
+     "digest": "sha256:5cd39cfca1b2ab81ad50afb125fcecae068680b80afb08e233fdf7f00ab64bbc",
+     "purpose": "diagnostic", "platform": "linux/amd64", "min_client_version": "0.1.0"},
+]
+
+
 def check_allowlist(ctx: dict, report: Report) -> None:
     data = ctx["files"].get(P_ALLOWLIST)
     if data is None:
@@ -3269,9 +3412,16 @@ def check_allowlist(ctx: dict, report: Report) -> None:
     else:
         try:
             allowlist_digests(data, ctx, "0.0.0")
-            if data.get("entries") and not ctx.get("codeowners"):
-                report.error(P_ALLOWLIST, "a non-empty allowlist requires CODEOWNERS, branch protection and signed tags "
-                                          "(SECURITY.md); CODEOWNERS is missing")
+            if data.get("entries") != SPEC_BUNDLED_ALLOWLIST:
+                report.error(P_ALLOWLIST, "the bundled entries must be exactly the released ones (QA-1, CHANGELOG "
+                                          f"provenance): {SPEC_BUNDLED_ALLOWLIST}")
+            elif data.get("entries") and not ctx.get("codeowners"):
+                report.error(P_ALLOWLIST, "a non-empty allowlist requires CODEOWNERS, the protect-master ruleset and "
+                                          "the release checklist (SECURITY.md); CODEOWNERS is missing")
+            elif data.get("entries") and RULE_SWITCHES["codeowners_cover_registry"] and \
+                    not codeowners_owners(ctx.get("codeowners_text", ""), CODEOWNERS_GUARDED_PATH):
+                report.error(P_ALLOWLIST, "a non-empty allowlist requires a non-empty CODEOWNERS whose last matching "
+                                          f"rule for {CODEOWNERS_GUARDED_PATH} names an owner (SEC-2, SECURITY.md)")
             else:
                 report.ok()
         except ContractError as exc:
@@ -4008,6 +4158,14 @@ def run_conforms(reg: dict, profile_id: str, options: list, after_image=()) -> b
         if len(names) == 1 and suffix and after_image and \
                 names[0] != f"sprut-diag-{suffix.group(1)}-{after_image[0]}":
             return False
+    if profile_id == "cuda_smoke" and RULE_SWITCHES["cuda_smoke_name_bound"]:
+        # 0.12.0 (sprut-contracts#16): the container name is the state volume's name and -cuda.
+        names = [options[i + 1] for i in range(len(options) - 1) if options[i] == "--name"]
+        mounts = [options[i + 1] for i in range(len(options) - 1) if options[i] == "--mount"]
+        suffix = re.fullmatch(r"type=volume,source=(sprut-diag-[0-9a-f]{32}),target=/sprut/state", mounts[0]) \
+            if len(mounts) == 1 else None
+        if len(names) == 1 and suffix and names[0] != suffix.group(1) + "-cuda":
+            return False
     required, other = profile["docker_run_options"], profile["other_options"]
     seen = [0] * len(required)
     at = 0
@@ -4107,11 +4265,25 @@ def check_run_profiles(ctx: dict, report: Report) -> None:
         report.error(name, f"the diagnostic run_parameters must be exactly {SPEC_DIAGNOSTIC_RUN_PARAMETERS}")
     if diagnostic.get("limits") != SPEC_DIAGNOSTIC_LIMITS:
         report.error(name, f"the diagnostic limits must be exactly {SPEC_DIAGNOSTIC_LIMITS} (docs/diagnostic-protocol.md)")
+    # 0.12.0 (sprut-contracts#16): the GPU smoke profile, closed the same way.
+    cuda = profiles["cuda_smoke"]
+    for key, want in (("docker_run_options", SPEC_CUDA_SMOKE_OPTIONS), ("other_options", SPEC_DIAGNOSTIC_OTHER_OPTIONS),
+                      ("arguments", SPEC_CUDA_SMOKE_ARGUMENTS), ("run_parameters", SPEC_CUDA_SMOKE_RUN_PARAMETERS),
+                      ("limits", SPEC_CUDA_SMOKE_LIMITS)):
+        if cuda.get(key) != want:
+            report.error(name, f"the cuda_smoke {key} must be exactly {want} (docs/diagnostic-protocol.md section 7)")
+    if cuda["removal"] != "always":
+        report.error(name, "the cuda_smoke container is always removed")
+    if params.get("cuda_container_name") != "^sprut-diag-[0-9a-f]{32}-cuda$" or \
+            params.get("gpus") != "^(device=" + SPEC_GPU_UUID_PATTERN[1:-1] + "|all)$":
+        report.error(name, "the cuda_container_name and gpus parameters must be the fixed patterns of section 7")
     # An image may be allowlisted only for a purpose whose run profile is defined, with fixed limits.
     for entry in (ctx["files"].get(P_ALLOWLIST) or {}).get("entries", []):
         profile = profiles.get(entry.get("purpose")) if isinstance(entry, dict) else None
         if profile is not None and profile["id"] == "diagnostic" and P_DIAGNOSTIC_PROTOCOL not in ctx["files"]:
             report.error(P_ALLOWLIST, f"a diagnostic image needs the diagnostic image protocol {P_DIAGNOSTIC_PROTOCOL} (CR-57)")
+        if profile is not None and profile["id"] == "cuda_smoke" and P_CUDA_SMOKE_PROTOCOL not in ctx["files"]:
+            report.error(P_ALLOWLIST, f"a cuda_smoke image needs the protocol {P_CUDA_SMOKE_PROTOCOL}")
         if profile is None or profile["status"] != "normative" or "limits" not in profile:
             report.error(P_ALLOWLIST, f"an image with purpose {entry.get('purpose') if isinstance(entry, dict) else entry!r} "
                                       f"needs a normative run profile with fixed limits in {name} (SEC-15)")
@@ -8271,6 +8443,10 @@ def run_checks(ctx: dict, report: Report) -> None:
     check_dpkg_vectors(ctx, report)
     check_helper_timeouts(ctx, report)
     check_diagnostic_protocol(ctx, report)
+    check_cuda_smoke_protocol(ctx, report)
+    check_tasks(ctx, report)
+    check_client_device_choice(ctx, report)
+    check_node_payload(ctx, report)
     check_diagnostic_cleanup(ctx, report)
     check_cli_outputs(ctx, report)
     check_journal_read(ctx, report)
@@ -8422,7 +8598,9 @@ def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict, im
         # 0.6.0 (SR-9, sprut-contracts#13): what the profile leaves at the engine defaults must be the
         # defaults; anything an engine default, plugin or daemon setting added is a mismatch
         "defaults": {"tty": False, "open_stdin": False, "binds": [], "tmpfs": {}, "port_bindings": {},
-                     "runtime": value("--runtime"), "userns_mode": "", "device_requests": [], "volumes_from": [], "sysctls": {},
+                     "runtime": value("--runtime"), "userns_mode": "", "volumes_from": [], "sysctls": {},
+                     # 0.12.0 (sprut-contracts#16): none, or with a --gpus group exactly the one GPU of the journal
+                     "device_requests": _expected_device_requests(profile, recorded),
                      "restart_policy": {"name": "no", "maximum_retry_count": 0},
                      # 0.7.0 (sprut-contracts#15): the rest of HostConfig the profile leaves at the engine defaults
                      "group_add": [], "cgroup_parent": "", "cgroup": "", "cgroupns_mode": value("--cgroupns"),
@@ -8433,6 +8611,19 @@ def diagnostic_expected_container(proto: dict, profile: dict, recorded: dict, im
         "image_config": {"entrypoint": image.get("entrypoint", []), "working_dir": image.get("working_dir", ""),
                          "env": image.get("env", []), "labels": {**image_labels, **(create_labels or {})}},
     }
+
+
+def _expected_device_requests(profile: dict, recorded: dict) -> list:
+    """0.12.0 (sprut-contracts#16), docs/diagnostic-protocol.md section 7.2: `--gpus device=<uuid>` gives exactly
+    one DeviceRequest (Driver empty, Count 0, DeviceIDs the recorded UUID, Capabilities [["gpu"]], Options empty:
+    null and {} are both empty); a profile without --gpus none."""
+    if not any(g[0] == "--gpus" for g in profile["docker_run_options"]):
+        return []
+    if recorded.get("gpu_selection", "linux") == "windows_wsl2":
+        # 0.12.0 rework (CR-4, provisional): --gpus all (Count -1, no DeviceIDs; null and [] are both empty)
+        return [{"driver": "", "count": -1, "device_ids": [], "capabilities": [["gpu"]], "options": {}}]
+    return [{"driver": "", "count": 0, "device_ids": [recorded.get("gpu_device")], "capabilities": [["gpu"]],
+             "options": {}}]
 
 
 def diagnostic_expected_cmd(profile: dict, mode: str, nonce: str) -> list:
@@ -8479,6 +8670,12 @@ def diagnostic_config_verdict(proto: dict, profile: dict, recorded: dict, observ
                     got = {**got, "name": "no"}  # the engine reports an unset policy as "" or "no"
                 if key in ("init", "oom_kill_disable") and got is None:
                     got = False  # unset is null; a daemon-wide init is not shown in the inspect
+                if key == "device_requests" and not RULE_SWITCHES["cuda_smoke_device_requests_checked"]:
+                    continue  # --self-test only: the GPU requests are not compared
+                if key == "device_requests" and isinstance(got, list):
+                    got = [{**r, "options": {}} if isinstance(r, dict) and r.get("options") is None else r for r in got]
+                    got = [{**r, "device_ids": []} if isinstance(r, dict) and r.get("device_ids") is None else r
+                           for r in got]
                 if isinstance(want, tuple):
                     if got not in want:
                         return "container_config_mismatch"
@@ -8570,7 +8767,9 @@ def diagnostic_cleanup_targets(proto: dict, record) -> dict:
             continue
         if check and not pattern_matches(state["container_name_pattern"], name):
             continue
-        if RULE_SWITCHES["diagnostic_cleanup_names_bound_to_volume"] and name not in (volume + "-write", volume + "-read"):
+        # 0.12.0: the run modes of the protocol (diagnostic: write, read; cuda_smoke: cuda)
+        modes = [r["mode"] for r in proto["runs"]] if "runs" in proto else [proto["run"]["mode"]]
+        if RULE_SWITCHES["diagnostic_cleanup_names_bound_to_volume"] and name not in [volume + "-" + m for m in modes]:
             continue
         cid = entry.get("id")
         if not isinstance(cid, str) or (check and not pattern_matches(state["container_id_pattern"], cid)):
@@ -8627,7 +8826,8 @@ def check_diagnostic_cleanup(ctx: dict, report: Report) -> None:
         if case["name"] in names:
             report.error(P_CLEANUP_VECTORS, f"{where}: duplicate case name")
         names.add(case["name"])
-        got = diagnostic_cleanup_targets(proto, case["record"])
+        case_proto = ctx["files"].get(P_CUDA_SMOKE_PROTOCOL, {}) if case.get("protocol") == "cuda_smoke" else proto
+        got = diagnostic_cleanup_targets(case_proto, case["record"])
         if got != case["expected"]:
             report.error(P_CLEANUP_VECTORS, f"{where}: expected {case['expected']}, the rule gives {got}")
             continue
@@ -8676,6 +8876,12 @@ CLI_OUTPUT_SCHEMAS = {
     "schemas/cli-host-probe.schema.json": ("host_probe", "doctor"), "schemas/cli-setup-plan.schema.json": ("setup_plan",),
     "schemas/cli-setup-status.schema.json": ("setup_status",), "schemas/cli-error.schema.json": ("error",),
     "schemas/cli-version.schema.json": ("version",), "schemas/bootstrap-journal.schema.json": ("bootstrap_journal",),
+    # 0.12.0 (sprut-client-linux#33, sprut-contracts#16, TC23-TC25, CF81)
+    "schemas/cli-task.schema.json": ("task_list", "task_status", "task_logs", "task_result"),
+    "schemas/cli-diag-export.schema.json": ("diag_export",), "schemas/cli-device.schema.json": ("device_show", "device_set"),
+    "schemas/cli-mode.schema.json": ("mode_show", "mode_set"), "schemas/task-record.schema.json": ("sprut_task_record",),
+    "schemas/diagnostic-report.schema.json": ("sprut_diagnostic_report",),
+    "schemas/client-profile.schema.json": ("sprut_client_profile",),
 }
 
 
@@ -8692,7 +8898,7 @@ def cli_semantic_errors(schema_name: str, out: dict, ctx: dict) -> list:
     for i, code in enumerate(out.get("diagnoses", [])):
         if code not in codes:
             errs.append(f"$.diagnoses[{i}]: {code} is not in {P_REASON_CODES}")
-    if "state" in out and out["state"] not in states:
+    if "state" in out and out["state"] not in states and schema_name != "schemas/task-record.schema.json":
         errs.append(f"$.state: {out['state']} is not a state of the bootstrap machine")
     detail = out.get("smoke_test_detail")
     if isinstance(detail, str) and detail.split("/", 1)[-1] not in details:
@@ -8731,6 +8937,68 @@ def cli_semantic_errors(schema_name: str, out: dict, ctx: dict) -> list:
             for i, c in enumerate(diag.get("containers", [])):
                 if c.get("name") not in (diag.get("volume", "") + "-write", diag.get("volume", "") + "-read"):
                     errs.append(f"$.diagnostic.containers[{i}].name: not the recorded volume's name and a mode")
+    # 0.12.0: task views, the task record, the report, the device choice and the mode switch
+    if schema_name == "schemas/cli-task.schema.json":
+        for i, view in enumerate(out.get("tasks", [])):
+            errs += task_view_errors(view, ctx, f"$.tasks[{i}]")
+        errs += task_view_errors(out.get("task"), ctx, "$.task")
+    if schema_name == "schemas/diagnostic-report.schema.json":
+        errs += task_view_errors(out.get("task"), ctx, "$.task")
+        boot = out.get("bootstrap")
+        if isinstance(boot, dict):
+            if boot.get("state") not in states:
+                errs.append(f"$.bootstrap.state: {boot.get('state')} is not a state of the bootstrap machine")
+            if isinstance(boot.get("reason_code"), str) and boot["reason_code"] not in codes:
+                errs.append(f"$.bootstrap.reason_code: {boot['reason_code']} is not in {P_REASON_CODES}")
+    if schema_name == "schemas/cli-diag-export.schema.json" and RULE_SWITCHES["diag_export_path_bound"]:
+        # 0.12.0 round 3 (QA-4): an absolute path (POSIX, or a Windows drive or UNC path) whose file name is the one
+        # derived from report_id.
+        path = out.get("path")
+        if isinstance(path, str):
+            absolute = path.startswith("/") or re.match(r"^([A-Za-z]:\\|\\\\)", path) is not None
+            base = re.split(r"[\\/]", path)[-1]
+            if not absolute or base != f"sprut-diag-{out.get('report_id')}.json":
+                errs.append("$.path: an absolute path whose file name is sprut-diag-<report_id>.json")
+    if schema_name == "schemas/task-record.schema.json":
+        errs += task_view_errors(out, ctx, "$")
+        res = out.get("resources")
+        tdef = next((t for t in ctx["files"].get(P_TASKS, {}).get("tasks", []) if t["id"] == out.get("task")), None)
+        if isinstance(res, dict) and tdef is not None and RULE_SWITCHES["journal_containers_bound"]:
+            for i, c in enumerate(res.get("containers", [])):
+                if c.get("name") not in [res.get("volume", "") + "-" + m for m in tdef["runs"]]:
+                    errs.append(f"$.resources.containers[{i}].name: not the volume's name and a run of {tdef['id']}")
+    if schema_name == "schemas/cli-device.schema.json" and RULE_SWITCHES["cli_device_choice_bound"]:
+        want = client_device_choice(out.get("device_policy"), out.get("cpu", {}).get("status"), out.get("cuda", {}).get("status"))
+        for key, value in want.items():
+            if out.get(key) != value:
+                errs.append(f"$.{key}: not client_device_choice of the policy and the statuses ({value!r})")
+    if schema_name == "schemas/client-profile.schema.json":
+        check = out.get("cuda_check")
+        if isinstance(check, dict) and isinstance(check.get("reason_code"), str) and check["reason_code"] not in codes:
+            errs.append(f"$.cuda_check.reason_code: {check['reason_code']} is not in {P_REASON_CODES}")
+    if schema_name in ("schemas/client-profile.schema.json", "schemas/cli-mode.schema.json"):
+        switch = out.get("mode_switch")
+        if isinstance(switch, dict) and switch.get("from") == switch.get("to"):
+            errs.append("$.mode_switch.to: a switch to the mode it started from has already ended")
+        if isinstance(switch, dict) and isinstance(switch.get("reason_code"), str) and switch["reason_code"] not in codes:
+            errs.append(f"$.mode_switch.reason_code: {switch['reason_code']} is not in {P_REASON_CODES}")
+        elif isinstance(switch, dict) and switch.get("reason_code") not in MODE_SWITCH_END_CODES:
+            errs.append(f"$.mode_switch.reason_code: a switch ends only with {sorted(c for c in MODE_SWITCH_END_CODES if c)}")
+        if isinstance(switch, dict) and RULE_SWITCHES["mode_drain_owner_checked"] and \
+                (switch.get("owner") is None) != (switch.get("reason_code") is not None):
+            errs.append("$.mode_switch.owner: set exactly while the switch is open (reason_code null) (CR-2)")
+    if schema_name == "schemas/cli-mode.schema.json":
+        switch, status = out.get("mode_switch"), out.get("drain_status")
+        want = {None} if not isinstance(switch, dict) else \
+            {"running", "orphaned"} if switch.get("reason_code") is None else \
+            {"timed_out"} if switch.get("reason_code") == "DRAIN_TIMEOUT" else {"failed"}
+        if status not in want:
+            errs.append(f"$.drain_status: {status!r} does not fit the mode_switch (one of {sorted(map(str, want))})")
+    if schema_name == "schemas/diagnostic-report.schema.json":
+        prof = out.get("client_profile")
+        if isinstance(prof, dict):
+            sub = cli_semantic_errors("schemas/client-profile.schema.json", prof, ctx)
+            errs += [e.replace("$.", "$.client_profile.", 1) for e in sub]
     return errs
 
 
@@ -8966,6 +9234,1017 @@ def check_diagnostic_protocol(ctx: dict, report: Report) -> None:
     for detail in SPEC_DIAGNOSTIC_DETAILS:
         if detail not in details:
             report.error(P_DIAGNOSTIC_VECTORS, f"no case with the detail {detail}")
+
+
+# --------------------------------------------------------------------------
+# CUDA smoke protocol (0.12.0, sprut-contracts#16; CF31, TC19, TC22; docs/diagnostic-protocol.md section 7)
+# --------------------------------------------------------------------------
+
+SPEC_CUDA_SMOKE_PROTOCOL_VERSION = 1
+# Detail codes of CUDA_UNAVAILABLE in the order the verdict of the run checks them (section 7.5).
+SPEC_CUDA_SMOKE_DETAILS = [
+    "gpu_selection_unsupported", "random_source_failed", "image_config_invalid", "container_config_mismatch", "gpu_start_refused", "oom_killed",
+    "result_oversized", "result_missing", "result_malformed", "protocol_version_unsupported", "result_schema_invalid",
+    "cuda_device_failed", "train_step_failed", "compute_failed", "logs_failed",
+    "device_mismatch", "compute_mismatch", "logs_missing", "exited_early", "stop_failed",
+]
+SPEC_CUDA_SMOKE_RUN = {"mode": "cuda", "arguments": ["cuda", "{nonce}"],
+                       "checks": ["cuda_device", "train_step", "compute", "logs"], "verified_value": "compute"}
+SPEC_CUDA_SMOKE_COMPUTE = {"seed_prefix": "sprut-cuda-smoke-compute:", "size": 64, "values": [-2, -1, 0, 1, 2]}
+# Provisional (owner question): a cold CUDA context and a first train step take longer than the diagnostic compute.
+SPEC_CUDA_SMOKE_PROTOCOL_LIMITS = {**SPEC_DIAGNOSTIC_PROTOCOL_LIMITS, "result_timeout_seconds": 180}
+# 0.12.0 rework (CR-4): the GPU selection per platform. Linux: one GPU by UUID (normative). The Windows client's
+# Sprut WSL2 distribution: --gpus all while nvidia-smi there lists exactly one GPU (provisional: the GPU reaches a
+# WSL2 container through /dev/dxg and the toolkit's WSL mode is believed to expose only `all`; to be verified on a
+# real Windows NVIDIA PC).
+SPEC_CUDA_GPU_SELECTION = [{"platform": "linux", "status": "normative", "gpus": "device", "max_listed_gpus": None},
+                           {"platform": "windows_wsl2", "status": "provisional", "gpus": "all", "max_listed_gpus": 1}]
+_CUDA_COMPUTE_CACHE: dict = {}
+
+
+def cuda_smoke_matrices(prefix: str, nonce: str, size: int, values: list):
+    """Section 7.4: the byte stream is block_0 || block_1 || ..., block_k = SHA-256(UTF-8(prefix + nonce) ||
+    uint32 big-endian k); its first size*size bytes give A row-major, the next size*size bytes give B, each entry
+    values[byte mod len(values)]."""
+    seed, need, stream, k = (prefix + nonce).encode("utf-8"), 2 * size * size, b"", 0
+    while len(stream) < need:
+        stream += hashlib.sha256(seed + k.to_bytes(4, "big")).digest()
+        k += 1
+    pick = [values[b % len(values)] for b in stream[:need]]
+    a = [pick[r * size:(r + 1) * size] for r in range(size)]
+    b = [pick[size * size + r * size:size * size + (r + 1) * size] for r in range(size)]
+    return a, b
+
+
+def cuda_smoke_compute(prefix: str, nonce: str, size: int, values: list) -> str:
+    """Reference for section 7.4: C = A x B (exact in float32 and TF32 for these entries), the value is the
+    lowercase hex SHA-256 of C as int16 big-endian, row-major."""
+    key = (prefix, nonce, size, tuple(values))
+    if key not in _CUDA_COMPUTE_CACHE:
+        a, b = cuda_smoke_matrices(prefix, nonce, size, values)
+        cols = list(zip(*b))
+        out = bytearray()
+        for row in a:
+            for col in cols:
+                out += sum(x * y for x, y in zip(row, col)).to_bytes(2, "big", signed=True)
+        _CUDA_COMPUTE_CACHE[key] = hashlib.sha256(bytes(out)).hexdigest()
+    return _CUDA_COMPUTE_CACHE[key]
+
+
+def cuda_smoke_run_verdict(proto: dict, result_schema: dict, profile: dict, case: dict, namespace: str = ""):
+    """Reference for section 7.5: None when the run passes, otherwise the detail code of CUDA_UNAVAILABLE (the
+    first check that fails, in SPEC_CUDA_SMOKE_DETAILS order), or ENGINE_TIME_UNREADABLE (ENGINE_COMMAND_FAILED).
+    The checks before the start are those of the diagnostic protocol (diagnostic_config_verdict) with the GPU
+    request of the journal; SR-4 holds: stdout is parsed only as the result line, stderr only searched for the
+    marker, and neither is stored."""
+    nonce, observed, recorded = case["nonce"], case["observed"], case["recorded"]
+    run, limits = proto["run"], proto["limits"]
+    # 0.12.0 rework (CR-4): the provisional WSL2 variant selects all GPUs, so it runs only when exactly one is listed.
+    if recorded.get("gpu_selection", "linux") == "windows_wsl2" and RULE_SWITCHES["cuda_wsl2_single_gpu"] and \
+            recorded.get("listed_gpus") != 1:
+        return "gpu_selection_unsupported"
+    if observed.get("random_source_failed") and RULE_SWITCHES["diagnostic_random_source_checked"]:
+        return "random_source_failed"
+    if observed.get("engine_time_unreadable") and RULE_SWITCHES["diagnostic_engine_time_checked"]:
+        return ENGINE_TIME_UNREADABLE
+    # 0.12.0 rework (SEC-4, CR-10): with --gpus dockerd hands the selection to the toolkit hook through
+    # NVIDIA_VISIBLE_DEVICES in the OCI environment; an NVIDIA_* variable of the image could widen the devices or the
+    # driver capabilities, so the cuda_smoke image sets none (checked at the image inspect).
+    if RULE_SWITCHES["cuda_smoke_nvidia_env_refused"] and \
+            any(isinstance(e, str) and e.startswith("NVIDIA_") for e in observed["image"].get("env", [])):
+        return "image_config_invalid"
+    config = diagnostic_config_verdict(proto, profile, recorded, observed, case.get("create_labels"), namespace)
+    if config is None and RULE_SWITCHES["diagnostic_cmd_checked"] and \
+            observed["container"]["cmd"] != diagnostic_expected_cmd(profile, run["mode"], nonce):
+        config = "container_config_mismatch"
+    if config is not None:
+        return config
+    if observed.get("start_refused") and RULE_SWITCHES["cuda_smoke_start_refused_checked"]:
+        return "gpu_start_refused"  # never running: nothing else was observed
+    if observed["oom_killed"]:
+        return "oom_killed"
+    raw = _observed_stdout(observed)
+    if len(raw) > limits["stdout_max_bytes"]:
+        return "result_oversized"
+    if b"\n" not in raw:
+        return "result_missing"
+    line, rest = raw.split(b"\n", 1)
+    if rest and RULE_SWITCHES["diagnostic_single_line"]:
+        return "result_malformed"
+    try:
+        value = parse_hashable_bytes(line)
+    except CanonicalJsonError:
+        return "result_malformed"
+    if not isinstance(value, dict):
+        return "result_malformed"
+    version = value.get("protocol_version", proto["protocol_version"])
+    if RULE_SWITCHES["diagnostic_version_checked"] and \
+            (type(version) is not int or version != proto["protocol_version"]):
+        return "protocol_version_unsupported"
+    if schema_errors(value, result_schema, result_schema):
+        return "result_schema_invalid"
+    for check in run["checks"]:
+        if value["checks"][check]["status"] == "fail":
+            return f"{check}_failed"
+    if RULE_SWITCHES["cuda_smoke_device_checked"] and value.get("device", {}).get("uuid") != recorded["gpu_device"]:
+        return "device_mismatch"
+    if RULE_SWITCHES["diagnostic_value_checked"]:
+        c = proto["compute"]
+        if value["checks"]["compute"]["value"] != cuda_smoke_compute(c["seed_prefix"], nonce, c["size"], c["values"]):
+            return "compute_mismatch"
+    if RULE_SWITCHES["diagnostic_logs_checked"]:
+        stderr = observed["stderr"].encode("utf-8")[:limits["stderr_max_bytes"]]
+        if (proto["log_marker_prefix"] + run["mode"]).encode("utf-8") not in stderr.split(b"\n")[:-1]:
+            return "logs_missing"
+    if RULE_SWITCHES["diagnostic_stop_checked"]:
+        if observed["exited_before_stop"]:
+            return "exited_early"
+        if observed["running_after_stop"] and RULE_SWITCHES["diagnostic_running_after_stop"]:
+            return "stop_failed"
+        if observed["exit_code"] != 0:
+            return "stop_failed"
+    return None
+
+
+def check_cuda_smoke_protocol(ctx: dict, report: Report) -> None:
+    name = P_CUDA_SMOKE_PROTOCOL
+    proto = ctx["files"].get(name)
+    diag = ctx["files"].get(P_DIAGNOSTIC_PROTOCOL)
+    result_schema = ctx["schemas"].get(P_CUDA_SMOKE_RESULT_SCHEMA)
+    profiles = ctx["files"].get(P_RUN_PROFILES)
+    if proto is None or diag is None or result_schema is None or profiles is None:
+        report.error(name, "registry, diagnostic protocol, result schema or run profiles missing")
+        return
+    if not validate_against(proto, "schemas/cuda-smoke-protocol.schema.json", name, ctx, report):
+        return
+    errors_before = len(report.errors)
+    profile = next((p for p in profiles["profiles"] if p["id"] == proto["run_profile"]), None)
+    params = {p["name"]: p["pattern"] for p in profiles["parameters"]}
+    if profile is None or profile["status"] != "normative":
+        report.error(name, f"run profile {proto['run_profile']} is not normative")
+        return
+    if proto["protocol_version"] != SPEC_CUDA_SMOKE_PROTOCOL_VERSION:
+        report.error(name, f"protocol_version must be {SPEC_CUDA_SMOKE_PROTOCOL_VERSION}")
+    if proto["run"] != SPEC_CUDA_SMOKE_RUN or [proto["run"]["arguments"]] != profile.get("arguments"):
+        report.error(name, f"run must be exactly {SPEC_CUDA_SMOKE_RUN}, its arguments those of run profile {profile['id']}")
+    if ["--user", proto["image_user"]] not in profile.get("docker_run_options", []) or \
+            proto["image_user"] != diag["image_user"]:
+        report.error(name, "image_user must equal the --user of the run profile and the diagnostic image user")
+    state, dstate = proto["state"], diag["state"]
+    for key in ("volume_name_pattern", "container_id_pattern", "volume_driver", "mount_target"):
+        if state[key] != dstate[key]:
+            report.error(name, f"state.{key} must equal that of {P_DIAGNOSTIC_PROTOCOL} (one state volume form, one cleanup)")
+    if params.get("cuda_container_name") != state["container_name_pattern"] or \
+            state["container_name_pattern"] != state["volume_name_pattern"][:-1] + "-cuda$":
+        report.error(name, "container_name_pattern must be the volume name and -cuda, and equal the "
+                           "cuda_container_name parameter of the run profiles")
+    if proto["nonce_pattern"] != diag["nonce_pattern"] or params.get("nonce") != proto["nonce_pattern"]:
+        report.error(name, "nonce_pattern must equal the diagnostic one and the nonce parameter of the run profiles")
+    if proto["gpu_device_pattern"] != SPEC_GPU_UUID_PATTERN:
+        report.error(name, f"gpu_device_pattern must be {SPEC_GPU_UUID_PATTERN}")
+    if proto["gpu_selection"] != SPEC_CUDA_GPU_SELECTION:
+        report.error(name, f"gpu_selection must be exactly {SPEC_CUDA_GPU_SELECTION} (section 7.2, CR-4)")
+    if proto["container_inspect"] != diag["container_inspect"]:
+        report.error(name, "container_inspect must equal that of the diagnostic protocol")
+    if proto["reason_code"] not in ctx.get("reason_codes", {}):
+        report.error(name, f"reason_code {proto['reason_code']} is not in the registry")
+    if proto["compute"] != SPEC_CUDA_SMOKE_COMPUTE:
+        report.error(name, f"compute must be exactly {SPEC_CUDA_SMOKE_COMPUTE}")
+    elif proto["compute"]["size"] * max(abs(v) for v in proto["compute"]["values"]) ** 2 > 2 ** 15 - 1:
+        report.error(name, "the product entries must fit int16 and be exact in float32")
+    if proto["limits"] != SPEC_CUDA_SMOKE_PROTOCOL_LIMITS:
+        report.error(name, f"limits must be exactly {SPEC_CUDA_SMOKE_PROTOCOL_LIMITS}")
+    if proto["log_marker_prefix"] == diag["log_marker_prefix"]:
+        report.error(name, "log_marker_prefix must differ from the diagnostic one")
+    if [d["id"] for d in proto["details"]] != SPEC_CUDA_SMOKE_DETAILS:
+        report.error(name, f"details must be exactly {SPEC_CUDA_SMOKE_DETAILS}, in this order")
+    for d in proto["details"]:
+        check_localized(d, "description", f"{name}: detail {d['id']}", report)
+    props = result_schema.get("properties", {})
+    if props.get("protocol_version", {}).get("const") != proto["protocol_version"]:
+        report.error(P_CUDA_SMOKE_RESULT_SCHEMA, "protocol_version const must equal the registry protocol_version")
+    if list(props.get("checks", {}).get("properties", {})) != proto["run"]["checks"]:
+        report.error(P_CUDA_SMOKE_RESULT_SCHEMA, "checks must be exactly the checks of the run")
+    if props.get("device", {}).get("properties", {}).get("uuid", {}).get("pattern") != SPEC_GPU_UUID_PATTERN:
+        report.error(P_CUDA_SMOKE_RESULT_SCHEMA, f"device.uuid must have the pattern {SPEC_GPU_UUID_PATTERN}")
+    if len(report.errors) != errors_before:
+        return
+    report.ok()
+
+    vec = ctx["files"].get(P_CUDA_SMOKE_VECTORS)
+    if vec is None:
+        report.error(P_CUDA_SMOKE_VECTORS, "missing")
+        return
+    if not validate_against(vec, "schemas/cuda-smoke-run-vector.schema.json", P_CUDA_SMOKE_VECTORS, ctx, report):
+        return
+    namespace = ctx["files"].get(P_OWNERSHIP, {}).get("label_namespace", "")
+    names, details, passed, engine_times = set(), set(), False, set()
+    for i, case in enumerate(vec["cases"]):
+        where = f"cases[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_CUDA_SMOKE_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        observed, recorded = case["observed"], case["recorded"]
+        if ("stdout" in observed) == ("stdout_base64" in observed):
+            report.error(P_CUDA_SMOKE_VECTORS, f"{where}: exactly one of stdout and stdout_base64")
+            continue
+        if recorded["container_name"] != recorded["volume"] + "-cuda":
+            report.error(P_CUDA_SMOKE_VECTORS, f"{where}: the recorded container name must be the volume name and -cuda")
+            continue
+        got = cuda_smoke_run_verdict(proto, result_schema, profile, case, namespace)
+        want = ENGINE_TIME_UNREADABLE if case.get("reason_code") == "ENGINE_COMMAND_FAILED" else case.get("detail")
+        if (case["expected"] == "pass") != (got is None) or got != want:
+            report.error(P_CUDA_SMOKE_VECTORS, f"{where}: expected {case['expected']} {want or ''}".rstrip()
+                                               + f", the protocol gives {got or 'pass'}")
+            continue
+        if got is None:
+            passed = True
+        elif got == ENGINE_TIME_UNREADABLE:
+            engine_times.add(observed["engine_time_unreadable"])
+        else:
+            details.add(got)
+            if case["reason_code"] != proto["reason_code"]:
+                report.error(P_CUDA_SMOKE_VECTORS, f"{where}: every detail is reported with {proto['reason_code']}")
+                continue
+        report.ok()
+    if not passed:
+        report.error(P_CUDA_SMOKE_VECTORS, "no passing case")
+    for which in ("system_time", "created_at"):
+        if which not in engine_times:
+            report.error(P_CUDA_SMOKE_VECTORS, f"no case with an unreadable engine time ({which})")
+    for detail in SPEC_CUDA_SMOKE_DETAILS:
+        if detail not in details:
+            report.error(P_CUDA_SMOKE_VECTORS, f"no case with the detail {detail}")
+
+
+# --------------------------------------------------------------------------
+# Client tasks, device policy and execution modes (0.12.0; sprut-client-linux#33, sprut-contracts#16, TC08,
+# TC19, TC21-TC25, CF26, CF81; docs/client-runtime.md)
+# --------------------------------------------------------------------------
+
+SPEC_TASKS = {"diagnostic": ("diagnostic_task", "diagnostic", P_DIAGNOSTIC_PROTOCOL, ["write", "read"], "SMOKE_TEST_FAILED", "none"),
+              "cuda_smoke": ("cuda_smoke_task", "cuda_smoke", P_CUDA_SMOKE_PROTOCOL, ["cuda"], "CUDA_UNAVAILABLE", "cuda")}
+SPEC_TASK_ADMISSION = [("profile_lock_free", "PROFILE_LOCKED", "all"), ("mode_not_draining", "MODE_SWITCH_PENDING", "all"),
+                       ("profile_ready", "PROFILE_NOT_READY", "all"), ("image_allowlisted", "IMAGE_NOT_ALLOWED", "all"),
+                       ("gpu_present", "DEVICE_UNAVAILABLE", "cuda"), ("toolkit_installed", "CUDA_UNAVAILABLE", "cuda"),
+                       ("image_pulled", "CUDA_UNAVAILABLE", "cuda")]
+# CF26: 90 s from the stop request; the protocols' 10 s grace within their 30 s wait, a forced container remove and
+# the volume remove fit in it. The mode drain default: 600 s (provisional, owner question). 0.12.0 round 3
+# (windows#35): the task part of every drain-gated step uses the one stop budget, so the earlier
+# drain_gate_timeout_seconds (600) is gone.
+SPEC_TASK_LIMITS = {"stop_budget_seconds": 90, "stop_timeout_seconds": 10, "stop_wait_seconds": 30,
+                    "container_remove_timeout_seconds": 30, "volume_remove_timeout_seconds": 30,
+                    "stop_request_wait_seconds": 90,
+                    "mode_drain_timeout_seconds": 600, "mode_drain_timeout_max_seconds": 86400}
+SPEC_REPORT_FILE_PATTERN = "^sprut-diag-[0-9a-f]{32}\\.json$"
+# 0.12.0 round 3 (windows#35): an undecodable task record is moved aside under this name (UTC time of the move, then
+# -1..-9 when the name is taken), in the same directory; never deleted, never overwritten.
+SPEC_RECORD_QUARANTINE_PATTERN = "^task-record\\.corrupt-[0-9]{8}T[0-9]{6}Z(-[1-9])?\\.json$"
+RECORD_QUARANTINE_MAX_SUFFIX = 9
+_TASK_FACTS = {"profile_lock_free": lambda f: f.get("lock_held") is False,
+               "mode_not_draining": lambda f: f.get("execution_mode") in ("UNSET", "SINGLE", "NODE"),
+               "profile_ready": lambda f: f.get("bootstrap_state") == "READY",
+               "image_allowlisted": lambda f: f.get("image_allowlisted") is True,
+               "gpu_present": lambda f: f.get("gpu") == "present",
+               "toolkit_installed": lambda f: f.get("toolkit_installed") is True,
+               "image_pulled": lambda f: f.get("image_pulled") is True}
+
+
+def task_admission(reg: dict, task: str, facts: dict):
+    """docs/client-runtime.md section 2.2: the admission checks of registry/tasks.json in order; None when the task
+    is admitted, otherwise the reason code of the first failing check (a missing fact fails the check)."""
+    for entry in reg["admission"]:
+        if task in entry["tasks"] and not _TASK_FACTS[entry["check"]](facts):
+            return entry["reason_code"]
+    return None
+
+
+def task_image_check(reg: dict, task: str, case: dict):
+    """docs/client-runtime.md section 2.3 (TC08): the image check at one checkpoint of a running task. None to continue,
+    otherwise (reason code, detail, cleanup): the task's failure code; image_config_invalid before a create
+    (nothing new is created), container_config_mismatch at the container inspect; cleanup is every resource the
+    task created so far, containers before the volume."""
+    matches = case.get("image_matches")
+    if "recorded_image_id" in case:
+        # 0.12.0 rework (SEC-5): a null recorded id never matches, not even a null local id (image missing).
+        rec, local = case["recorded_image_id"], case.get("local_image_id")
+        matches = rec == local and (rec is not None or not RULE_SWITCHES["task_null_image_id_never_matches"])
+    if matches:
+        return None
+    if case["checkpoint"] == "before_volume_create" and not RULE_SWITCHES["task_image_checked_before_volume"]:
+        return None  # --self-test only: the 0.11 order, the image is first inspected before the container create
+    tdef = next(t for t in reg["tasks"] if t["id"] == task)
+    detail = reg["image_check"]["detail_after_create" if case["checkpoint"] == "container_inspect" else "detail_before_create"]
+    cleanup = sorted(case["created"], key=lambda r: (r == "volume", r))
+    if not RULE_SWITCHES["task_race_cleans_up"]:
+        cleanup = []  # --self-test only: a race leaves what was created
+    return tdef["failure_reason_code"], detail, cleanup
+
+
+CUDA_STATUSES = ["absent", "unknown", "image_not_allowed", "toolkit_missing", "image_missing", "not_qualified", "failed",
+                 "qualified"]
+
+
+def cuda_status(facts: dict) -> str:
+    """docs/client-runtime.md section 4.2: the CUDA status in order; missing facts fail closed. A check counts only
+    for the current GPU and the current recorded image id of the cuda_smoke image (CF34)."""
+    if facts.get("gpu") == "absent":
+        return "absent"
+    if facts.get("gpu") != "present":
+        return "unknown"
+    if facts.get("image_allowlisted") is not True:
+        return "image_not_allowed"
+    if facts.get("toolkit_installed") is not True:
+        return "toolkit_missing"
+    if facts.get("image_id") is None:
+        return "image_missing"
+    # 0.12.0 rework (CR-3): the effective GPU (gpu_device, or the first GPU listed when it is null) is still listed by
+    # nvidia-smi now; (CR-4) the platform's GPU selection can select it (windows_wsl2: exactly one GPU listed).
+    if RULE_SWITCHES["cuda_gpu_listed"] and facts.get("gpu_listed") is not True:
+        return "not_qualified"
+    if RULE_SWITCHES["cuda_wsl2_single_gpu"] and facts.get("gpu_selectable") is not True:
+        return "not_qualified"
+    check = facts.get("check")
+    # 0.12.0 round 3 (QA-2): the check binds the EFFECTIVE GPU: gpu_device, or when it is null the default GPU (the
+    # first GPU nvidia-smi lists now, fact default_gpu_device); an unknown effective GPU never matches.
+    effective = facts.get("gpu_device")
+    if effective is None and RULE_SWITCHES["cuda_check_effective_gpu"]:
+        effective = facts.get("default_gpu_device")
+    if not isinstance(check, dict) or (RULE_SWITCHES["cuda_check_bound"] and
+                                       (not isinstance(effective, str) or check.get("gpu_device") != effective
+                                        or check.get("image_id") != facts.get("image_id"))):
+        return "not_qualified"
+    # 0.12.0 rework (SEC-6): a check holds only for the driver and toolkit versions it ran with.
+    if RULE_SWITCHES["cuda_driver_bound"] and (not isinstance(facts.get("driver_version"), str)
+                                               or check.get("driver_version") != facts.get("driver_version")
+                                               or check.get("toolkit_version") != facts.get("toolkit_version")):
+        return "not_qualified"
+    return "qualified" if check.get("outcome") == "passed" else "failed"
+
+
+def client_device_choice(policy: str, cpu: str, cuda: str) -> dict:
+    """docs/client-runtime.md section 4.3 (TC19, TC21, TC22): the candidates of the policy (CUDA first), what is
+    excluded and why, the selected device and the reason when there is none. cuda never falls back to the CPU."""
+    candidates, excluded = [], []
+    if policy in ("auto", "cuda"):
+        if cuda == "qualified":
+            candidates.append("cuda")
+        else:
+            excluded.append({"device_type": "cuda", "reason_code": "CUDA_UNAVAILABLE"})
+    if policy in ("auto", "cpu") or (policy == "cuda" and not RULE_SWITCHES["cuda_policy_no_fallback"]):
+        if cpu == "qualified":
+            candidates.append("cpu")
+        elif policy != "cuda":
+            excluded.append({"device_type": "cpu", "reason_code": "PROFILE_NOT_READY"})
+    selected = candidates[0] if candidates else None
+    reason = None if selected else ("DEVICE_UNAVAILABLE" if policy == "cuda" else "PROFILE_NOT_READY")
+    return {"selected": selected, "candidates": candidates, "excluded": excluded, "reason_code": reason}
+
+
+# 0.12.0 rework (SEC-1, CR-2): the identity of a recorded owner process, the cross-terminal task stop, the mode
+# drain after a restart, and what an unreadable task record does to a drain (docs/client-runtime.md sections 2.5, 5).
+TASK_STOP_SIGNAL = "SIGUSR1"  # the Linux client's cancel signal (as sprut setup cancel): the owner's CF26 stop path
+MODE_SWITCH_END_CODES = {None, "DRAIN_TIMEOUT", "LOCAL_STORAGE_FAILED"}
+
+
+def owner_live(owner, live: dict) -> bool:
+    """docs/client-runtime.md section 2.5: a recorded owner (pid, pid_start, boot_id) is the live process only if the
+    boot is the same, pid > 1 and not the caller, pid_start is known (not 0) and equals the live start time (Linux:
+    field 22 of /proc/<pid>/stat, read after a pidfd pinned the process), the live process runs as the caller's user,
+    its executable is the sprut binary and it holds the profile lock. Anything else: not live (stale)."""
+    proc = live.get("process")
+    if not isinstance(owner, dict) or not isinstance(proc, dict):
+        return False
+    pid, start, boot = owner.get("pid"), owner.get("pid_start"), owner.get("boot_id")
+    if boot is None or boot != live.get("boot_id"):
+        return False
+    if type(pid) is not int or pid <= 1 or pid == live.get("self_pid"):
+        return False
+    if RULE_SWITCHES["task_stop_identity_checked"] and (start == 0 or start != proc.get("start_time")):
+        return False
+    return proc.get("uid_matches") is True and proc.get("exe_is_sprut") is True and \
+        proc.get("holds_profile_lock") is True
+
+
+def record_quarantine(q: dict) -> str:
+    """docs/client-runtime.md section 3 (0.12.0 round 3, windows#35): an undecodable task record, under the profile
+    lock. First the resources no_record_cleanup names are removed; any other resource is FOREIGN_RESOURCE and is not
+    touched (it does not hold anything up). While a resource to remove remains, the record stays in place (`kept`);
+    then the record is moved aside (`moved`) or, when that fails, `move_failed` (LOCAL_STORAGE_FAILED)."""
+    if q["owned_left"] and RULE_SWITCHES["quarantine_after_cleanup"]:
+        return "kept"
+    return "moved" if q["moved"] else "move_failed"
+
+
+def no_record_cleanup(protos: list, case: dict) -> dict:
+    """docs/client-runtime.md section 3 (0.12.0 round 4, SEC-14): what may be removed while the task record cannot be
+    read. The ownership labels and the name patterns name no installation and no OS user (the profile id `default` is
+    the same for every user of a shared engine), so they prove nothing: only a container whose full id, and a volume
+    whose full name (a volume has no other id), the readable BootstrapJournal `diagnostic` member records, and that
+    then passes protocol section 3 rule 6. Every other resource with a Sprut task name (also a leftover of the lost
+    record) is FOREIGN_RESOURCE: reported, untouched, and it does not hold the quarantine or the drain up."""
+    journal = case["journal"] if isinstance(case["journal"], dict) else None
+    targets = diagnostic_cleanup_targets(protos[0], journal)
+    by_id = {c["id"]: c for c in targets["containers"] if c["id"] is not None}
+
+    def owned(res):
+        return res["labels"].get("managed") == "true" and res["labels"].get("profile") == case["profile"]
+
+    def named(res):
+        key = "container_name_pattern" if res["kind"] == "container" else "volume_name_pattern"
+        return any(pattern_matches(p["state"][key], res["name"]) for p in protos)
+
+    remove, foreign = [], []
+    containers = [r for r in case["resources"] if r["kind"] == "container"]
+    for res in containers:
+        rec = by_id.get(res["id"])
+        ok = rec is not None and diagnostic_cleanup_container(
+            {**rec, "image_id": journal["image_id"]},
+            {"name": res["name"], "id": res["id"], "owned": owned(res), "image": res["image"]}) == "remove"
+        if not RULE_SWITCHES["no_record_cleanup_recorded_only"]:
+            ok = owned(res) and named(res)  # --self-test only: the round-3 rule, labels and name patterns
+        if ok:
+            remove.append(res["id"])
+        elif named(res):
+            foreign.append(res["id"])
+    for res in case["resources"]:
+        if res["kind"] != "volume":
+            continue
+        ok = res["name"] == targets["volume"] or not RULE_SWITCHES["no_record_cleanup_recorded_only"]
+        ok = ok and owned(res) and named(res) and res["driver"] == protos[0]["state"]["volume_driver"] \
+            and not res["options"] and all(c["id"] in remove for c in containers if res["name"] in c["volumes"])
+        if ok:
+            remove.append(res["name"])
+        elif named(res):
+            foreign.append(res["name"])
+    quarantine = {"owned_left": bool(remove) and case["removal_failed"], "moved": True, "foreign": bool(foreign)}
+    drain = drain_verdict({"step": "install_nvidia_toolkit", "record": "unreadable", "quarantine": quarantine,
+                           "budget_passed": False})
+    return {"remove": remove, "foreign": foreign, "quarantine": drain["quarantine"], "drain": drain["verdict"]}
+
+
+def task_run_record(case: dict) -> dict:
+    """docs/client-runtime.md section 3 (0.12.0 round 4, CR-18): an admitted `task run` that finds an undecodable task
+    record, under the profile lock and before it writes its own record: quarantined, the run goes on; a recorded
+    resource could not be removed: ENGINE_COMMAND_FAILED; the record could not be moved aside: LOCAL_STORAGE_FAILED. A
+    refused run has no operation and creates nothing."""
+    q = record_quarantine(case["quarantine"])
+    if q == "moved" or not RULE_SWITCHES["task_run_refused_without_quarantine"]:
+        return {"action": "proceed"}
+    return {"action": "refused", "exit_code": 1,
+            "reason_code": "ENGINE_COMMAND_FAILED" if q == "kept" else "LOCAL_STORAGE_FAILED"}
+
+
+def quarantine_name(now: str, existing: list):
+    """The name an undecodable task record is moved to (SPEC_RECORD_QUARANTINE_PATTERN): the UTC time of the move to
+    the second, then -1..-9 while a name is taken (never overwritten); None when all are taken (LOCAL_STORAGE_FAILED).
+    `now` is an RFC 3339 time with Z or an offset."""
+    t = datetime.datetime.fromisoformat(now.replace("Z", "+00:00"))
+    if RULE_SWITCHES["quarantine_name_utc"]:
+        t = t.astimezone(datetime.timezone.utc)
+    stem = "task-record.corrupt-" + t.strftime("%Y%m%dT%H%M%S") + "Z"
+    for n in range(RECORD_QUARANTINE_MAX_SUFFIX + 1):
+        name = f"{stem}{'' if n == 0 else '-' + str(n)}.json"
+        if name not in existing or not RULE_SWITCHES["quarantine_never_overwrites"]:
+            return name
+    return None
+
+
+def task_stop_action(case: dict) -> dict:
+    """docs/client-runtime.md section 2.5: what a cross-terminal `task stop` does with the task record. A RUNNING task
+    whose owner is live is signalled (TASK_STOP_SIGNAL, then the wait of stop_request_wait_seconds); a stale record
+    is cleaned up under the profile lock and recorded CANCELLED (exit 130, the task machine's CANCELLED); an ended
+    task's leftovers are removed (exit 0); the lock held by another process: PROFILE_LOCKED. An undecodable record
+    (0.12.0 round 3) is never signalled: under the lock, record_quarantine; moved: exit 0."""
+    rec, live = case["record"], case["live"]
+    if rec == "unreadable":
+        if live.get("lock_free") is not True:
+            return {"action": "refused", "reason_code": "PROFILE_LOCKED", "exit_code": 8}
+        q = record_quarantine(case["quarantine"])
+        if q == "move_failed":
+            return {"action": "refused", "reason_code": "LOCAL_STORAGE_FAILED", "exit_code": 1}
+        if q == "kept":
+            return {"action": "refused", "reason_code": "ENGINE_COMMAND_FAILED", "exit_code": 1}
+        return {"action": "quarantine", "exit_code": 0}
+    if rec["state"] == "RUNNING" and owner_live(rec, live):
+        return {"action": "signal", "signal": TASK_STOP_SIGNAL}
+    if rec["state"] != "RUNNING" and not rec["leftovers"]:
+        return {"action": "none", "exit_code": 0}
+    if live.get("lock_free") is not True:
+        return {"action": "refused", "reason_code": "PROFILE_LOCKED", "exit_code": 8}
+    return {"action": "clean_up", "record_state": "CANCELLED" if rec["state"] == "RUNNING" else rec["state"],
+            "exit_code": 130 if rec["state"] == "RUNNING" else 0}
+
+
+def task_stop_wait(case: dict) -> dict:
+    """docs/client-runtime.md section 2.5 (QA-3): what a signalling `task stop` returns after the wait of
+    stop_request_wait_seconds: the task ended CANCELLED (by the stop): task_status, exit 130; ended on its own
+    (SUCCEEDED or FAILED): task_status, exit 0; still RUNNING: PROFILE_LOCKED (exit 8, retryable)."""
+    state = case["state_after_wait"]
+    if state == "RUNNING":
+        return {"action": "refused", "reason_code": "PROFILE_LOCKED", "exit_code": 8}
+    return {"action": "task_status", "exit_code": 130 if state == "CANCELLED" else 0}
+
+
+def task_stop_budget(case: dict) -> dict:
+    """docs/client-runtime.md section 2.5 (QA-3): the owner's stop path. The task always ends CANCELLED (exit 130); what
+    was not removed within stop_budget_seconds stays recorded in the task record (removed by the next command that
+    takes the lock) and the text output warns."""
+    removed = case["removed_within_budget"]
+    if not removed and not RULE_SWITCHES["task_stop_overrun_cancelled"]:
+        return {"state": "RUNNING", "leftovers": "recorded", "warning": True}  # --self-test only
+    return {"state": "CANCELLED", "exit_code": 130, "leftovers": "none" if removed else "recorded",
+            "warning": not removed}
+
+
+def run_verdict(case: dict) -> str:
+    """docs/client-runtime.md section 3 (0.12.0 round 3, windows#35): the verdict of one run in the task views: failed
+    with a failure class, the protocol detail, `incomplete` when the run was stopped by a stop request before its
+    result was observed (never pass), otherwise pass."""
+    if case.get("failure_class") is not None:
+        return "failed"
+    if case.get("detail") is not None:
+        return case["detail"]
+    if not case["result_observed"] and RULE_SWITCHES["task_run_incomplete"]:
+        return "incomplete"
+    return "pass"
+
+
+# 0.12.0 round 3 (windows#35): the drain-gated steps and the state each enters when its drain fails (DRAIN_TIMEOUT
+# or LOCAL_STORAGE_FAILED). A plan step is not run (ACTION_REQUIRED through its precondition, sprut_drained or
+# wsl_restart_confirmed); a mode switch ends its operation FAILED and the mode stays DRAINING (CF43).
+DRAIN_GATED_STEPS = {"mode_switch": "DRAINING", "install_nvidia_toolkit": "ACTION_REQUIRED",
+                     "configure_distro": "ACTION_REQUIRED", "resize_distro_disk": "ACTION_REQUIRED",
+                     "unregister_distro": "ACTION_REQUIRED", "restart_wsl": "ACTION_REQUIRED",
+                     "install_wsl": "ACTION_REQUIRED", "update_wsl": "ACTION_REQUIRED"}
+
+
+def drain_verdict(case: dict) -> dict:
+    """docs/client-runtime.md sections 5 and 9: the task part of a drain-gated step (the guard's running_tasks is 0
+    and sprut_drained is true exactly when the verdict is `drained`). A running task whose owner is live is cancelled
+    through the CF26 stop path (stop `cancel`), never waited for; a RUNNING record of a process that is gone is cleaned
+    up (`clean_up`); an undecodable record goes through record_quarantine. Everything within the one stop budget
+    (budget_passed: stop_budget_seconds since the stop request, or since the drain began when no task ran); past
+    it: DRAIN_TIMEOUT. A record that cannot be moved aside: LOCAL_STORAGE_FAILED at once."""
+    rec = case["record"]
+    out = {"stop": "none"}
+    if rec == "unreadable":
+        q = record_quarantine(case["quarantine"])
+        if not RULE_SWITCHES["drain_quarantines_unreadable_record"]:
+            q = "move_failed"  # --self-test only: the round-2 rule, an unreadable record fails the drain
+        out["quarantine"] = q
+        if case["quarantine"]["foreign"]:
+            out["foreign"] = "FOREIGN_RESOURCE"
+        busy = q == "kept"
+        if q == "move_failed":
+            out["verdict"] = "LOCAL_STORAGE_FAILED"
+    elif rec == "absent":
+        busy = False
+    else:
+        if rec["state"] == "RUNNING":
+            live = rec["owner_live"]
+            out["stop"] = "cancel" if live else "clean_up"
+            if live and not RULE_SWITCHES["drain_cancels_running_task"]:
+                out["stop"] = "none"  # --self-test only: the task is waited for, not cancelled
+        busy = (rec["state"] == "RUNNING" and rec["owner_live"]) or (rec["leftovers"] and not rec["leftovers_removed"])
+    if "verdict" not in out:
+        out["verdict"] = "DRAIN_TIMEOUT" if busy and case["budget_passed"] else "waiting" if busy else "drained"
+    if out["verdict"] in ("DRAIN_TIMEOUT", "LOCAL_STORAGE_FAILED"):
+        out["next_state"] = DRAIN_GATED_STEPS[case["step"]]
+    return out
+
+
+def drain_gated_step(reg: dict, case: dict) -> dict:
+    """docs/client-runtime.md section 9 (0.12.0 round 4, SEC-15, CR-21): one drain-gated step as the ordered actions of
+    the client. confirm (the user's confirmation of the step: a declined one ends here, no task is cancelled), then
+    cancel_task when a live task holds the profile lock, take_lock (not when this process holds it already, as a
+    setup does), drain_check (drain_verdict, read under the lock), run_step, release_lock. The lock is held without a
+    gap from the drain check until the step has finished or failed. `task_run_at` asks what a `task run` from another
+    terminal gets while that action runs (`after`: after the last one), through the real admission checks."""
+    step, holder = case["step"], case["lock_holder"]
+    actions, outcome = ["confirm"], None
+    cancel = ["cancel_task"] if holder == "task" else []
+    if not RULE_SWITCHES["confirm_before_cancel"]:
+        actions, cancel = cancel + actions, []  # --self-test only: the task is cancelled before the user is asked
+    if not case["confirmed"]:
+        outcome = "declined"
+    elif holder == "other":
+        # A setup or another command, never signalled: mode set refuses, a plan step's drain never gets the lock.
+        outcome = "PROFILE_LOCKED" if step == "mode_switch" else "DRAIN_TIMEOUT"
+    else:
+        actions += cancel
+        if holder == "task" and case["task_stop"] == "not_ended":
+            outcome = "DRAIN_TIMEOUT"
+        else:
+            actions += ["drain_check"] if holder == "self" else ["take_lock", "drain_check"]
+            if case["drain"] == "drained":
+                if holder != "self" and not RULE_SWITCHES["drain_lock_held_to_step_end"]:
+                    actions.append("release_lock")  # --self-test only: the lock is released before the step
+                actions.append("run_step")
+                outcome = "step_done" if case["step_succeeds"] else "step_failed"
+            else:
+                outcome = case["drain"]
+            if holder != "self" and "release_lock" not in actions:
+                actions.append("release_lock")
+    out = {"actions": actions, "outcome": outcome}
+    at = case.get("task_run_at")
+    if at is not None:
+        held = holder != "none"
+        for action in actions:
+            if action == at:
+                break
+            held = {"cancel_task": case.get("task_stop") != "ended", "take_lock": True, "release_lock": False}.get(action, held)
+        draining = step == "mode_switch" and (at == "run_step" or (at == "after" and "drain_check" in actions
+                                                                        and outcome in MODE_SWITCH_END_CODES))
+        out["task_run"] = task_admission(reg, "diagnostic", {
+            "lock_held": held, "execution_mode": "DRAINING" if draining else "SINGLE", "bootstrap_state": "READY",
+            "image_allowlisted": True}) or "admitted"
+    return out
+
+
+def setup_lock_action(step_kinds: dict, case: dict) -> dict:
+    """docs/client-runtime.md section 9 (0.12.0 round 5, CR-26): when a setup takes the profile lock, as its ordered
+    actions. Lock free: take_lock first, held to the end of the setup. Held by a task: plan and consent are read-only;
+    after the consent the task is cancelled when a pending step is drain-gated and confirmed by the plan consent (its
+    kind has the precondition sprut_drained), then take_lock, recheck_plan, and only then write_records (BootstrapJournal
+    and OperationEvents). Anything else: PROFILE_LOCKED. `consented` includes every required acknowledgement."""
+    holder = case["lock_holder"]
+    locked = {"outcome": "refused", "reason_code": "PROFILE_LOCKED", "exit_code": 8}
+    if holder == "other":
+        return {"actions": [], **locked}  # also a holder that cannot be identified: never signalled
+    checked = "continue" if case.get("plan_unchanged") else "PLAN_STALE"
+    if holder == "none":
+        actions = ["take_lock", "write_records", "plan", "consent"]
+        if not case["consented"]:
+            return {"actions": actions, "outcome": "declined"}
+        return {"actions": actions + ["recheck_plan"], "outcome": checked}
+    by_consent = {k["kind"] for k in step_kinds["step_kinds"] if "sprut_drained" in k["preconditions"]}
+    if not any(s["kind"] in by_consent and not s["completed"] for s in case["steps"]) \
+            and RULE_SWITCHES["setup_cancel_needs_gated_step"]:
+        return {"actions": ["plan"], **locked}
+    actions = ["plan", "consent"]
+    if not RULE_SWITCHES["setup_records_after_lock"]:
+        actions.insert(1, "write_records")  # --self-test only: the journal is written without the lock
+    if not RULE_SWITCHES["setup_cancel_after_consent"]:
+        actions.insert(actions.index("consent"), "cancel_task")  # --self-test only: cancelled before the user is asked
+    if not case["consented"]:
+        return {"actions": actions, "outcome": "declined"}
+    if "cancel_task" not in actions:
+        actions.append("cancel_task")
+    if case.get("task_stop") != "ended":
+        return {"actions": actions, "outcome": "refused", "reason_code": "DRAIN_TIMEOUT", "exit_code": 1}
+    actions += ["take_lock", "recheck_plan"]
+    if "write_records" not in actions:
+        actions.append("write_records")
+    return {"actions": actions, "outcome": checked}
+
+
+def drain_deadline_passed(case: dict) -> bool:
+    """docs/client-runtime.md section 5 (CR-2): the deadline counts deadline_seconds on the monotonic clock of the
+    process that drives the drain, from the moment it took the drain (start or take-over); it is never carried across
+    a restart, and the wall-clock `started` is informational."""
+    if not RULE_SWITCHES["mode_deadline_re_armed"]:
+        return case["wall_seconds_since_started"] >= case["deadline_seconds"]  # --self-test only
+    return case["monotonic_seconds_since_armed"] >= case["deadline_seconds"]
+
+
+def mode_drain_status(profile: dict, live: dict):
+    """cli-mode drain_status: null unless DRAINING; timed_out, failed, or for an open switch running (the owner is
+    live) or orphaned."""
+    if profile.get("execution_mode") != "DRAINING":
+        return None
+    switch = profile["mode_switch"]
+    if switch["reason_code"] == "DRAIN_TIMEOUT":
+        return "timed_out"
+    if switch["reason_code"] is not None:
+        return "failed"
+    if not RULE_SWITCHES["mode_drain_owner_checked"]:
+        return "running"  # --self-test only: a recorded owner is trusted
+    return "running" if owner_live(switch.get("owner"), live) else "orphaned"
+
+
+def mode_set_action(case: dict) -> dict:
+    """docs/client-runtime.md section 5 (CR-2): what `mode set <target>` does. Every write of client-profile.json is
+    made under the profile lock; the switch holds it for the whole drain."""
+    profile, live, target = case["profile"], case["live"], case["target"]
+    mode, status = profile["execution_mode"], mode_drain_status(profile, live)
+    locked = {"action": "refused", "reason_code": "PROFILE_LOCKED", "exit_code": 8}
+    if mode == "DRAINING":
+        if status == "running":
+            return locked
+        if target == profile["mode_switch"]["to"]:
+            return {"action": "take_over" if status == "orphaned" else "new_switch"}
+        # 0.12.0 round 3 (CR-15): the return succeeded, exit 0 also from an orphaned drain (its open operation still
+        # ends CANCELLED with its state event).
+        orphan_exit = 0 if RULE_SWITCHES["mode_orphan_return_exit_0"] else 130
+        return {"action": "return", "exit_code": orphan_exit if status == "orphaned" else 0}
+    if mode == target:
+        return {"action": "none", "exit_code": 0}  # read without the lock: nothing to write, whoever holds it
+    holder = live.get("lock_holder")
+    if mode == "UNSET":
+        return {"action": "set", "exit_code": 0} if holder == "none" else locked
+    if holder == "task":
+        # 0.12.0 round 3 (windows#35): the running task is cancelled before DRAINING is written, within the one stop
+        # budget; `task_stop` is its outcome when the case gives it. Not ended in time: DRAIN_TIMEOUT, nothing changed.
+        stop = case.get("task_stop")
+        if stop == "not_ended":
+            if not RULE_SWITCHES["mode_task_overrun_drain_timeout"]:
+                return locked  # --self-test only: the round-2 PROFILE_LOCKED
+            return {"action": "refused", "reason_code": "DRAIN_TIMEOUT", "exit_code": 1}
+        return {"action": "switch"} if stop == "ended" else {"action": "stop_task_then_switch"}
+    return {"action": "switch"} if holder == "none" else locked
+
+
+def task_view_errors(view, ctx: dict, where: str) -> list:
+    """The checks of a task view (record, CLI, report) outside JSON Schema: registered reason codes; detail exactly
+    with the task's failure code, its mode a run of the task and its code a detail of the task's protocol."""
+    if not isinstance(view, dict):
+        return []
+    errs, codes = [], ctx.get("reason_codes", {})
+    reg = ctx["files"].get(P_TASKS, {})
+    tdef = next((t for t in reg.get("tasks", []) if t["id"] == view.get("task")), None)
+    rc = view.get("reason_code")
+    if isinstance(rc, str) and rc not in codes:
+        errs.append(f"{where}.reason_code: {rc} is not in {P_REASON_CODES}")
+    if tdef is not None and RULE_SWITCHES["task_detail_bound"]:
+        detail = view.get("detail")
+        if (detail is not None) != (rc == tdef["failure_reason_code"]):
+            errs.append(f"{where}.detail: present exactly with {tdef['failure_reason_code']}")
+        elif isinstance(detail, str):
+            mode, _, code = detail.partition("/")
+            proto = ctx["files"].get(tdef["protocol"], {})
+            if mode not in tdef["runs"] or code not in {d["id"] for d in proto.get("details", [])}:
+                errs.append(f"{where}.detail: {detail} is not a run and a detail of {tdef['protocol']}")
+        for i, run in enumerate(view.get("runs", [])):
+            if run.get("mode") not in tdef["runs"]:
+                errs.append(f"{where}.runs[{i}].mode: not a run of {tdef['id']}")
+    # 0.12.0 round 3 (windows#35): the verdict follows run_verdict; `incomplete` (stopped before the result was
+    # observed) only in a CANCELLED task.
+    for i, run in enumerate(view.get("runs", []) if RULE_SWITCHES["task_verdict_bound"] else []):
+        if not isinstance(run, dict):
+            continue
+        verdict = run.get("verdict")
+        if "failure_class" in run or "detail" in run:
+            want = "failed" if "failure_class" in run else run["detail"]
+            if verdict != want:
+                errs.append(f"{where}.runs[{i}].verdict: must be {want}")
+        elif verdict not in ("pass", "incomplete"):
+            errs.append(f"{where}.runs[{i}].verdict: pass or incomplete without a detail or failure class")
+        elif verdict == "incomplete" and view.get("state") != "CANCELLED":
+            errs.append(f"{where}.runs[{i}].verdict: incomplete only in a CANCELLED task")
+    return errs
+
+
+def check_tasks(ctx: dict, report: Report) -> None:
+    name = P_TASKS
+    reg = ctx["files"].get(name)
+    if reg is None:
+        report.error(name, "missing")
+        return
+    if not validate_against(reg, "schemas/tasks.schema.json", name, ctx, report):
+        return
+    errors_before = len(report.errors)
+    codes = ctx.get("reason_codes", {})
+    kinds = {k["kind"]: k["machine"] for k in ctx["files"].get(P_STATE_MACHINES, {}).get("operation_kinds", [])}
+    got = {t["id"]: (t["operation"], t["purpose"], t["protocol"], t["runs"], t["failure_reason_code"], t["device"])
+           for t in reg["tasks"]}
+    if got != SPEC_TASKS:
+        report.error(name, f"tasks must be exactly {SPEC_TASKS}")
+    for t in reg["tasks"]:
+        check_localized(t, "description", f"{name}: task {t['id']}", report)
+        if kinds.get(t["operation"]) != "task":
+            report.error(name, f"task {t['id']}: operation {t['operation']} must be an operation kind on the task machine")
+        if t["protocol"] not in ctx["files"]:
+            report.error(name, f"task {t['id']}: protocol {t['protocol']} missing")
+        elif ctx["files"][t["protocol"]].get("run_profile") != t["purpose"]:
+            report.error(name, f"task {t['id']}: the protocol's run profile must be the purpose {t['purpose']}")
+    admission = [(a["check"], a["reason_code"], "all" if a["tasks"] == list(SPEC_TASKS) else
+                  "cuda" if a["tasks"] == ["cuda_smoke"] else a["tasks"]) for a in reg["admission"]]
+    if admission != SPEC_TASK_ADMISSION:
+        report.error(name, f"admission must be exactly {SPEC_TASK_ADMISSION}, in this order")
+    for a in reg["admission"]:
+        if a["reason_code"] not in codes:
+            report.error(name, f"admission {a['check']}: unknown reason code {a['reason_code']}")
+    if reg["image_check"]["checkpoints"] != ["before_volume_create", "before_container_create", "container_inspect"]:
+        report.error(name, "image_check: the image is checked before the volume create, before each container create "
+                           "and at the container inspect (TC08)")
+    lim = reg["limits"]
+    if lim != SPEC_TASK_LIMITS:
+        report.error(name, f"limits must be exactly {SPEC_TASK_LIMITS}")
+    for proto_path in (P_DIAGNOSTIC_PROTOCOL, P_CUDA_SMOKE_PROTOCOL):
+        plim = ctx["files"].get(proto_path, {}).get("limits", {})
+        if (plim.get("stop_timeout_seconds"), plim.get("stop_wait_seconds")) != \
+                (lim["stop_timeout_seconds"], lim["stop_wait_seconds"]):
+            report.error(name, f"stop_timeout_seconds and stop_wait_seconds must equal those of {proto_path}")
+    if not (lim["stop_timeout_seconds"] < lim["stop_wait_seconds"] and lim["stop_wait_seconds"]
+            + lim["container_remove_timeout_seconds"] + lim["volume_remove_timeout_seconds"] <= lim["stop_budget_seconds"]
+            and lim["stop_request_wait_seconds"] >= lim["stop_budget_seconds"]
+            and lim["mode_drain_timeout_seconds"] <= lim["mode_drain_timeout_max_seconds"]):
+        report.error(name, "limits: the grace within the wait; wait, forced remove and volume remove within the stop "
+                           "budget; task stop waits at least the budget; the drain default within its maximum (CF26)")
+    if reg["report_file_pattern"] != SPEC_REPORT_FILE_PATTERN:
+        report.error(name, f"report_file_pattern must be {SPEC_REPORT_FILE_PATTERN}")
+    if reg["record_quarantine_pattern"] != SPEC_RECORD_QUARANTINE_PATTERN:
+        report.error(name, f"record_quarantine_pattern must be {SPEC_RECORD_QUARANTINE_PATTERN}")
+    if len(report.errors) != errors_before:
+        return
+    report.ok()
+
+    vec = ctx["files"].get(P_TASK_VECTORS)
+    if vec is None or not validate_against(vec, "schemas/task-vector.schema.json", P_TASK_VECTORS, ctx, report):
+        if vec is None:
+            report.error(P_TASK_VECTORS, "missing")
+        return
+    exits = {c: e.get("cli_exit_code") for c, e in codes.items()}
+    names, refused, admitted = set(), set(), set()
+    for i, case in enumerate(vec["admission"]):
+        where = f"admission[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_TASK_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        if case["task"] not in SPEC_TASKS:
+            report.error(P_TASK_VECTORS, f"{where}: unknown task {case['task']}")
+            continue
+        got = task_admission(reg, case["task"], case["facts"])
+        exp = case["expected"]
+        want = exp.get("reason_code")
+        if got != want or (got is not None and exp["exit_code"] != exits.get(got)):
+            report.error(P_TASK_VECTORS, f"{where}: expected {exp['outcome']} {want or ''}".rstrip()
+                                         + f", the admission gives {got or 'admitted'} (exit {exits.get(got, 0)})")
+            continue
+        (refused if got else admitted).add((case["task"], got))
+        report.ok()
+    for t in SPEC_TASKS:
+        if (t, None) not in admitted:
+            report.error(P_TASK_VECTORS, f"no admitted case of {t}")
+    for check, rc, scope in SPEC_TASK_ADMISSION:
+        for t in (SPEC_TASKS if scope == "all" else ["cuda_smoke"]):
+            if (t, rc) not in refused:
+                report.error(P_TASK_VECTORS, f"no case of {t} refused with {rc} ({check})")
+    seen = set()
+    for i, case in enumerate(vec["image_check"]):
+        where = f"image_check[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_TASK_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        if case["task"] not in SPEC_TASKS:
+            report.error(P_TASK_VECTORS, f"{where}: unknown task {case['task']}")
+            continue
+        if case["checkpoint"] == "before_volume_create" and case["created"]:
+            report.error(P_TASK_VECTORS, f"{where}: nothing exists before the volume create")
+            continue
+        got = task_image_check(reg, case["task"], case)
+        exp = case["expected"]
+        want = None if exp["outcome"] == "continue" else (exp["reason_code"], exp["detail"], exp["cleanup"])
+        if got != want:
+            report.error(P_TASK_VECTORS, f"{where}: expected {want or 'continue'}, the image check gives {got or 'continue'}")
+            continue
+        seen.add((case["task"], case["checkpoint"], got is None))
+        report.ok()
+    for t in SPEC_TASKS:
+        for cp in reg["image_check"]["checkpoints"]:
+            if (t, cp, False) not in seen:
+                report.error(P_TASK_VECTORS, f"no image_check case of {t} failing at {cp}")
+    # 0.12.0 rework (SEC-1, CR-2, linux#33 follow-ups): stop identity, drain, drain deadline, mode set after restart.
+    # 0.12.0 round 3 (windows#35, QA-3): drain-gated steps, quarantine, stop wait and overrun, run verdicts.
+    for section, fn, cover in (
+            ("stop_request", task_stop_action, {"signal", "clean_up", "none", "refused", "quarantine",
+                                                "PROFILE_LOCKED", "LOCAL_STORAGE_FAILED", "ENGINE_COMMAND_FAILED"}),
+            ("stop_wait", task_stop_wait, {"task_status", "refused", 0, 130}),
+            ("stop_budget", task_stop_budget, {"none", "recorded"}),
+            ("drain", drain_verdict,
+             {"drained", "waiting", "DRAIN_TIMEOUT", "LOCAL_STORAGE_FAILED", "cancel", "clean_up", "kept", "moved",
+              "move_failed", "FOREIGN_RESOURCE"} | set(DRAIN_GATED_STEPS)),
+            # 0.12.0 round 4: SEC-14, CR-18, SEC-15 with CR-21
+            ("no_record_cleanup", lambda c: no_record_cleanup([ctx["files"][P_DIAGNOSTIC_PROTOCOL],
+                                                               ctx["files"][P_CUDA_SMOKE_PROTOCOL]], c),
+             {"moved", "kept", "drained", "waiting"}),
+            ("task_run_record", task_run_record, {"proceed", "refused", "ENGINE_COMMAND_FAILED", "LOCAL_STORAGE_FAILED"}),
+            ("gated_step", lambda c: drain_gated_step(reg, c),
+             {"step_done", "step_failed", "declined", "DRAIN_TIMEOUT", "LOCAL_STORAGE_FAILED", "PROFILE_LOCKED",
+              "MODE_SWITCH_PENDING", "admitted"} | set(DRAIN_GATED_STEPS)),
+            # 0.12.0 round 5: CR-26
+            ("setup_lock", lambda c: setup_lock_action(ctx["files"][P_STEP_KINDS], c),
+             {"continue", "declined", "refused", "PLAN_STALE", "PROFILE_LOCKED", "DRAIN_TIMEOUT"}),
+            ("drain_deadline", lambda c: {"passed": drain_deadline_passed(c)}, {True, False}),
+            ("mode_switch", lambda c: ({"drain_status": mode_drain_status(c["profile"], c["live"])} if c["command"] == "mode_show"
+                                       else mode_set_action(c)),
+             {"running", "orphaned", "timed_out", "failed", "take_over", "new_switch", "return", "switch",
+              "stop_task_then_switch", "set", "refused", "DRAIN_TIMEOUT"}),
+            ("run_verdict", lambda c: {"verdict": run_verdict(c)}, {"pass", "incomplete", "failed", "detail"}),
+            ("record_quarantine_name", lambda c: {"name": quarantine_name(c["now"], c["existing"])},
+             {"name", None})):
+        got_kinds = set()
+        for i, case in enumerate(vec[section]):
+            where = f"{section}[{i}] {case['name']}"
+            if case["name"] in names:
+                report.error(P_TASK_VECTORS, f"{where}: duplicate case name")
+            names.add(case["name"])
+            if section == "setup_lock" and not {s["kind"] for s in case["steps"]} <= set(SPEC_STEP_KINDS):
+                report.error(P_TASK_VECTORS, f"{where}: a step kind that is not in {P_STEP_KINDS}")
+                continue
+            got = fn(case)
+            if got != case["expected"]:
+                report.error(P_TASK_VECTORS, f"{where}: expected {case['expected']}, the rule gives {got}")
+                continue
+            if isinstance(got.get("reason_code"), str) and exits.get(got["reason_code"]) != got.get("exit_code"):
+                report.error(P_TASK_VECTORS, f"{where}: exit {got.get('exit_code')} is not that of {got['reason_code']}")
+                continue
+            if isinstance(got.get("name"), str) and not re.fullmatch(SPEC_RECORD_QUARANTINE_PATTERN, got["name"]):
+                report.error(P_TASK_VECTORS, f"{where}: {got['name']} does not match the quarantine pattern")
+                continue
+            got_kinds |= {v for k, v in got.items() if k in ("action", "verdict", "passed", "drain_status", "stop",
+                                                             "quarantine", "reason_code", "leftovers", "drain",
+                                                             "outcome", "task_run")
+                          or (k == "foreign" and section == "drain")}
+            if section == "stop_wait":
+                got_kinds.add(got.get("exit_code"))
+            if section in ("drain", "gated_step"):
+                got_kinds.add(case["step"])
+            if section == "run_verdict" and got["verdict"] not in ("pass", "incomplete", "failed"):
+                got_kinds.add("detail")
+            if section == "record_quarantine_name":
+                got_kinds.add("name" if got["name"] else None)
+            report.ok()
+        for kind in cover - got_kinds:
+            report.error(P_TASK_VECTORS, f"no {section} case giving {kind}")
+
+
+def check_client_device_choice(ctx: dict, report: Report) -> None:
+    vec = ctx["files"].get(P_CLIENT_DEVICE_VECTORS)
+    if vec is None or not validate_against(vec, "schemas/client-device-choice-vector.schema.json",
+                                           P_CLIENT_DEVICE_VECTORS, ctx, report):
+        if vec is None:
+            report.error(P_CLIENT_DEVICE_VECTORS, "missing")
+        return
+    exits = {c: e.get("cli_exit_code") for c, e in ctx.get("reason_codes", {}).items()}
+    names, statuses = set(), set()
+    for i, case in enumerate(vec["cuda_status"]):
+        where = f"cuda_status[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_CLIENT_DEVICE_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        got = cuda_status(case["facts"])
+        if got != case["expected"]:
+            report.error(P_CLIENT_DEVICE_VECTORS, f"{where}: expected {case['expected']}, the rule gives {got}")
+            continue
+        statuses.add(got)
+        report.ok()
+    for s in CUDA_STATUSES:
+        if s not in statuses:
+            report.error(P_CLIENT_DEVICE_VECTORS, f"no cuda_status case with the status {s}")
+    policies = set()
+    for i, case in enumerate(vec["choice"]):
+        where = f"choice[{i}] {case['name']}"
+        if case["name"] in names:
+            report.error(P_CLIENT_DEVICE_VECTORS, f"{where}: duplicate case name")
+        names.add(case["name"])
+        got = client_device_choice(case["policy"], case["cpu"], case["cuda"])
+        exp = {k: v for k, v in case["expected"].items() if k != "exit_code"}
+        exit_code = 0 if got["selected"] else exits.get(got["reason_code"])
+        if got != exp or case["expected"].get("exit_code", exit_code) != exit_code:
+            report.error(P_CLIENT_DEVICE_VECTORS, f"{where}: expected {case['expected']}, the rule gives {got} "
+                                                  f"(exit {exit_code})")
+            continue
+        policies.add((case["policy"], got["selected"] is not None))
+        report.ok()
+    for policy in ("auto", "cpu", "cuda"):
+        for ok in (True, False):
+            if (policy, ok) not in policies:
+                report.error(P_CLIENT_DEVICE_VECTORS, f"no choice case of {policy} {'with' if ok else 'without'} a device")
+
+
+# TC25: registration, capabilities and heartbeats carry no history, prompts or sessions, and no open-ended payload.
+SPEC_NODE_FORBIDDEN_FIELD = re.compile(r"(history|prompt|chat|session|conversation|transcript|completion|kv_cache)")
+SPEC_NODE_FORBIDDEN_TYPES = {"google.protobuf.Any", "google.protobuf.Struct", "google.protobuf.Value"}
+
+
+def node_payload_violations(ctx: dict) -> list:
+    """Fields of every message a node sends to the coordinator (the requests of NodeRegistryService and what they
+    contain, transitively) whose name suggests user content or whose type is open-ended."""
+    msgs, _ = proto_set(ctx)
+    services = proto_rpcs(ctx.get("proto", {}).get(P_REGISTRY_PROTO, ""))
+    todo = [req for _, req, _ in services.get("NodeRegistryService", [])]
+    seen, out = set(), []
+    while todo:
+        m = todo.pop()
+        if m in seen or m not in msgs:
+            continue
+        seen.add(m)
+        for fname, ftype, _ in msgs[m]:
+            if SPEC_NODE_FORBIDDEN_FIELD.search(fname) or ftype in SPEC_NODE_FORBIDDEN_TYPES:
+                out.append(f"{m}.{fname}")
+            todo.append(ftype.split(".")[-1])
+    return sorted(out) if seen else ["no NodeRegistryService request message"]
+
+
+def check_node_payload(ctx: dict, report: Report) -> None:
+    bad = node_payload_violations(ctx)
+    if bad:
+        report.error(P_REGISTRY_PROTO, f"TC25: a node message carries a field of user content or an open-ended "
+                                       f"type: {bad}")
+        return
+    report.ok()
 
 
 # --------------------------------------------------------------------------
@@ -12790,6 +14069,551 @@ SELF_TEST_MUTATIONS += [
     ("0.11 part 2 qa #20-10: an enum number one past the last value accepted",
      _reference_wrapped("field_limit_verdict", _enum_number_count_inclusive), "all"),
 ]
+
+
+# 0.12.0 (sprut-contracts#16, sprut-client-linux#33, TC08, TC19, TC21-TC25, CF26): each mutation breaks one rule of the
+# release; the registries, the checks or the new vectors notice it.
+_REFERENCE_DEFAULTS.update({name: globals()[name] for name in (
+    "task_admission", "task_image_check", "cuda_status", "client_device_choice", "cuda_smoke_compute",
+    "cuda_smoke_run_verdict", "node_payload_violations", "owner_live", "task_stop_action", "drain_verdict",
+    "mode_set_action")})
+
+
+def _edit_file(path, fn):
+    def apply(ctx):
+        fn(ctx["files"][path])
+    return apply
+
+
+def _cuda_gpus_all(ctx):
+    profile = _run_profile(ctx, "cuda_smoke")
+    profile["docker_run_options"] = [["--gpus", "all"] if g[0] == "--gpus" else g for g in profile["docker_run_options"]]
+
+
+def _cuda_runtime_nvidia(ctx):
+    profile = _run_profile(ctx, "cuda_smoke")
+    profile["docker_run_options"] = [["--runtime", "nvidia"] if g[0] == "--runtime" else g for g in profile["docker_run_options"]]
+
+
+def _admission_fail_open(reg, task, facts):
+    """Consumer bug: a fact that could not be read passes its check."""
+    for entry in reg["admission"]:
+        if task in entry["tasks"] and entry["check"] in _TASK_FACTS_KEYS and \
+                _TASK_FACTS_KEYS[entry["check"]] in facts and not _TASK_FACTS[entry["check"]](facts):
+            return entry["reason_code"]
+    return None
+
+
+_TASK_FACTS_KEYS = {"profile_lock_free": "lock_held", "mode_not_draining": "execution_mode",
+                    "profile_ready": "bootstrap_state", "image_allowlisted": "image_allowlisted", "gpu_present": "gpu",
+                    "toolkit_installed": "toolkit_installed", "image_pulled": "image_pulled"}
+
+
+def _choice_cpu_first(reference):
+    def mutated(policy, cpu, cuda):
+        out = reference(policy, cpu, cuda)
+        out["candidates"] = sorted(out["candidates"])  # cpu before cuda
+        out["selected"] = out["candidates"][0] if out["candidates"] else None
+        return out
+    return mutated
+
+
+def _choice_hides_absent(reference):
+    def mutated(policy, cpu, cuda):
+        out = reference(policy, cpu, cuda)
+        if cuda == "absent":
+            out["excluded"] = [e for e in out["excluded"] if e["device_type"] != "cuda"]
+        return out
+    return mutated
+
+
+def _status_unknown_is_absent(reference):
+    def mutated(facts):
+        return "absent" if facts.get("gpu") != "present" else reference(facts)
+    return mutated
+
+
+def _status_check_outlives_unknown(reference):
+    def mutated(facts):
+        got = reference(facts)
+        if got == "unknown" and isinstance(facts.get("check"), dict) and facts["check"].get("outcome") == "passed":
+            return "qualified"  # a cached check trusted while nvidia-smi fails
+        return got
+    return mutated
+
+
+def _cuda_compute_tf16(reference):
+    def mutated(prefix, nonce, size, values):
+        return reference(prefix, nonce, size, values[:-1])  # another value set: other matrices
+    return mutated
+
+
+def _mode_release_ignores_tasks(c):
+    return _p_mode_release_confirmed({**c, "running_tasks": 0})
+
+
+def _drop_admission(check):
+    def apply(ctx):
+        reg = ctx["files"][P_TASKS]
+        reg["admission"] = [a for a in reg["admission"] if a["check"] != check]
+    return apply
+
+
+SELF_TEST_MUTATIONS += [(f"0.12 switch: {name} off", _switch_off(name), "all") for name in (
+    "cuda_smoke_name_bound", "cuda_smoke_device_requests_checked", "cuda_smoke_start_refused_checked",
+    "cuda_smoke_device_checked", "mode_return_without_release", "mode_node_drained", "task_image_checked_before_volume",
+    "task_race_cleans_up", "cuda_check_bound", "task_detail_bound", "cli_device_choice_bound")]
+
+SELF_TEST_MUTATIONS += [
+    # #16: the GPU smoke profile and protocol
+    ("0.12 #16: cuda_smoke not normative", lambda ctx: _run_profile(ctx, "cuda_smoke").update(status="to_be_defined"), "all"),
+    ("0.12 #16: cuda_smoke with --gpus all", _cuda_gpus_all, "all"),
+    ("0.12 #16: cuda_smoke with --runtime nvidia", _cuda_runtime_nvidia, "all"),
+    ("0.12 #16: cuda_smoke memory limit 8g", lambda ctx: _run_profile(ctx, "cuda_smoke")["limits"].update(memory_limit="8g"), "all"),
+    ("0.12 #16: cuda_smoke removed only on success", lambda ctx: _run_profile(ctx, "cuda_smoke").update(removal="on_success"), "all"),
+    ("0.12 #16: cuda_smoke purpose dropped from the allowlist schema",
+     lambda ctx: ctx["files"][P_ALLOWLIST_SCHEMA]["$defs"]["entry"]["properties"]["purpose"]["enum"].remove("cuda_smoke"), "all"),
+    ("0.12 #16: cuda protocol result timeout 60",
+     _edit_file(P_CUDA_SMOKE_PROTOCOL, lambda p: p["limits"].update(result_timeout_seconds=60)), "all"),
+    ("0.12 #16: cuda protocol without device_mismatch",
+     _edit_file(P_CUDA_SMOKE_PROTOCOL, lambda p: p.update(details=[d for d in p["details"] if d["id"] != "device_mismatch"])), "all"),
+    ("0.12 #16: cuda protocol compute size 256",
+     _edit_file(P_CUDA_SMOKE_PROTOCOL, lambda p: p["compute"].update(size=256)), "all"),
+    ("0.12 #16: cuda protocol reason SMOKE_TEST_FAILED",
+     _edit_file(P_CUDA_SMOKE_PROTOCOL, lambda p: p.update(reason_code="SMOKE_TEST_FAILED")), "all"),
+    ("0.12 #16: cuda container name of the diagnostic form",
+     _edit_file(P_CUDA_SMOKE_PROTOCOL, lambda p: p["state"].update(container_name_pattern="^sprut-diag-[0-9a-f]{32}-(write|read)$")), "all"),
+    ("0.12 #16: cuda result device optional",
+     lambda ctx: ctx["files"][P_CUDA_SMOKE_RESULT_SCHEMA].pop("then"), "all"),
+    ("0.12 #16: the compute reference uses other values", _reference_wrapped("cuda_smoke_compute", _cuda_compute_tf16), "all"),
+    ("0.12 #16: a cuda task's container dropped by the cleanup",
+     _reference_set("diagnostic_cleanup_targets", lambda proto, record: _REFERENCE_DEFAULTS["diagnostic_cleanup_targets"](
+         ctx_diag_proto_for_cleanup(), record)), "all"),
+    # device policy
+    ("0.12 #16: auto prefers the CPU", _reference_wrapped("client_device_choice", _choice_cpu_first), "all"),
+    ("0.12 #16 TC21: auto hides CUDA_UNAVAILABLE without NVIDIA", _reference_wrapped("client_device_choice", _choice_hides_absent), "all"),
+    ("0.12 #16: cuda falls back to the CPU", _switch_off("cuda_policy_no_fallback"), "all"),
+    ("0.12 #16 addition 3: an unknown GPU state reported as absent", _reference_wrapped("cuda_status", _status_unknown_is_absent), "all"),
+    ("0.12 #16 addition 3: a passed check trusted while the GPU state is unknown",
+     _reference_wrapped("cuda_status", _status_check_outlives_unknown), "all"),
+    # tasks (#33, TC08, CF26)
+    ("0.12 #33: admission fails open on a missing fact", _reference_set("task_admission", _admission_fail_open), "all"),
+    ("0.12 #33: no profile_ready admission check", _drop_admission("profile_ready"), "all"),
+    ("0.12 #33: allowlist checked before READY",
+     _edit_file(P_TASKS, lambda r: r["admission"].insert(2, r["admission"].pop(3))), "all"),
+    ("0.12 CF26: stop budget 120 s", _edit_file(P_TASKS, lambda r: r["limits"].update(stop_budget_seconds=120)), "all"),
+    ("0.12 CF26: forced remove 40 s (over the budget)",
+     _edit_file(P_TASKS, lambda r: r["limits"].update(container_remove_timeout_seconds=40)), "all"),
+    ("0.12 CF26: task stop waits 60 s", _edit_file(P_TASKS, lambda r: r["limits"].update(stop_request_wait_seconds=60)), "all"),
+    ("0.12 #33: cuda_smoke fails with DEVICE_UNAVAILABLE",
+     _edit_file(P_TASKS, lambda r: r["tasks"][1].update(failure_reason_code="DEVICE_UNAVAILABLE")), "all"),
+    ("0.12 #33: cuda_smoke_task operation kind dropped",
+     _edit_file(P_STATE_MACHINES, lambda m: m.update(operation_kinds=[k for k in m["operation_kinds"] if k["kind"] != "cuda_smoke_task"])), "all"),
+    ("0.12 TC08: the image check only before the containers",
+     _edit_file(P_TASKS, lambda r: r["image_check"]["checkpoints"].pop(0)), "all"),
+    ("0.12 #33: PROFILE_NOT_READY dropped from the registry", _drop_reason_code("PROFILE_NOT_READY"), "all"),
+    ("0.12 #33: TASK_NOT_FOUND not an exit 2 code",
+     _edit_file(P_EXIT_CODES, lambda e: e["exit_codes"][2].pop("reason_codes")), "all"),
+    ("0.12 TC24: MODE_SWITCH_PENDING exit 1",
+     _edit_file(P_REASON_CODES, lambda r: next(c for c in r["reason_codes"] if c["code"] == "MODE_SWITCH_PENDING").update(cli_exit_code=1)), "all"),
+    # execution mode (TC23-TC25)
+    _add_edge("execution_mode", "SINGLE", "NODE"),
+    _add_edge("execution_mode", "SINGLE", "UNSET"),
+    ("0.12 TC24: DRAINING -> NODE without its guard",
+     lambda ctx: _machine(ctx, "execution_mode").update(guards=[g for g in _machine(ctx, "execution_mode")["guards"] if g["to"] != "NODE"]), "machines"),
+    ("0.12 TC24: the release ignores running tasks", _swap_predicate("mode_release_confirmed", _mode_release_ignores_tasks), "all"),
+    ("0.12 CF43: a drain timeout leaves DRAINING",
+     lambda ctx: _machine(ctx, "execution_mode")["guards"][0]["on_reject"].update(DRAIN_TIMEOUT={"to": "SINGLE", "event": "error"}), "all"),
+    ("0.12 TC25: a chat history field in the capabilities",
+     _proto_edit(P_REGISTRY_PROTO, "message NodeCapabilities {\n", "message NodeCapabilities {\n  repeated string chat_history = 99;\n"), "all"),
+    ("0.12 TC25: a Struct payload in the heartbeat",
+     _proto_edit(P_REGISTRY_PROTO, "message HeartbeatRequest {\n", "message HeartbeatRequest {\n  google.protobuf.Struct extra = 99;\n"), "all"),
+]
+
+
+# 0.12.0 rework round 1 (CR-1..CR-4, SEC-1, SEC-2, SEC-4, SEC-5, linux#33 follow-ups)
+def _owner_live_ignores_user(reference):
+    def mutated(owner, live):
+        proc = live.get("process")
+        if isinstance(proc, dict):
+            live = {**live, "process": {**proc, "uid_matches": True, "exe_is_sprut": True}}
+        return reference(owner, live)
+    return mutated
+
+
+def _gpu_selection_edit(platform, **values):
+    def fn(proto):
+        next(g for g in proto["gpu_selection"] if g["platform"] == platform).update(values)
+    return fn
+
+
+def _gpus_parameter(pattern):
+    def apply(ctx):
+        next(p for p in ctx["files"][P_RUN_PROFILES]["parameters"] if p["name"] == "gpus")["pattern"] = pattern
+    return apply
+
+
+SELF_TEST_MUTATIONS += [(f"0.12 rework switch: {name} off", _switch_off(name), "all") for name in (
+    "cuda_gpu_listed", "cuda_driver_bound", "cuda_wsl2_single_gpu", "cuda_smoke_nvidia_env_refused",
+    "task_null_image_id_never_matches", "task_stop_identity_checked", "mode_drain_owner_checked",
+    "mode_deadline_re_armed")]
+SELF_TEST_MUTATIONS += [
+    ("0.12 SEC-2: CODEOWNERS empty", lambda ctx: ctx.update(codeowners_text="# no rules\n"), "all"),
+    ("0.12 SEC-2: CODEOWNERS without /registry/",
+     lambda ctx: ctx.update(codeowners_text="/docs/ @alexindacomp\n/schemas/ @alexindacomp\n"), "all"),
+    ("0.12 SEC-2: a later /registry/ rule without an owner",
+     lambda ctx: ctx.update(codeowners_text=ctx["codeowners_text"] + "/registry/\n"), "all"),
+    ("0.12 CR-4: the WSL2 variant allows two GPUs",
+     _edit_file(P_CUDA_SMOKE_PROTOCOL, _gpu_selection_edit("windows_wsl2", max_listed_gpus=2)), "all"),
+    ("0.12 CR-4: the WSL2 variant marked normative",
+     _edit_file(P_CUDA_SMOKE_PROTOCOL, _gpu_selection_edit("windows_wsl2", status="normative")), "all"),
+    ("0.12 CR-4: Linux selects all GPUs", _edit_file(P_CUDA_SMOKE_PROTOCOL, _gpu_selection_edit("linux", gpus="all")), "all"),
+    ("0.12 CR-4: the gpus parameter admits an index",
+     _gpus_parameter("^(device=(GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]+)|all)$"), "all"),
+    ("0.12 CR-4: gpu_selection_unsupported dropped",
+     _edit_file(P_CUDA_SMOKE_PROTOCOL, lambda p: p.update(details=[d for d in p["details"] if d["id"] != "gpu_selection_unsupported"])), "all"),
+    ("0.12 SEC-1: the stop ignores the user and the executable", _reference_wrapped("owner_live", _owner_live_ignores_user), "all"),
+    ("0.12 CR-1: the report inventory optional",
+     _edit_file("schemas/diagnostic-report.schema.json", lambda sch: sch["required"].remove("inventory")), "all"),
+    ("0.12 CR-1: the report without the ClientProfile summary",
+     _edit_file("schemas/diagnostic-report.schema.json", lambda sch: sch["required"].remove("client_profile")), "all"),
+    ("0.12 CR-2: mode_switch without an owner",
+     _edit_file("schemas/client-profile.schema.json",
+                lambda sch: sch["properties"]["mode_switch"]["anyOf"][1]["required"].remove("owner")), "all"),
+    ("0.12 SEC-6: cuda_check without the driver version",
+     _edit_file("schemas/client-profile.schema.json",
+                lambda sch: [c["anyOf"][1]["required"].remove("driver_version")
+                             for c in (sch["$defs"]["cuda_check"], sch["properties"]["cuda_check"])]), "all"),
+]
+
+
+# 0.12.0 QA round 1: consumer bugs and schema relaxations that no vector noticed before the QA vectors (each named
+# after the vector that now catches it).
+_REFERENCE_DEFAULTS["drain_deadline_passed"] = drain_deadline_passed
+
+
+def _qa_deadline_one_second_early(reference):
+    def mutated(case):
+        return reference({**case, "monotonic_seconds_since_armed": case["monotonic_seconds_since_armed"] + 1})
+    return mutated
+
+
+def _qa_stale_running_nothing_left(reference):
+    def mutated(case):
+        rec = case["record"]
+        if isinstance(rec, dict) and rec["state"] == "RUNNING" and not rec["leftovers"] and not owner_live(rec, case["live"]):
+            return {"action": "none", "exit_code": 0}  # the stale RUNNING record is left as it is
+        return reference(case)
+    return mutated
+
+
+def _qa_ended_task_signalled(reference):
+    def mutated(case):
+        rec = case["record"]
+        if isinstance(rec, dict) and rec["state"] != "RUNNING" and owner_live(rec, case["live"]):
+            return {"action": "signal", "signal": TASK_STOP_SIGNAL}
+        return reference(case)
+    return mutated
+
+
+def _qa_stale_running_drained(reference):
+    def mutated(case):
+        rec = case["record"]
+        if isinstance(rec, dict) and rec["state"] == "RUNNING" and not rec["owner_live"]:
+            out = {k: v for k, v in reference(case).items() if k != "next_state"}
+            return {**out, "verdict": "drained"}  # leftovers of a dead owner ignored
+        return reference(case)
+    return mutated
+
+
+def _qa_mode_set(rule):
+    def wrap(reference):
+        def mutated(case):
+            return rule(case) or reference(case)
+        return mutated
+    return wrap
+
+
+def _qa_return_after_failure_130(case):
+    switch = case["profile"].get("mode_switch") or {}
+    if case["profile"]["execution_mode"] == "DRAINING" and switch.get("reason_code") == "LOCAL_STORAGE_FAILED" \
+            and case["target"] == switch["from"]:
+        return {"action": "return", "exit_code": 130}
+    return None
+
+
+def _qa_unset_ignores_other_holder(case):
+    if case["profile"]["execution_mode"] == "UNSET" and case["live"].get("lock_holder") == "other":
+        return {"action": "set", "exit_code": 0}
+    return None
+
+
+def _qa_node_to_single_refused(case):
+    if case["profile"]["execution_mode"] == "NODE" and case["target"] == "SINGLE":
+        return {"action": "refused", "reason_code": "PROFILE_LOCKED", "exit_code": 8}
+    return None
+
+
+def _qa_cuda_refusal_profile_not_ready(reference):
+    def mutated(policy, cpu, cuda):
+        out = reference(policy, cpu, cuda)
+        if policy == "cuda" and out["selected"] is None and cpu == "not_ready":
+            out["reason_code"] = "PROFILE_NOT_READY"
+        return out
+    return mutated
+
+
+def _qa_null_toolkit_never_binds(reference):
+    def mutated(facts):
+        got = reference(facts)
+        if got == "qualified" and facts.get("toolkit_version") is None:
+            return "not_qualified"  # null compared by reference, as a pointer
+        return got
+    return mutated
+
+
+def _qa_image_check_presence_only(reference):
+    def mutated(reg, task, case):
+        if case.get("recorded_image_id") is not None:
+            case = {**case, "local_image_id": case["recorded_image_id"]}
+        return reference(reg, task, case)
+    return mutated
+
+
+def _qa_wsl2_count_defaults_to_one(reference):
+    def mutated(proto, result_schema, profile, case, namespace=""):
+        rec = case["recorded"]
+        if rec.get("gpu_selection") == "windows_wsl2" and "listed_gpus" not in rec:
+            case = {**case, "recorded": {**rec, "listed_gpus": 1}}
+        return reference(proto, result_schema, profile, case, namespace)
+    return mutated
+
+
+_QA_UUID = "GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
+SELF_TEST_MUTATIONS += [
+    # tasks (TC08, SEC-1, CF26, TC24)
+    ("0.12 QA TC08: the image check compares only that an id was recorded (recorded-image-id-differs)",
+     _reference_wrapped("task_image_check", _qa_image_check_presence_only), "all"),
+    ("0.12 QA SEC-1: a stale RUNNING record without leftovers stays RUNNING (stop-stale-running-nothing-left)",
+     _reference_wrapped("task_stop_action", _qa_stale_running_nothing_left), "all"),
+    ("0.12 QA SEC-1: an ended task whose process lives is signalled (stop-ended-owner-still-holds-lock)",
+     _reference_wrapped("task_stop_action", _qa_ended_task_signalled), "all"),
+    ("0.12 QA TC24: leftovers of a dead owner's RUNNING record ignored (drain-stale-running-leftovers-not-removable)",
+     _reference_wrapped("drain_verdict", _qa_stale_running_drained), "all"),
+    ("0.12 QA CR-2: the drain deadline passes 1 s early (deadline-one-second-before)",
+     _reference_wrapped("drain_deadline_passed", _qa_deadline_one_second_early), "all"),
+    ("0.12 QA CR-2: a return after LOCAL_STORAGE_FAILED exits 130 (set-return-after-storage-failure)",
+     _reference_wrapped("mode_set_action", _qa_mode_set(_qa_return_after_failure_130)), "all"),
+    ("0.12 QA TC23: the first mode written while a setup holds the lock (set-first-mode-other-holder)",
+     _reference_wrapped("mode_set_action", _qa_mode_set(_qa_unset_ignores_other_holder)), "all"),
+    ("0.12 QA TC24: NODE -> SINGLE refused (set-switch-node-to-single)",
+     _reference_wrapped("mode_set_action", _qa_mode_set(_qa_node_to_single_refused)), "all"),
+    # device policy (TC22, SEC-6, CR-4)
+    ("0.12 QA TC22: explicit cuda refused with PROFILE_NOT_READY (cuda-no-nvidia-profile-not-ready)",
+     _reference_wrapped("client_device_choice", _qa_cuda_refusal_profile_not_ready), "all"),
+    ("0.12 QA SEC-6: a null toolkit version never equals the recorded null (toolkit-version-unreported-both)",
+     _reference_wrapped("cuda_status", _qa_null_toolkit_never_binds), "all"),
+    ("0.12 QA CR-4: the WSL2 variant runs without a GPU count (wsl2-gpu-count-unknown)",
+     _reference_wrapped("cuda_smoke_run_verdict", _qa_wsl2_count_defaults_to_one), "all"),
+    ("0.12 QA #16: the gpus parameter admits a list of UUIDs (the fixed-pattern check; cuda-smoke-two-gpu-uuids)",
+     _gpus_parameter(f"^(device={_QA_UUID}(,{_QA_UUID})*|all)$"), "all"),
+    # schemas: null vs missing members, boundaries (CR-1, CR-2, SEC-1, SEC-6, TC13)
+    ("0.12 QA CR-2: mode drain deadline without its maximum (profile-drain-deadline-over-maximum)",
+     _edit_file("schemas/client-profile.schema.json", lambda sch: sch["properties"]["mode_switch"]["anyOf"][1]
+                ["properties"]["deadline_seconds"].pop("maximum")), "all"),
+    ("0.12 QA SEC-1: the drain owner without pid_start (profile-owner-without-pid-start)",
+     _edit_file("schemas/client-profile.schema.json", lambda sch: sch["properties"]["mode_switch"]["anyOf"][1]
+                ["properties"]["owner"]["anyOf"][1]["required"].remove("pid_start")), "all"),
+    ("0.12 QA SEC-1: the task record without pid_start (record-without-pid-start)",
+     _edit_file("schemas/task-record.schema.json", lambda sch: sch["required"].remove("pid_start")), "all"),
+    ("0.12 QA SEC-6: cuda_check without the toolkit version (profile-check-without-toolkit-version)",
+     _edit_file("schemas/client-profile.schema.json",
+                lambda sch: [c["anyOf"][1]["required"].remove("toolkit_version")
+                             for c in (sch["$defs"]["cuda_check"], sch["properties"]["cuda_check"])]), "all"),
+    ("0.12 QA CR-2: mode show without drain_status (mode-show-without-drain-status)",
+     _edit_file("schemas/cli-mode.schema.json", lambda sch: sch["required"].remove("drain_status")), "all"),
+    ("0.12 QA TC13: the report without the task member (report-without-task-member)",
+     _edit_file("schemas/diagnostic-report.schema.json", lambda sch: sch["required"].remove("task")), "all"),
+    ("0.12 QA TC13: a run's engine facts without OOMKilled (task-result-observed-without-oom-killed)",
+     _edit_file("schemas/task-record.schema.json", lambda sch: sch["$defs"]["run"]["properties"]["observed"]
+                ["required"].remove("oom_killed")), "all"),
+    ("0.12 QA: task status without the task member (task-status-without-task)",
+     _edit_file("schemas/cli-task.schema.json", lambda sch: sch["allOf"][0]["else"]["required"].remove("task")), "all"),
+    # CODEOWNERS pattern forms (SEC-2): a later ownerless rule removes ownership whatever form it has
+    ("0.12 QA SEC-2: a later `*.json` rule without an owner",
+     lambda ctx: ctx.update(codeowners_text=ctx["codeowners_text"] + "*.json\n"), "all"),
+    ("0.12 QA SEC-2: a later unanchored file rule without an owner",
+     lambda ctx: ctx.update(codeowners_text=ctx["codeowners_text"] + "image-allowlist.json\n"), "all"),
+]
+
+
+# 0.12.0 round 3 (windows#35 decisions, QA-1..QA-4, CR-15): each mutation is caught by the vector or check named.
+_REFERENCE_DEFAULTS.update({name: globals()[name] for name in (
+    "task_stop_wait", "task_stop_budget", "run_verdict", "record_quarantine", "quarantine_name")})
+
+
+def _r3_cancelled_exits_0(reference):
+    def mutated(case):
+        out = reference(case)
+        return {**out, "exit_code": 0} if out.get("action") == "task_status" else out
+    return mutated
+
+
+def _r3_still_running_reported(reference):
+    def mutated(case):
+        if case["state_after_wait"] == "RUNNING":
+            return {"action": "task_status", "exit_code": 0}
+        return reference(case)
+    return mutated
+
+
+def _r3_foreign_holds_drain(reference):
+    def mutated(case):
+        out = reference(case)
+        if out.get("foreign") and out["verdict"] == "drained":
+            out = {**out, "verdict": "DRAIN_TIMEOUT" if case["budget_passed"] else "waiting"}
+        return out
+    return mutated
+
+
+def _r3_mode_switch_failure_action_required(reference):
+    def mutated(case):
+        out = reference(case)
+        return {**out, "next_state": "ACTION_REQUIRED"} if "next_state" in out else out
+    return mutated
+
+
+def _r3_incomplete_over_detail(reference):
+    def mutated(case):
+        return "incomplete" if not case["result_observed"] and case.get("failure_class") is None else reference(case)
+    return mutated
+
+
+def _r3_unknown_default_matches(reference):
+    def mutated(facts):
+        if facts.get("gpu_device") is None and isinstance(facts.get("check"), dict) and "default_gpu_device" not in facts:
+            facts = {**facts, "default_gpu_device": facts["check"].get("gpu_device")}
+        return reference(facts)
+    return mutated
+
+
+def _r3_allowlist_entry(**changes):
+    def edit(data):
+        data["entries"][0].update(changes)
+    return edit
+
+
+SELF_TEST_MUTATIONS += [(f"0.12 round 3 switch: {name} off", _switch_off(name), "all") for name in (
+    "drain_quarantines_unreadable_record", "drain_cancels_running_task", "quarantine_after_cleanup",
+    "quarantine_name_utc", "quarantine_never_overwrites", "task_stop_overrun_cancelled", "task_run_incomplete",
+    "task_verdict_bound", "cuda_check_effective_gpu", "mode_orphan_return_exit_0", "mode_task_overrun_drain_timeout",
+    "diag_export_path_bound", "wsl_restart_drain_timeout")]
+SELF_TEST_MUTATIONS += [
+    ("0.12 round 3 QA-1: the diagnostic entry dropped",
+     _edit_file(P_ALLOWLIST, lambda data: data.update(entries=[])), "all"),
+    ("0.12 round 3 QA-1: the diagnostic digest changed",
+     _edit_file(P_ALLOWLIST, _r3_allowlist_entry(digest="sha256:" + "5" * 64)), "all"),
+    ("0.12 round 3 QA-1: min_client_version lowered",
+     _edit_file(P_ALLOWLIST, _r3_allowlist_entry(min_client_version="0.0.0")), "all"),
+    ("0.12 round 3 QA-1: a cuda_smoke entry added",
+     _edit_file(P_ALLOWLIST, lambda data: data["entries"].append(
+         {**data["entries"][0], "purpose": "cuda_smoke", "digest": "sha256:" + "7" * 64})), "all"),
+    ("0.12 round 3: the drain gate timeout of 600 s kept beside the stop budget",
+     _edit_file(P_TASKS, lambda reg: reg["limits"].update(drain_gate_timeout_seconds=600)), "all"),
+    ("0.12 round 3: another quarantine name pattern",
+     _edit_file(P_TASKS, lambda reg: reg.update(record_quarantine_pattern="^task-record\\.json\\.bak$")), "all"),
+    ("0.12 round 3 QA-3: a stop that cancelled the task exits 0 (wait-ended-cancelled)",
+     _reference_wrapped("task_stop_wait", _r3_cancelled_exits_0), "all"),
+    ("0.12 round 3 QA-3: still RUNNING after the wait reported as ended (wait-still-running)",
+     _reference_wrapped("task_stop_wait", _r3_still_running_reported), "all"),
+    ("0.12 round 3: a foreign resource holds the drain (drain-record-unreadable-foreign-untouched)",
+     _reference_wrapped("drain_verdict", _r3_foreign_holds_drain), "all"),
+    ("0.12 round 3 CF43: a failed mode-switch drain leaves DRAINING (drain-mode-switch-leftovers-budget-passed)",
+     _reference_wrapped("drain_verdict", _r3_mode_switch_failure_action_required), "all"),
+    ("0.12 round 3: incomplete replaces a protocol detail (verdict-detail-before-stop)",
+     _reference_wrapped("run_verdict", _r3_incomplete_over_detail), "all"),
+    ("0.12 round 3 QA-2: an unknown default GPU matches the check (default-gpu-unknown)",
+     _reference_wrapped("cuda_status", _r3_unknown_default_matches), "all"),
+    ("0.12 round 3: a CANCELLED task needs a reason code again (record-cancelled-incomplete)",
+     _edit_file("schemas/task-record.schema.json",
+                lambda sch: sch["allOf"][0]["if"]["properties"]["state"].update(enum=["FAILED", "CANCELLED"])), "all"),
+]
+
+
+# 0.12.0 round 4 (SEC-14, SEC-15, CR-18, CR-20, CR-21): each mutation is caught by the vector or check named.
+_REFERENCE_DEFAULTS.update({name: globals()[name] for name in ("no_record_cleanup", "task_run_record", "drain_gated_step")})
+
+
+def _r4_recorded_name_is_enough(reference):
+    def mutated(protos, case):
+        journal = case["journal"]
+        if isinstance(journal, dict):
+            ids = {r["name"]: r["id"] for r in case["resources"] if r["kind"] == "container"}
+            journal = {**journal, "containers": [{**c, "id": c["id"] or ids.get(c["name"])} for c in journal["containers"]]}
+        return reference(protos, {**case, "journal": journal})
+    return mutated
+
+
+def _r4_unattributed_hold(reference):
+    def mutated(protos, case):
+        out = reference(protos, case)
+        return {**out, "quarantine": "kept", "drain": "waiting"} if out["foreign"] else out
+    return mutated
+
+
+def _r4_failed_step_keeps_lock(reference):
+    def mutated(reg, case):
+        out = reference(reg, case)
+        if out["outcome"] == "step_failed":
+            out = {**out, "actions": [a for a in out["actions"] if a != "release_lock"]}
+        return out
+    return mutated
+
+
+def _r4_cancelled_with_reason_allowed(sch):
+    # every copy of the task view (the record, its summary, its full view): "else: no reason_code" spares CANCELLED
+    def walk(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("else"), dict) and "reason_code" in json.dumps(node["else"]):
+                node["else"] = {"if": {"properties": {"state": {"const": "CANCELLED"}}}, "then": {}, "else": node["else"]}
+                return
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(sch)
+
+
+SELF_TEST_MUTATIONS += [(f"0.12 round 4 switch: {name} off ({vector})", _switch_off(name), "all") for name, vector in (
+    ("no_record_cleanup_recorded_only", "no-record-other-user-live-task-untouched"),
+    ("drain_lock_held_to_step_end", "gated-wsl-restart-task-run-during-step"),
+    ("confirm_before_cancel", "gated-wsl-restart-task-run-during-step"),
+    ("wsl_confirmation_before_drain", "wsl-restart-declined-drain-not-started"),
+    ("task_run_refused_without_quarantine", "run-record-unreadable-recorded-left"))]
+SELF_TEST_MUTATIONS += [
+    ("0.12 round 4 SEC-14: a recorded name without a recorded id is enough (no-record-journal-id-unknown)",
+     _reference_wrapped("no_record_cleanup", _r4_recorded_name_is_enough), "all"),
+    ("0.12 round 4 SEC-14: an unattributed resource holds the quarantine (no-record-other-user-live-task-untouched)",
+     _reference_wrapped("no_record_cleanup", _r4_unattributed_hold), "all"),
+    ("0.12 round 4 SEC-15: a failed step keeps the lock (gated-resize-step-failed)",
+     _reference_wrapped("drain_gated_step", _r4_failed_step_keeps_lock), "all"),
+    ("0.12 round 4 CR-20: a CANCELLED record may carry a reason code (record-cancelled-with-reason)",
+     _edit_file("schemas/task-record.schema.json", _r4_cancelled_with_reason_allowed), "all"),
+]
+
+
+# 0.12.0 round 5 (CR-26): when a setup takes the profile lock.
+SELF_TEST_MUTATIONS += [(f"0.12 round 5 switch: {name} off ({vector})", _switch_off(name), "all") for name, vector in (
+    ("setup_cancel_needs_gated_step", "setup-task-no-gated-step"),
+    ("setup_cancel_after_consent", "setup-task-gated-step-declined"),
+    ("setup_records_after_lock", "setup-task-gated-step-cancelled"))]
+
+
+def ctx_diag_proto_for_cleanup():
+    """--self-test only: the cleanup applies the diagnostic protocol to every record (the 0.11 rule)."""
+    return _SELF_TEST_BASE["files"][P_DIAGNOSTIC_PROTOCOL]
 
 
 _PREDICATES_DEFAULT = dict(PREDICATES)

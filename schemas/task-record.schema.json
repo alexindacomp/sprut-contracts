@@ -1,0 +1,606 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/task-record.schema.json",
+  "title": "Task record (task-record.json)",
+  "description": "0.12.0 (sprut-client-linux#33, CF26; docs/client-runtime.md section 3). The client keeps only the last task of a profile in task-record.json in its state directory, written atomically (temp file, fsync, rename) and read under the rules of the BootstrapJournal (no symbolic link followed, size capped, docs/canonical-json.md). A new task replaces the record only after the previous one has ended and its resources are gone. The resources member is journaled before each engine create, so a restart or `task stop` can remove what a task left (docs/diagnostic-protocol.md section 3 rule 6). stdout and stderr of the container are never stored (SR-4; TC13 reading of docs/client-runtime.md section 8). The $defs task_summary and task_full are the task views of the CLI (schemas/cli-task.schema.json) and of the diagnostics report.",
+  "type": "object",
+  "required": [
+    "kind",
+    "schema_version",
+    "operation_id",
+    "task",
+    "state",
+    "image",
+    "image_id",
+    "started",
+    "updated",
+    "runs",
+    "inventory",
+    "pid",
+    "pid_start",
+    "boot_id",
+    "resources"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "sprut_task_record"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "operation_id": {
+      "$ref": "operation-event.schema.json#/properties/operation_id"
+    },
+    "task": {
+      "$ref": "#/$defs/task_id"
+    },
+    "state": {
+      "description": "A state of the task machine (registry/state-machines.json).",
+      "enum": [
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$",
+      "description": "Present exactly when state is FAILED: the reason (registered, checked outside JSON Schema); a protocol failure is the task's failure_reason_code of registry/tasks.json with `detail`. A CANCELLED task (a stop request, a drain-gated step, a stale record cleaned up) has no reason code, as every user cancel in the contracts (0.12.0 round 3)."
+    },
+    "detail": {
+      "description": "<run mode>/<detail code> of the protocol failure (diagnostic: write or read, cuda_smoke: cuda); present only with the task's failure_reason_code.",
+      "type": "string",
+      "pattern": "^(write|read|cuda)/[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+    },
+    "image": {
+      "description": "The ImageReference the task runs (the allowlist entry of its purpose).",
+      "$ref": "image-reference.schema.json#/$defs/image_reference"
+    },
+    "image_id": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
+        }
+      ],
+      "description": "The local image id recorded at the image's pull (bootstrap journal image_ids), compared before anything is created (TC08); null when none is recorded."
+    },
+    "started": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "operation-event.schema.json#/properties/ts"
+        }
+      ]
+    },
+    "updated": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "operation-event.schema.json#/properties/ts"
+        }
+      ]
+    },
+    "runs": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/run"
+      }
+    },
+    "inventory": {
+      "$ref": "#/$defs/inventory"
+    },
+    "pid": {
+      "description": "Process id of the sprut process that runs the task (owner of the profile lock).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4194304
+    },
+    "pid_start": {
+      "description": "Start time of that process as the OS reports it (Linux: field 22 of /proc/<pid>/stat; Windows: the creation time in milliseconds since 1601-01-01 UTC), so a reused pid is not taken for the owner; 0 when unknown, and then the process is never signalled (docs/client-runtime.md section 2.5, SEC-1).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "boot_id": {
+      "description": "Boot id of the boot the task ran in; a record of an earlier boot is never signalled.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "elevation-grant.schema.json#/properties/boot_id"
+        }
+      ]
+    },
+    "resources": {
+      "description": "The engine resources of the task, journaled before each create (the BootstrapJournal `diagnostic` member shape); the container names are the volume's name and a run mode of the task (checked outside JSON Schema). null: nothing was ever created.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "volume",
+            "image_id",
+            "containers"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "volume": {
+              "type": "string",
+              "pattern": "^sprut-diag-[0-9a-f]{32}$"
+            },
+            "image_id": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
+                }
+              ]
+            },
+            "containers": {
+              "type": "array",
+              "maxItems": 2,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "id"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^sprut-diag-[0-9a-f]{32}-(write|read|cuda)$"
+                  },
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "enum": [
+              "FAILED"
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "reason_code"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "reason_code"
+              ]
+            },
+            {
+              "required": [
+                "detail"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "task_id": {
+      "description": "A task of registry/tasks.json.",
+      "enum": [
+        "diagnostic",
+        "cuda_smoke"
+      ]
+    },
+    "run": {
+      "type": "object",
+      "required": [
+        "mode",
+        "container_id",
+        "verdict"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "write",
+            "read",
+            "cuda"
+          ]
+        },
+        "container_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "detail": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+          "description": "The protocol detail code when the run failed by the protocol."
+        },
+        "failure_class": {
+          "description": "The failure class (registry/step-failures.json failure classes) when the run failed outside the protocol (an engine failure).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "verdict": {
+          "description": "pass; the detail code; failed (a failure_class); or incomplete: the run was stopped by a stop request before its result was observed, never pass, only in a CANCELLED task (0.12.0 round 3, windows#35; reference run_verdict).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "observed": {
+          "description": "The engine facts of the run (TC13, docs/client-runtime.md section 8); absent when the container never ran.",
+          "type": "object",
+          "required": [
+            "exit_code",
+            "oom_killed",
+            "exited_before_stop",
+            "running_after_stop"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "exit_code": {
+              "type": "integer",
+              "minimum": -1,
+              "maximum": 255
+            },
+            "oom_killed": {
+              "type": "boolean"
+            },
+            "exited_before_stop": {
+              "type": "boolean"
+            },
+            "running_after_stop": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "not": {
+        "required": [
+          "detail",
+          "failure_class"
+        ]
+      }
+    },
+    "inventory": {
+      "description": "Host, engine and image inventory taken by the task (TC13): text the host or engine reported.",
+      "type": "object",
+      "required": [
+        "os_id",
+        "os_codename",
+        "architecture",
+        "kernel",
+        "engine_endpoint",
+        "engine_os_type",
+        "engine_operating_system",
+        "engine_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "os_id": {
+          "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+        },
+        "os_codename": {
+          "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+        },
+        "architecture": {
+          "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+        },
+        "kernel": {
+          "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+        },
+        "engine_endpoint": {
+          "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+        },
+        "engine_os_type": {
+          "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+        },
+        "engine_operating_system": {
+          "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+        },
+        "engine_version": {
+          "$ref": "cli-host-probe.schema.json#/$defs/host_text"
+        }
+      }
+    },
+    "task_summary": {
+      "type": "object",
+      "required": [
+        "operation_id",
+        "task",
+        "state",
+        "image",
+        "image_id",
+        "started",
+        "updated"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "operation_id": {
+          "$ref": "operation-event.schema.json#/properties/operation_id"
+        },
+        "task": {
+          "$ref": "#/$defs/task_id"
+        },
+        "state": {
+          "description": "A state of the task machine (registry/state-machines.json).",
+          "enum": [
+            "RUNNING",
+            "SUCCEEDED",
+            "FAILED",
+            "CANCELLED"
+          ]
+        },
+        "reason_code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$",
+          "description": "Present exactly when state is FAILED: the reason (registered, checked outside JSON Schema); a protocol failure is the task's failure_reason_code of registry/tasks.json with `detail`. A CANCELLED task (a stop request, a drain-gated step, a stale record cleaned up) has no reason code, as every user cancel in the contracts (0.12.0 round 3)."
+        },
+        "detail": {
+          "description": "<run mode>/<detail code> of the protocol failure (diagnostic: write or read, cuda_smoke: cuda); present only with the task's failure_reason_code.",
+          "type": "string",
+          "pattern": "^(write|read|cuda)/[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "image": {
+          "description": "The ImageReference the task runs (the allowlist entry of its purpose).",
+          "$ref": "image-reference.schema.json#/$defs/image_reference"
+        },
+        "image_id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
+            }
+          ],
+          "description": "The local image id recorded at the image's pull (bootstrap journal image_ids), compared before anything is created (TC08); null when none is recorded."
+        },
+        "started": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "operation-event.schema.json#/properties/ts"
+            }
+          ]
+        },
+        "updated": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "operation-event.schema.json#/properties/ts"
+            }
+          ]
+        },
+        "process_ended": {
+          "description": "Only for a RUNNING task in task list and task status: whether the process that runs it has ended (killed, or the computer restarted); `task stop` then removes what it left and ends it CANCELLED.",
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "FAILED"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "reason_code"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "reason_code"
+                  ]
+                },
+                {
+                  "required": [
+                    "detail"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "not": {
+                  "const": "RUNNING"
+                }
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "process_ended"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "task_full": {
+      "type": "object",
+      "required": [
+        "operation_id",
+        "task",
+        "state",
+        "image",
+        "image_id",
+        "started",
+        "updated",
+        "runs",
+        "inventory"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "operation_id": {
+          "$ref": "operation-event.schema.json#/properties/operation_id"
+        },
+        "task": {
+          "$ref": "#/$defs/task_id"
+        },
+        "state": {
+          "description": "A state of the task machine (registry/state-machines.json).",
+          "enum": [
+            "RUNNING",
+            "SUCCEEDED",
+            "FAILED",
+            "CANCELLED"
+          ]
+        },
+        "reason_code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$",
+          "description": "Present exactly when state is FAILED: the reason (registered, checked outside JSON Schema); a protocol failure is the task's failure_reason_code of registry/tasks.json with `detail`. A CANCELLED task (a stop request, a drain-gated step, a stale record cleaned up) has no reason code, as every user cancel in the contracts (0.12.0 round 3)."
+        },
+        "detail": {
+          "description": "<run mode>/<detail code> of the protocol failure (diagnostic: write or read, cuda_smoke: cuda); present only with the task's failure_reason_code.",
+          "type": "string",
+          "pattern": "^(write|read|cuda)/[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "image": {
+          "description": "The ImageReference the task runs (the allowlist entry of its purpose).",
+          "$ref": "image-reference.schema.json#/$defs/image_reference"
+        },
+        "image_id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
+            }
+          ],
+          "description": "The local image id recorded at the image's pull (bootstrap journal image_ids), compared before anything is created (TC08); null when none is recorded."
+        },
+        "started": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "operation-event.schema.json#/properties/ts"
+            }
+          ]
+        },
+        "updated": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "operation-event.schema.json#/properties/ts"
+            }
+          ]
+        },
+        "runs": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/run"
+          }
+        },
+        "inventory": {
+          "$ref": "#/$defs/inventory"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "FAILED"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "reason_code"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "reason_code"
+                  ]
+                },
+                {
+                  "required": [
+                    "detail"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

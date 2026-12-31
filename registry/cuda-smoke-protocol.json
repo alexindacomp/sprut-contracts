@@ -1,0 +1,62 @@
+{
+  "kind": "cuda_smoke_protocol",
+  "schema_version": 1,
+  "protocol_version": 1,
+  "run_profile": "cuda_smoke",
+  "image_user": "65532:65532",
+  "reason_code": "CUDA_UNAVAILABLE",
+  "state": {
+    "volume_name_pattern": "^sprut-diag-[0-9a-f]{32}$",
+    "container_name_pattern": "^sprut-diag-[0-9a-f]{32}-cuda$",
+    "container_id_pattern": "^[0-9a-f]{64}$",
+    "volume_driver": "local",
+    "mount_target": "/sprut/state"
+  },
+  "nonce_pattern": "^[0-9a-f]{64}$",
+  "gpu_device_pattern": "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+  "gpu_selection": [
+    {"platform": "linux", "status": "normative", "gpus": "device", "max_listed_gpus": null},
+    {"platform": "windows_wsl2", "status": "provisional", "gpus": "all", "max_listed_gpus": 1}
+  ],
+  "container_inspect": {
+    "identity": ["Image", "Name", "Mounts"],
+    "isolation": ["HostConfig.Privileged", "HostConfig.Devices", "HostConfig.PidMode", "HostConfig.IpcMode", "HostConfig.NetworkMode", "HostConfig.SecurityOpt", "HostConfig.CapAdd", "HostConfig.CapDrop", "HostConfig.ReadonlyRootfs", "Config.User", "HostConfig.MaskedPaths", "HostConfig.ReadonlyPaths"],
+    "limits": ["HostConfig.Memory", "HostConfig.MemorySwap", "HostConfig.NanoCpus", "HostConfig.PidsLimit", "HostConfig.Ulimits", "Config.StopSignal", "HostConfig.LogConfig"],
+    "defaults": ["Config.Tty", "Config.OpenStdin", "HostConfig.Binds", "HostConfig.Tmpfs", "HostConfig.PortBindings", "HostConfig.Runtime", "HostConfig.UsernsMode", "HostConfig.DeviceRequests", "HostConfig.VolumesFrom", "HostConfig.Sysctls", "HostConfig.RestartPolicy", "HostConfig.GroupAdd", "HostConfig.CgroupParent", "HostConfig.Cgroup", "HostConfig.CgroupnsMode", "HostConfig.UTSMode", "HostConfig.DeviceCgroupRules", "HostConfig.ExtraHosts", "HostConfig.Dns", "HostConfig.Links", "HostConfig.Init", "HostConfig.ShmSize", "HostConfig.Isolation", "HostConfig.OomKillDisable", "HostConfig.AutoRemove"],
+    "image_config": ["Config.Entrypoint", "Config.WorkingDir", "Config.Env", "Config.Labels"],
+    "command": ["Config.Cmd"]
+  },
+  "run": {"mode": "cuda", "arguments": ["cuda", "{nonce}"], "checks": ["cuda_device", "train_step", "compute", "logs"], "verified_value": "compute"},
+  "compute": {"seed_prefix": "sprut-cuda-smoke-compute:", "size": 64, "values": [-2, -1, 0, 1, 2]},
+  "log_marker_prefix": "SPRUT_CUDA_SMOKE_LOG ",
+  "limits": {
+    "result_timeout_seconds": 180,
+    "stop_timeout_seconds": 10,
+    "stop_wait_seconds": 30,
+    "stdout_max_bytes": 4096,
+    "stderr_max_bytes": 65536,
+    "self_stop_seconds": 300
+  },
+  "details": [
+    {"id": "gpu_selection_unsupported", "description": {"ru": "До создания чего-либо (provisional-вариант WSL2, раздел 7.2): в дистрибутиве Sprut nvidia-smi перечисляет не ровно одну GPU, а --gpus all выбрал бы их все. Ничего не создаётся; cuda_check не меняется.", "en": "Before anything is created (the provisional WSL2 variant, section 7.2): nvidia-smi in the Sprut distribution lists not exactly one GPU, and --gpus all would select all of them. Nothing is created; cuda_check is not changed.", "uk": "До створення будь-чого (provisional-варіант WSL2, розділ 7.2): у дистрибутиві Sprut nvidia-smi перелічує не рівно одну GPU, а --gpus all вибрав би їх усі. Нічого не створюється; cuda_check не змінюється."}},
+    {"id": "random_source_failed", "description": {"ru": "До создания чего-либо: криптографический генератор случайных чисел операционной системы не выдал nonce или имя тома. Ничего не создаётся.", "en": "Before anything is created: the operating system's cryptographic random source failed to give the nonce or the volume name. Nothing is created.", "uk": "До створення будь-чого: криптографічний генератор випадкових чисел операційної системи не видав nonce або ім’я тому. Нічого не створюється."}},
+    {"id": "image_config_invalid", "description": {"ru": "До создания чего-либо в engine (ни тома, ни контейнера): ID образа cuda_smoke не равен ID, записанному при его загрузке, или конфигурация образа объявляет Volumes или Healthcheck, или её Config.Env задаёт переменную NVIDIA_*. Ничего не создаётся.", "en": "Before anything is created in the engine (no volume, no container): the id of the cuda_smoke image differs from the id recorded at its pull, or the image config declares Volumes or a Healthcheck, or its Config.Env sets an NVIDIA_* variable. Nothing is created.", "uk": "До створення будь-чого в engine (ні тому, ні контейнера): ID образу cuda_smoke не дорівнює ID, записаному під час його завантаження, або конфігурація образу оголошує Volumes чи Healthcheck, або її Config.Env задає змінну NVIDIA_*. Нічого не створюється."}},
+    {"id": "container_config_mismatch", "description": {"ru": "После создания и до запуска: inspect контейнера не совпадает с тем, что задают профиль cuda_smoke и конфигурация образа (в том числе ровно один запрос GPU выбора GPU платформы, раздел 7.2). Контейнер не запускается и удаляется.", "en": "After the create and before the start: the container inspect differs from what the cuda_smoke profile and the image config set (among others exactly the one GPU request of the platform's GPU selection, section 7.2). The container is not started and is removed.", "uk": "Після створення й до запуску: inspect контейнера не збігається з тим, що задають профіль cuda_smoke і конфігурація образу (зокрема рівно один запит GPU вибору GPU платформи, розділ 7.2). Контейнер не запускається й видаляється."}},
+    {"id": "gpu_start_refused", "description": {"ru": "Engine ответил ошибкой на запуск контейнера с GPU (например, hook NVIDIA Container Toolkit не нашёл драйвер или устройство). Контейнер удаляется.", "en": "The engine answered the start of the container with the GPU with an error (for example the NVIDIA Container Toolkit hook found no driver or device). The container is removed.", "uk": "Engine відповів помилкою на запуск контейнера з GPU (наприклад, hook NVIDIA Container Toolkit не знайшов драйвер або пристрій). Контейнер видаляється."}},
+    {"id": "oom_killed", "description": {"ru": "Контейнер был остановлен из-за нехватки памяти (inspect: State.OOMKilled).", "en": "The container was killed for lack of memory (inspect: State.OOMKilled).", "uk": "Контейнер було зупинено через нестачу пам’яті (inspect: State.OOMKilled)."}},
+    {"id": "result_oversized", "description": {"ru": "stdout контейнера длиннее stdout_max_bytes.", "en": "The container's stdout is longer than stdout_max_bytes.", "uk": "stdout контейнера довший за stdout_max_bytes."}},
+    {"id": "result_missing", "description": {"ru": "На stdout нет завершённой строки результата: истёк result_timeout_seconds или контейнер завершился раньше.", "en": "There is no complete result line on stdout: result_timeout_seconds expired or the container ended before.", "uk": "На stdout немає завершеного рядка результату: минув result_timeout_seconds або контейнер завершився раніше."}},
+    {"id": "result_malformed", "description": {"ru": "После строки результата есть ещё данные, либо строка — не строгий UTF-8 JSON-объект (ограничения docs/canonical-json.md: без повторяющихся ключей, только целые числа, без NaN и одиночных суррогатов, вложенность не больше 64).", "en": "There is more data after the result line, or the line is not a strict UTF-8 JSON object (the restrictions of docs/canonical-json.md: no duplicate keys, integers only, no NaN or lone surrogates, nesting at most 64).", "uk": "Після рядка результату є ще дані, або рядок — не строгий UTF-8 JSON-об’єкт (обмеження docs/canonical-json.md: без повторюваних ключів, лише цілі числа, без NaN і поодиноких сурогатів, вкладеність не більше 64)."}},
+    {"id": "protocol_version_unsupported", "description": {"ru": "protocol_version результата не равен protocol_version этого реестра.", "en": "The protocol_version of the result differs from the protocol_version of this registry.", "uk": "protocol_version результату не дорівнює protocol_version цього реєстру."}},
+    {"id": "result_schema_invalid", "description": {"ru": "Результат не проходит schemas/cuda-smoke-result.schema.json: нет обязательного члена или проверки, лишний член, неверный тип или формат.", "en": "The result fails schemas/cuda-smoke-result.schema.json: a required member or check is missing, an extra member, a wrong type or format.", "uk": "Результат не проходить schemas/cuda-smoke-result.schema.json: немає обов’язкового члена чи перевірки, зайвий член, неправильний тип або формат."}},
+    {"id": "cuda_device_failed", "description": {"ru": "Образ сообщил, что внутри контейнера нет ровно одного устройства CUDA или его нельзя открыть.", "en": "The image reported that there is not exactly one CUDA device inside the container, or that it cannot be opened.", "uk": "Образ повідомив, що всередині контейнера немає рівно одного пристрою CUDA або його не можна відкрити."}},
+    {"id": "train_step_failed", "description": {"ru": "Образ сообщил, что forward, backward или шаг оптимизатора на GPU не прошёл (ошибка CUDA, нехватка памяти GPU, нечисловой результат).", "en": "The image reported that the forward pass, the backward pass or the optimizer step on the GPU failed (a CUDA error, too little GPU memory, a non-finite result).", "uk": "Образ повідомив, що forward, backward або крок оптимізатора на GPU не пройшов (помилка CUDA, нестача пам’яті GPU, нечисловий результат)."}},
+    {"id": "compute_failed", "description": {"ru": "Образ сообщил, что проверочное умножение матриц на GPU не выполнено.", "en": "The image reported that the check matrix product on the GPU could not be computed.", "uk": "Образ повідомив, що перевірне множення матриць на GPU не виконано."}},
+    {"id": "logs_failed", "description": {"ru": "Образ сообщил, что не смог записать маркер в stderr.", "en": "The image reported that it could not write the marker to stderr.", "uk": "Образ повідомив, що не зміг записати маркер у stderr."}},
+    {"id": "device_mismatch", "description": {"ru": "UUID устройства, о котором сообщил образ, не равен UUID выбранной GPU.", "en": "The UUID of the device the image reported differs from the UUID of the chosen GPU.", "uk": "UUID пристрою, про який повідомив образ, не дорівнює UUID вибраної GPU."}},
+    {"id": "compute_mismatch", "description": {"ru": "Хеш произведения матриц, вычисленного на GPU, не равен хешу, вычисленному клиентом целочисленно: GPU считает неверно.", "en": "The hash of the matrix product computed on the GPU differs from the hash the client computed with integers: the GPU computes wrongly.", "uk": "Хеш добутку матриць, обчисленого на GPU, не дорівнює хешу, обчисленому клієнтом цілочисельно: GPU обчислює неправильно."}},
+    {"id": "logs_missing", "description": {"ru": "В первых stderr_max_bytes stderr, прочитанного через журнал контейнера, нет строки-маркера SPRUT_CUDA_SMOKE_LOG cuda.", "en": "The marker line SPRUT_CUDA_SMOKE_LOG cuda is not among the first stderr_max_bytes of stderr read through the container log.", "uk": "У перших stderr_max_bytes stderr, прочитаного через журнал контейнера, немає рядка-маркера SPRUT_CUDA_SMOKE_LOG cuda."}},
+    {"id": "exited_early", "description": {"ru": "Inspect непосредственно перед запросом остановки показывает State.Running = false: контейнер завершился сам, проверка остановки не выполнена.", "en": "Inspect immediately before the stop request shows State.Running false: the container exited by itself, so the stop check was not performed.", "uk": "Inspect безпосередньо перед запитом зупинки показує State.Running = false: контейнер завершився сам, перевірку зупинки не виконано."}},
+    {"id": "stop_failed", "description": {"ru": "После запроса остановки (SIGTERM, stop_timeout_seconds) контейнер всё ещё выполняется через stop_wait_seconds или завершился с ненулевым кодом (например, 137 после SIGKILL).", "en": "After the stop request (SIGTERM, stop_timeout_seconds) the container is still running after stop_wait_seconds, or it exited with a non-zero status (for example 137 after SIGKILL).", "uk": "Після запиту зупинки (SIGTERM, stop_timeout_seconds) контейнер усе ще виконується через stop_wait_seconds або завершився з ненульовим кодом (наприклад, 137 після SIGKILL)."}}
+  ]
+}

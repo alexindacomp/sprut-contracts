@@ -1,5 +1,409 @@
 # Changelog
 
+## 0.12.0 — S−1 contract gaps: GPU smoke and device policy (sprut-contracts#16), execution modes (TC23-TC25), client tasks and diagnostics report (sprut-client-linux#33), TC08 order, first diagnostic image
+
+MINOR, S−1 only (strict stage order). No Protobuf change (`buf breaking`
+against v0.11.0 is clean). Diagnostic image protocol version 1 is unchanged
+(registry, result schema and diagnostic run profile are byte-identical to
+v0.10.1); only the client's order of the image check changes (TC08, below),
+which the image does not see. One released rule changes for a v0.11.0
+Windows client: the plan precondition `wsl_restart_confirmed` (0.2.0) now
+gives DRAIN_TIMEOUT (error event) when the drain fails, before:
+WSL_RESTART_REQUIRED (round 3), and the confirmation comes before the drain
+(round 4).
+
+### GPU smoke and device policy (sprut-contracts#16, full scope; CF31, CF34, TC19, TC21, TC22)
+
+- New normative run profile **`cuda_smoke`** (`registry/run-profiles.json`,
+  own security review, SEC-15): the diagnostic options unchanged plus
+  `--gpus device=GPU-<uuid>` (one GPU by UUID; parameter `gpus`), runtime
+  `runc` with the NVIDIA Container Toolkit hook (never `--runtime nvidia`),
+  container name `sprut-diag-<32 hex>-cuda` (parameter
+  `cuda_container_name`), arguments `cuda <nonce>`, fixed limits 4g memory
+  and swap, 2 CPUs, 256 processes (*provisional*), removal always. The
+  expected container inspect now derives `HostConfig.DeviceRequests` from the
+  profile: none for the diagnostic profile, exactly the journal's GPU for
+  `cuda_smoke`.
+- New **CUDA smoke protocol** `registry/cuda-smoke-protocol.json` (+ schema,
+  result schema `schemas/cuda-smoke-result.schema.json`, kind
+  `sprut_cuda_smoke_result`): one run reusing the diagnostic machinery
+  (nonce, state volume, journal first, checks before the start, result line,
+  SR-4), checks `cuda_device`, `train_step`, `compute`, `logs`; an exact
+  integer check product (64 x 64, entries -2..2, hash of int16 big-endian);
+  `result_timeout_seconds` 180 (*provisional*); 20 detail codes, every one
+  **CUDA_UNAVAILABLE**, new `gpu_start_refused`, `device_mismatch` and
+  (rework) `gpu_selection_unsupported`.
+  docs/diagnostic-protocol.md section 7; reference `cuda_smoke_run_verdict`;
+  58 vectors in `test-vectors/cuda-smoke-runs/`, 58 cuda_smoke run-profile
+  vectors.
+- **Allowlist form, fail closed:** purpose `cuda_smoke` in
+  `schemas/image-allowlist.schema.json` and the run-profile id enums; **no
+  entry and no digest** in 0.12.0, so every CUDA smoke is IMAGE_NOT_ALLOWED
+  and no GPU is qualified. The image is pulled only by a consented plan
+  (`image_pull` beside `install_nvidia_toolkit`, section 7.7).
+- **Device policy** (docs/client-runtime.md section 4): `device_policy`
+  auto (default) / cpu / cuda and `gpu_device` (UUID; null = the first GPU
+  nvidia-smi lists, *provisional*) in the new ClientProfile; CLI
+  `device show|set` (`schemas/cli-device.schema.json`, kinds `device_show`,
+  `device_set`), Desktop the same three values. Qualified CPU = the profile is
+  READY. CUDA status in order absent, unknown (#16 addition 3: GPU state
+  unknown), image_not_allowed, toolkit_missing, image_missing, not_qualified
+  (#16 addition 2: GPU present but not qualified; also a check of another GPU
+  or image id, CF34), failed, qualified; CUDA_UNAVAILABLE for every status but
+  qualified, shown also without NVIDIA (TC21). auto: CUDA then CPU, excluded
+  devices with their reason; cuda: never a CPU fallback, DEVICE_UNAVAILABLE
+  (exit 6). References `cuda_status`, `client_device_choice`; vectors
+  `test-vectors/task-profiles/client-device-choice.json` (TC19, TC21, TC22).
+  The node-level `device_selection` is unchanged.
+- **Drain gate** (#16 addition 4): `install_nvidia_toolkit` needs
+  `sprut_drained`; round 3 below replaces the first draft's wait of
+  `drain_gate_timeout_seconds` 600 by the cancel of a running task within
+  the one 90 s stop budget (the limit is removed).
+- #16 addition 1 (device CLI and storage): above. Addition 5 (NVIDIA apt
+  key): already pinned in the clients; no contract change.
+
+### Execution modes (TC23-TC25; CF43)
+
+- New machine **`execution_mode`** (UNSET initial with no default, SINGLE,
+  NODE, DRAINING waiting) with the guard `mode_release_confirmed` on
+  DRAINING -> SINGLE/NODE (a return to the source mode always allowed;
+  otherwise no job accepted, no running task, a node OFFLINE; not yet:
+  MODE_SWITCH_PENDING, stay; past the deadline: DRAIN_TIMEOUT, stay DRAINING,
+  error event). No direct SINGLE-NODE edge. The drain runs as the existing
+  `mode_switch` operation; default deadline 600 s, max 86400
+  (*provisional*). Vectors `state-transitions/execution_mode.json`,
+  `guards/execution_mode.json`. CLI `mode show|set`
+  (`schemas/cli-mode.schema.json`).
+- **TC25** rule in `tools/validate.py`: no message a node sends to
+  NodeRegistryService (transitively) has a field named like history, prompt,
+  chat, session, conversation, transcript, completion or kv_cache, or an
+  Any/Struct/Value type.
+
+### Client tasks and diagnostics (sprut-client-linux#33; CF26, CF81)
+
+- New `registry/tasks.json` (+ schema): tasks `diagnostic` (operation kind
+  **`diagnostic_task`**) and `cuda_smoke` (**`cuda_smoke_task`**), both on the
+  task machine; admission checks in order (PROFILE_LOCKED,
+  MODE_SWITCH_PENDING, PROFILE_NOT_READY, IMAGE_NOT_ALLOWED, then for
+  cuda_smoke DEVICE_UNAVAILABLE and CUDA_UNAVAILABLE twice); reference
+  `task_admission`.
+- **TC08 (orchestrator decision):** the image id is compared with the id
+  recorded at the pull **before anything is created** (no volume, no
+  container): FAILED with `image_config_invalid` and nothing to clean; a
+  change after a create (re-check before each container create, container
+  inspect) fails the task and removes what was created. docs/diagnostic-protocol.md
+  section 2.1 rule 1 and section 3 rule 4; reference `task_image_check`.
+- **CF26 stop budget 90 s**: 10 s grace within the 30 s wait, a 30 s forced
+  remove and a 30 s volume remove; cross-terminal `task stop` waits 90 s,
+  then PROFILE_LOCKED (exit 8) while the task still runs.
+- Schemas: `task-record.schema.json` (`sprut_task_record`, last task only,
+  resources in the BootstrapJournal `diagnostic` shape with the run modes of
+  the task, pid, pid_start, boot_id), `cli-task.schema.json` (task_list,
+  task_status, task_logs, task_result; `process_ended`),
+  `diagnostic-report.schema.json` (CF81: `sprut-diag-<report_id>.json`,
+  canonical JSON, `unreadable`), `cli-diag-export.schema.json`,
+  `client-profile.schema.json` (`sprut_client_profile`). The cleanup binds
+  recorded container names to the run modes of the protocol (`-cuda` for the
+  CUDA smoke).
+- New reason codes: **PROFILE_NOT_READY** (exit 1), **TASK_NOT_FOUND**
+  (exit 2, listed under exit code 2), **NODE_MODE_REQUIRED** (exit 1),
+  **MODE_SWITCH_PENDING** (exit 8, retryable). CUDA_UNAVAILABLE description
+  and next action cover every non-qualified status.
+- TC13: owner decision 2026-12-18 (final, option A) - SR-4 unchanged; TC13 met by engine facts, verdict and inventory; stderr capture for worker tasks defined in S0 (docs/client-runtime.md section 8).
+
+### First diagnostic image in the allowlist
+
+`registry/image-allowlist.json` gets its first entry (owner-confirmed
+2026-12-18): `ghcr.io/alexindacomp/sprut-worker@sha256:5cd39cfca1b2ab81ad50afb125fcecae068680b80afb08e233fdf7f00ab64bbc`,
+purpose diagnostic, linux/amd64, min_client_version 0.1.0. Provenance: GitHub
+release https://github.com/alexindacomp/sprut-worker/releases/tag/v0.1.0
+(git tag v0.1.0, image tag `0.1.0-diagnostic`), source commit
+`86ec73b14741f07c610347f77d0bfedb696baa15`, built by
+https://github.com/alexindacomp/sprut-worker/actions/runs/50164378295, base
+`python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016`,
+manifest `application/vnd.docker.distribution.manifest.v2+json`, download
+46305697 bytes, unpacked 118236095 bytes, built against contracts 0.10.1 and
+diagnostic protocol 1 (unchanged through 0.12.0). Release assets SHA-256:
+`release-record-diagnostic.json`
+e3b885182cdfe007b61181ea563af98c8173c182083954f739af9bdd5ba4486d,
+`allowlist-entry-diagnostic.json`
+aef1d6c3b64fdc60023df6e41920ba70b1ddea36dae66b1c7b9c19800e193607 (the entry
+above is that file's content). `.github/CODEOWNERS` added (required by the
+validator for a non-empty allowlist). Repository protection (owner decision
+2026-12-18): `master` is protected by the ruleset `protect-master` (no force
+push, no deletion, no required review); release tags stay **unsigned** (no
+signing key), recorded as an accepted risk with its limits in `SECURITY.md`
+("Current state and accepted risks"); clients pin the tag's commit id.
+
+### Rework round 1 (code review CR-1..CR-4, security review SEC-1, SEC-2, SEC-4..SEC-8, linux#33 follow-ups)
+
+- **CR-1 diagnostics report (CF81, TC13):** new required members
+  `inventory` (taken at export time, with or without a task: host and engine
+  members of the task-record inventory, each null when not reported, and
+  `images`, the local image id of each allowlisted reference of this client
+  version) and `client_profile` (execution_mode, mode_switch, device_policy,
+  gpu_device, cuda_check); `unreadable` may name `client_profile`. For the
+  bootstrap smoke test, TC13 is met by state, reason code, `updated` and
+  `smoke_test_detail` (the decisive engine observation) plus the export-time
+  inventory (docs/client-runtime.md sections 7 and 8); the BootstrapJournal
+  is unchanged. Vectors "bootstrap FAILED, no task", "engine unreachable, no
+  task". `warnings` is not a contract member (Linux drops it from the JSON).
+- **CR-2 mode switch after a restart (TC24):** `mode_switch.owner` {pid,
+  pid_start, boot_id} (null once the switch ended); every write of
+  `client-profile.json` under the profile lock, the driving process holds
+  the lock for the whole drain; `mode set` stops a running task through the
+  cross-terminal stop first; the deadline is armed on the driving process's
+  monotonic clock at start or take-over and never carried across a restart;
+  an open switch without a live owner is `orphaned`, resolved only by `mode
+  set` (take-over of the same operation, or return: CANCELLED, exit 130,
+  changed to exit 0 in round 3, CR-15);
+  `mode show` prints the new member `drain_status` (running, orphaned,
+  timed_out, failed). `mode_switch.reason_code` is null, DRAIN_TIMEOUT or
+  (new) LOCAL_STORAGE_FAILED. References `mode_drain_status`,
+  `mode_set_action`, `drain_deadline_passed`; vectors
+  `test-vectors/tasks/cases.json` `mode_switch`, `drain_deadline`.
+- **Drain facts (linux#33 follow-ups; the unreadable-record rule is
+  replaced in round 3 by the quarantine):** reference `drain_verdict`: an
+  unreadable task record is LOCAL_STORAGE_FAILED at once (mode switch: the
+  operation fails, the mode stays DRAINING; drain gate: class
+  `local_storage_failed`), never DRAIN_TIMEOUT; leftovers that cannot be
+  removed keep `sprut_drained` false and end in DRAIN_TIMEOUT (kept,
+  documented). Vectors `drain`.
+- **CR-3 / SEC-6 CUDA status:** new facts `gpu_listed` (the effective GPU is
+  still listed by nvidia-smi), `driver_version` and `toolkit_version`;
+  `cuda_check` records `driver_version` and `toolkit_version` (required); a
+  GPU no longer listed, or another driver or toolkit version, is
+  `not_qualified`. Missing facts fail closed.
+- **CR-4 WSL2 GPU selection (provisional, verify on a real Windows NVIDIA
+  PC):** `registry/cuda-smoke-protocol.json` `gpu_selection`: Linux
+  `--gpus device=GPU-<uuid>` (normative); the Windows client's Sprut WSL2
+  distribution `--gpus all` only while nvidia-smi there lists exactly one GPU
+  (DeviceRequest Count -1, no DeviceIDs; `device_mismatch` and `cuda_device`
+  stay the backstop); otherwise the new detail `gpu_selection_unsupported`
+  before anything is created (cuda_check unchanged) and the CUDA status
+  `not_qualified` (fact `gpu_selectable`). The `gpus` parameter pattern
+  admits `all`; on Linux an `all` request is `container_config_mismatch`.
+- **SEC-1 cross-terminal `task stop`:** signal (SIGUSR1 through a pidfd, the
+  owner's CF26 stop path) only when boot id, pid > 1 and not self, pid_start
+  != 0 and equal to the live start time, same user, the sprut binary and the
+  profile lock holder all match; otherwise the record is stale: cleaned up
+  under the lock, recorded CANCELLED (exit 130), or PROFILE_LOCKED when the
+  lock is held. An ended task's leftovers are removed, exit 0. Windows has
+  no cross-process stop (one instance per profile). References `owner_live`,
+  `task_stop_action`; vectors `stop_request`.
+- **SEC-2:** `tools/validate.py` requires a non-empty CODEOWNERS whose last
+  matching rule gives `registry/image-allowlist.json` an owner while the
+  allowlist is non-empty (`codeowners_owners`); the redundant
+  `/.github/CODEOWNERS` line is dropped (SEC-7). Trust model: unsigned tags
+  accepted, `protect-master` ruleset (`SECURITY.md`).
+- **SEC-4 / CR-10:** the `cuda_smoke` image's `Config.Env` sets no `NVIDIA_*`
+  variable (`image_config_invalid` at the image inspect); the runc-vs-nvidia
+  note is corrected (dockerd passes the selection to the hook as
+  NVIDIA_VISIBLE_DEVICES).
+- **SEC-5:** a null recorded image id never matches (FAILED
+  `image_config_invalid`, nothing created). **SEC-8:** the container create
+  names the image by the recorded image id (docs/client-runtime.md section
+  2.3; diagnostic protocol 1 unchanged).
+- Left for the follow-up issue: CR-5..CR-9, CR-11..CR-13, SEC-3, SEC-9.
+
+### Round 3 (sprut-client-windows#35 decisions; QA-1..QA-4, SEC-10, CR-15)
+
+- **Drain-gated steps cancel a running task (decision 1).** Before every
+  drain-gated step (mode switch SINGLE <-> NODE; engine restart:
+  `install_nvidia_toolkit`; the Sprut distribution stopped:
+  `configure_distro`, `resize_distro_disk`, `unregister_distro`; WSL
+  restart: `restart_wsl`, `install_wsl`, `update_wsl`) a running
+  `diagnostic` or `cuda_smoke` task is **cancelled** through the CF26 stop
+  path, never refused or waited for, within **one** budget
+  `stop_budget_seconds` (90) from the stop request until the task ended, the
+  lock is free and its resources are removed; not within it:
+  **DRAIN_TIMEOUT**. One table per step in docs/client-runtime.md section 9
+  (new reference `DRAIN_GATED_STEPS`; `drain_verdict` now returns the stop
+  action, the quarantine outcome and the next state; vector field
+  `budget_passed` replaces `deadline_passed`, every case names its `step`).
+  `drain_gate_timeout_seconds` is removed from `registry/tasks.json`. The
+  plan precondition `wsl_restart_confirmed` now fails a failed drain with
+  **DRAIN_TIMEOUT** → ACTION_REQUIRED (error event), as `sprut_drained`
+  does (before: WSL_RESTART_REQUIRED, which stays for a missing
+  confirmation or an unreadable list); `registry/plan-step-kinds.json`
+  `fails_with`/`on_reject` and two step-precondition vectors change. `mode
+  set` cancels a task that holds the lock before it writes DRAINING; not
+  ended in time: DRAIN_TIMEOUT (exit 1), nothing changed (before:
+  PROFILE_LOCKED); vector member `task_stop`.
+- **Undecodable task record: quarantine (decision 2).** Under the profile
+  lock only the resources proven to be this installation's are removed (round
+  4 below, SEC-14; anything else FOREIGN_RESOURCE, untouched, not
+  blocking); then `task-record.json` is moved aside to
+  `task-record.corrupt-<UTC>Z[-1..-9].json` in the same directory, never
+  deleted and never overwritten (`registry/tasks.json`
+  `record_quarantine_pattern`). LOCAL_STORAGE_FAILED only when it cannot be
+  moved aside; resources that cannot be removed keep the record in place and
+  end in DRAIN_TIMEOUT (drain) or ENGINE_COMMAND_FAILED (`task stop`).
+  `task stop` and `task run` quarantine too; `task list/status/logs/result`
+  never move anything and return LOCAL_STORAGE_FAILED with a hint. Replaces
+  the round-2 "unreadable record during a drain → LOCAL_STORAGE_FAILED".
+  References `record_quarantine`, `quarantine_name`; vectors `drain`,
+  `stop_request`, `record_quarantine_name`.
+- **Verdict `incomplete` (decision 3).** A run stopped by a stop request
+  before its result was observed has the verdict `incomplete`, never
+  `pass`, only in a CANCELLED task (reference `run_verdict`, vectors
+  `run_verdict`, task and task-record CLI vectors; `task_view_errors` binds
+  the verdict to the detail and failure class). Found with it: the task
+  record required a `reason_code` for CANCELLED although no user-cancel code
+  exists; a CANCELLED task now has **no** reason code (present exactly when
+  FAILED), as every user cancel in the contracts.
+- **QA-1:** `tools/validate.py` pins the bundled allowlist entry by entry
+  (`SPEC_BUNDLED_ALLOWLIST`); dropping, editing or adding an entry (also a
+  `cuda_smoke` one) fails the gate.
+- **QA-2:** with `gpu_device` null the check binds the **effective** GPU, the
+  first GPU nvidia-smi lists now (new fact `default_gpu_device`); qualified
+  only when `cuda_check.gpu_device` equals it; unknown fails closed. A CUDA
+  smoke records the GPU it ran on and does not change `gpu_device`.
+- **QA-3:** vectors `stop_wait` (after the 90 s wait: CANCELLED exit 130,
+  ended on its own 0, still RUNNING PROFILE_LOCKED 8) and `stop_budget`
+  (overrun: CANCELLED, leftovers recorded, warning); `mode set` to the
+  current mode is exit 0 without the lock.
+- **QA-4:** the `diag_export` `path` is absolute (POSIX, or a Windows drive
+  or UNC path) and its file name is `sprut-diag-<report_id>.json`
+  (`cli_semantic_errors`); the counts above are corrected.
+- **SEC-10:** docs/images-and-ownership.md rule 7 and the validator text
+  describe the accepted state (ruleset `protect-master`, unsigned tags).
+- **CR-15:** the return from an orphaned drain exits 0 (the operation still
+  ends CANCELLED).
+
+### Round 4 (security review SEC-14, SEC-15; CR-18, CR-20..CR-23)
+
+- **SEC-14: no removal by labels without a readable record.** The labels,
+  name patterns and pinned image of a resource name no installation and no
+  OS user, so on a shared engine the round-3 cleanup could have removed
+  another user's live task (same profile id `default`). While the task
+  record cannot be read, only a container whose full id, and a volume whose
+  full name, the readable BootstrapJournal `diagnostic` member records are
+  removed (with the checks of protocol section 3 rule 6). Everything else
+  with a Sprut task name, also a leftover of the lost record, is
+  FOREIGN_RESOURCE: named in the text output, untouched, and it holds
+  neither the quarantine nor the drain nor a new run up. No label is added:
+  diagnostic protocol 1 is unchanged. Reference and vectors
+  `no_record_cleanup`; docs/client-runtime.md section 3.
+- **SEC-15: the profile lock through the whole drain-gated step.** The lock
+  is held without a gap from the drain check until the step has finished or
+  failed, for every plan step too (before: stated only for the mode switch);
+  a `task run` meanwhile is PROFILE_LOCKED. A plan step whose lock is held
+  by another command past the budget is DRAIN_TIMEOUT. Reference
+  `drain_gated_step`, vectors `gated_step`; docs/client-runtime.md section
+  9, docs/installation-plan.md section 4.
+- **CR-21: confirmation, then cancel, then the step.** Declining the WSL
+  restart dialog, the `engine_restart` acknowledgement or the mode switch
+  dialog never cancels a task. `wsl_restart_confirmed` checks the
+  confirmation before the drain: declined and not drained is
+  WSL_RESTART_REQUIRED (vectors `wsl-restart-declined-drain-not-started`,
+  `wsl-update-declined-drain-not-started`).
+- **CR-18:** reference and vectors `task_run_record`: `task run` with an
+  undecodable record goes on, or is refused with ENGINE_COMMAND_FAILED or
+  LOCAL_STORAGE_FAILED.
+- **CR-20:** negative vectors `record-cancelled-with-reason` and
+  `task-result-cancelled-with-reason`.
+- The quarantined file keeps the record's user-only permissions; the move
+  never follows a symbolic link.
+- CR-22: an obsolete self-test mutation removed. CR-23: the introduction
+  names the changed released rule.
+
+### Round 5 (code review CR-26)
+
+- **CR-26: when `sprut setup` takes the profile lock.** Lock free: at its
+  start, held to its end (unchanged). Lock held by a `diagnostic` or
+  `cuda_smoke` task: probing, planning and the consent are read-only; after
+  the consent the task is cancelled when a pending drain-gated step is
+  confirmed by the plan consent (`sprut_drained` kinds; Linux
+  `install_nvidia_toolkit` with `engine_restart`), then the lock is taken,
+  the plan checked again (PLAN_STALE → PROBING) and only then the journal
+  and the events are written. Not ended within the one 90 s budget:
+  DRAIN_TIMEOUT (exit 1), nothing written. Every other case is
+  PROFILE_LOCKED (exit 8). Reference `setup_lock_action`, vectors
+  `setup_lock`; docs/client-runtime.md section 9. The plan-step cases of
+  `gated_step` now have the setup or the Desktop's own task as the lock
+  holder (`gated-toolkit-declined-task-running` is `gated-toolkit-declined`).
+
+### Left for later (sprut-contracts#26, #28)
+
+All remaining items of #26 and #28 belong to S2 (collectives, WSL mirrored
+networking) and stay there under the strict stage order; none is taken here.
+
+### Mirror
+
+**Both clients (Java Sprut Desktop, Go `sprut`).** Pin v0.12.0. Embed the
+allowlist (one diagnostic entry). Tasks: admission in the order of
+`registry/tasks.json` (replace any SMOKE_TEST_FAILED fallback before READY by
+PROFILE_NOT_READY; unknown task id TASK_NOT_FOUND exit 2); move the first
+image inspect before the volume create (TC08) and keep it before each
+container create; stop budget 90 s; cross-terminal `task stop` ends with
+PROFILE_LOCKED (exit 8) when the task still runs after 90 s (the Linux client
+exits 0 today). Operation kind `diagnostic_task` for the diagnostic task.
+Task record, task CLI views and report exactly as the new schemas (Linux:
+`process_ended` and `unreadable` become contract members; the `warnings`
+member of the `diag_export` result is replaced by `unreadable`). ClientProfile
+with execution mode, device policy, GPU choice and CUDA check; `device
+show|set`, `mode show|set`; `node join` outside NODE is NODE_MODE_REQUIRED;
+new jobs and tasks while DRAINING are MODE_SWITCH_PENDING. Drain-gated
+steps: section 9 (round 3).
+CUDA smoke: implement the protocol of section 7 and its admission; with no
+`cuda_smoke` entry it is always refused (IMAGE_NOT_ALLOWED) and the CUDA
+status is `image_not_allowed` when a GPU is present. Replay the new vectors.
+Rework round 1: report members `inventory` and `client_profile` (and no
+`warnings`); `mode_switch.owner`, `drain_status`, the lock, deadline and
+orphan rules of section 5; `cuda_check.driver_version` and
+`toolkit_version` and the facts `gpu_listed`, `gpu_selectable`; the null
+image id rule and the create by image id. Round 3 (both): cancel a running
+task before every drain-gated step within the one 90 s budget, else
+DRAIN_TIMEOUT; quarantine an undecodable task record (cleanup as in round 4,
+move aside, never delete; LOCAL_STORAGE_FAILED only when the move fails);
+run verdict `incomplete` and no reason code on a CANCELLED task; the
+effective GPU binding of `cuda_check`; the `diag_export` path rule; exit 0
+for the return from an orphaned drain. Round 4 (both): without a readable
+task record remove only what the BootstrapJournal records by full id, never
+by labels (SEC-14); hold the profile lock from the drain check to the end of
+every drain-gated step (SEC-15); ask the user before the running task is
+cancelled (CR-21); replay `no_record_cleanup`, `task_run_record` and
+`gated_step`. **Linux (Go):** round 5 (CR-26): `sprut setup` tries the
+profile lock first; held by a task, it plans and asks read-only (no journal,
+no events), says that the task will be cancelled, and after the consent
+cancels it only for a pending `install_nvidia_toolkit`, takes the lock,
+checks the plan again and then writes the journal; otherwise PROFILE_LOCKED;
+replay `setup_lock`. Round 4: this is the client on a shared engine,
+so SEC-14 matters most here; the setup keeps its lock through
+`install_nvidia_toolkit`; the `engine_restart` acknowledgement is checked
+before the cancel; the fallback of the move is `linkat` without
+`AT_SYMLINK_FOLLOW`. Round 3: `mode set`
+and the plan's drain gate cancel the task instead of returning
+PROFILE_LOCKED (SIGUSR1, 90 s, then DRAIN_TIMEOUT exit 1); the
+unreadable-record LOCAL_STORAGE_FAILED becomes the quarantine; a stopped run
+is `incomplete`, not `pass`; drop the 600 s drain gate wait. Earlier: the `task stop` identity
+rules and SIGUSR1 (already close to `internal/platform/linux/store.go`);
+GPU selection `linux`; refuse an image with `NVIDIA_*` in `Config.Env`.
+**Windows (Java):** round 5: no new behaviour (the Desktop cancels its own
+task at the step); replay `setup_lock` except the cases whose lock holder is a
+task of another process. Round 4: show the WSL restart dialog (and the mode switch
+dialog) before the TaskRunner cancel, and name the running task in it; a
+declined dialog is WSL_RESTART_REQUIRED and leaves the task running; keep the
+profile lock through `wsl --shutdown`, `--terminate`, `--unregister`, the
+elevated helper and the engine restart, and refuse the Desktop's own task
+start meanwhile (PROFILE_LOCKED); the same cleanup rule in the Sprut
+distribution. Round 3: the TaskRunner cancel budget of a drain goes
+from 40 s to the one 90 s stop budget; the undecodable record is quarantined
+instead of failing the drain closed with DRAIN_TIMEOUT; a failed drain before
+`restart_wsl`/`install_wsl`/`update_wsl` is DRAIN_TIMEOUT (error event);
+`incomplete` and no reason code for CANCELLED. Earlier: GPU selection `windows_wsl2` (*provisional*: `--gpus
+all` with exactly one GPU listed in the Sprut distribution; verify on a real
+Windows NVIDIA PC and report the result); `pid_start` as the creation time
+in milliseconds since 1601; no cross-process `task stop`.
+
+**sprut-worker.** No change for the diagnostic image. A `cuda_smoke` image
+(section 7.3: result line, check product, marker, device facts) is new work;
+add its entry only through the trusted release process.
+
+**sprut-coordinator.** No change (no Protobuf change); the TC25 rule holds
+for the current registry.proto.
+
 ## 0.11.0 — S2 owner decisions (sprut-contracts#24): mirrored networking, peer secret and HMAC, firewall check, address trust, preflight validity, round backoff and penalty, operator trigger and cancel; S1 registry rules (sprut-contracts#20)
 
 MINOR for the owner decisions of sprut-contracts#24 (comments of 2026-12-11

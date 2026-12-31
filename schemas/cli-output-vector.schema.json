@@ -8,7 +8,7 @@
   "additionalProperties": false,
   "properties": {
     "description": {"type": "string", "minLength": 1},
-    "schema": {"enum": ["schemas/cli-host-probe.schema.json", "schemas/cli-setup-plan.schema.json", "schemas/cli-setup-status.schema.json", "schemas/cli-error.schema.json", "schemas/cli-version.schema.json", "schemas/bootstrap-journal.schema.json"]},
+    "schema": {"enum": ["schemas/cli-host-probe.schema.json", "schemas/cli-setup-plan.schema.json", "schemas/cli-setup-status.schema.json", "schemas/cli-error.schema.json", "schemas/cli-version.schema.json", "schemas/bootstrap-journal.schema.json", "schemas/cli-task.schema.json", "schemas/cli-diag-export.schema.json", "schemas/cli-device.schema.json", "schemas/cli-mode.schema.json", "schemas/task-record.schema.json", "schemas/diagnostic-report.schema.json", "schemas/client-profile.schema.json"]},
     "cases": {
       "type": "array",
       "minItems": 2,

@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/tasks.schema.json",
+  "title": "Client tasks",
+  "description": "0.12.0 (sprut-client-linux#33, sprut-contracts#16; CF26, TC08; docs/client-runtime.md sections 2 and 3). Format of registry/tasks.json: the tasks a client runs on demand (`sprut task run <id>`, Desktop: Diagnostics), their operation kind, image purpose, protocol and failure code; the admission checks in order (the first failing check refuses the task before any operation exists: nothing is created, the CLI prints schemas/cli-error.schema.json with the check's reason code); the image check of TC08; the stop budget of CF26; the drain deadlines; the file names. tools/validate.py checks it against the operation kinds, the allowlist purposes, the protocols and the reason codes.",
+  "type": "object",
+  "required": [
+    "kind",
+    "schema_version",
+    "tasks",
+    "admission",
+    "image_check",
+    "limits",
+    "record_file",
+    "profile_file",
+    "report_file_pattern",
+    "record_quarantine_pattern"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "client_tasks"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "operation",
+          "purpose",
+          "protocol",
+          "runs",
+          "failure_reason_code",
+          "device",
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+          },
+          "operation": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+          },
+          "purpose": {
+            "$ref": "image-allowlist.schema.json#/$defs/entry/properties/purpose"
+          },
+          "protocol": {
+            "type": "string",
+            "pattern": "^registry/[a-z0-9-]+\\.json$"
+          },
+          "runs": {
+            "description": "The run modes of the protocol, in order (the mode part of a task detail).",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "write",
+                "read",
+                "cuda"
+              ]
+            }
+          },
+          "failure_reason_code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          },
+          "device": {
+            "enum": [
+              "none",
+              "cuda"
+            ]
+          },
+          "description": {
+            "$ref": "state-machines.schema.json#/$defs/localized"
+          }
+        }
+      }
+    },
+    "admission": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "check",
+          "reason_code",
+          "tasks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "enum": [
+              "profile_lock_free",
+              "mode_not_draining",
+              "profile_ready",
+              "image_allowlisted",
+              "gpu_present",
+              "toolkit_installed",
+              "image_pulled"
+            ]
+          },
+          "reason_code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          },
+          "tasks": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "image_check": {
+      "description": "TC08: the image inspect (docs/diagnostic-protocol.md section 2.1 rule 1) is made before the volume create, so a changed image refuses the run with nothing created; it is repeated before each container create, and the container inspect shows the image too (a change between them: the task fails and what was created is removed).",
+      "type": "object",
+      "required": [
+        "checkpoints",
+        "detail_before_create",
+        "detail_after_create"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "checkpoints": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "before_volume_create",
+              "before_container_create",
+              "container_inspect"
+            ]
+          }
+        },
+        "detail_before_create": {
+          "const": "image_config_invalid"
+        },
+        "detail_after_create": {
+          "const": "container_config_mismatch"
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "required": [
+        "stop_budget_seconds",
+        "stop_timeout_seconds",
+        "stop_wait_seconds",
+        "container_remove_timeout_seconds",
+        "volume_remove_timeout_seconds",
+        "stop_request_wait_seconds",
+        "mode_drain_timeout_seconds",
+        "mode_drain_timeout_max_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "stop_budget_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "CF26: from the stop request until the task's containers and volume are removed and the task has ended."
+        },
+        "stop_timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "The engine stop grace (SIGTERM, then SIGKILL): the protocols' stop_timeout_seconds."
+        },
+        "stop_wait_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "How long the client waits for the container to stop: the protocols' stop_wait_seconds."
+        },
+        "container_remove_timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "Forced remove of a container that did not stop."
+        },
+        "volume_remove_timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "stop_request_wait_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "`task stop` from another process waits this long for the task to end; still RUNNING after it: PROFILE_LOCKED (exit 8). A drain-gated step that cancels a running task waits within the one stop budget instead; not ended within it: DRAIN_TIMEOUT (docs/client-runtime.md section 9)."
+        },
+        "mode_drain_timeout_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Default drain deadline of a mode switch (provisional)."
+        },
+        "mode_drain_timeout_max_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        }
+      }
+    },
+    "record_file": {
+      "const": "task-record.json"
+    },
+    "profile_file": {
+      "const": "client-profile.json"
+    },
+    "report_file_pattern": {
+      "type": "string",
+      "minLength": 3
+    },
+    "record_quarantine_pattern": {
+      "description": "0.12.0 round 3 (windows#35): the name an undecodable task record is moved to, in the same directory: the UTC time of the move to the second, then -1..-9 while a name is taken; never deleted, never overwritten (docs/client-runtime.md section 3).",
+      "type": "string",
+      "minLength": 3
+    }
+  }
+}

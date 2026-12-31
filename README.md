@@ -15,12 +15,14 @@ them by conformance tests in its own CI.
 |---|---|
 | `registry/reason-codes.json` | Reason codes: `code`, `description` {ru, en, uk}, `next_action` {ru, en, uk}, `retryable`, `cli_exit_code`, `platforms`, `spec_refs` (spec 8.3, 03-CONTRACTS 7) |
 | `registry/exit-codes.json` | `sprut` CLI exit codes (spec 7.3), the ordered `resolution` rules that choose the exit code, and which reason codes map to them explicitly |
-| `registry/state-machines.json` | State machines: `bootstrap` (CF17), `node_status` (CF42), `node_registry` (the coordinator's record of a node, S1; with `client_view` onto `node_status`, 0.8.0), `wsl_availability` (CW01), generic `task` (long operations), `network_plan` and `attempt` (the coordinator's records of a NetworkPlan and of one attempt, S2, 0.10.0). A transition not listed is forbidden. `bootstrap` also has machine-readable guards (`guard_context`, `guard_predicates`, `guards` with `on_reject`, `effects` with their own `checks`) for consent and accepted terms, plan staleness, privilege, local engine endpoint, image allowlist and image presence. `operation_kinds` maps every operation kind to its machine |
+| `registry/state-machines.json` | State machines: `bootstrap` (CF17), `node_status` (CF42), `node_registry` (the coordinator's record of a node, S1; with `client_view` onto `node_status`, 0.8.0), `wsl_availability` (CW01), generic `task` (long operations), `network_plan` and `attempt` (the coordinator's records of a NetworkPlan and of one attempt, S2, 0.10.0), `execution_mode` (single/node of the client profile with the drain, TC23-TC25, 0.12.0, guarded by `mode_release_confirmed`). A transition not listed is forbidden. `bootstrap` also has machine-readable guards (`guard_context`, `guard_predicates`, `guards` with `on_reject`, `effects` with their own `checks`) for consent and accepted terms, plan staleness, privilege, local engine endpoint, image allowlist and image presence. `operation_kinds` maps every operation kind to its machine |
 | `registry/plan-step-kinds.json` | Closed vocabulary of InstallationPlan step kinds: platforms, privilege per platform, Windows elevated-helper operation, acknowledgements, licence requirement, required/allowed members, flag rules, official source prefixes and redirect hosts, execution preconditions, fixed command templates, title templates; supported Ubuntu releases |
 | `registry/step-failures.json` | Failure classes of plan steps and of bootstrap checks outside steps (PROBING, ENGINE_CHECK, SMOKE_TEST): reason code, next state and event per class, including the engine conditions after PROBING (0.5.0); the classes of every step kind and state per platform |
-| `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options, arguments and fixed limits of the diagnostic container; worker and inference are not defined yet |
+| `registry/run-profiles.json` | Container run profiles per image purpose: the hardened options, arguments and fixed limits of the diagnostic container and (0.12.0) the CUDA smoke container; worker and inference are not defined yet |
 | `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED; the compared container inspect fields and the recorded container id pattern (0.7.0) |
-| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); still empty in 0.6.0, so every image is refused (fail closed) |
+| `registry/cuda-smoke-protocol.json` | The CUDA smoke protocol (0.12.0, sprut-contracts#16): one run on one GPU by UUID, the check product, the stderr marker, limits and the detail codes of CUDA_UNAVAILABLE |
+| `registry/tasks.json` | Client tasks run on demand (0.12.0): `diagnostic` and `cuda_smoke` with their operation kind, purpose, protocol and failure code; the admission checks in order, the image check of TC08, the stop budget of CF26, the drain deadlines and the file names |
+| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); from 0.12.0 one entry, the diagnostic image sprut-worker v0.1.0 (provenance in CHANGELOG.md); no `cuda_smoke` entry, so a CUDA smoke is refused (fail closed) |
 | `registry/node-registry.json` | The coordinator's node registry (0.8.0): limits and timing (heartbeat, lease, deadlines, long-poll, payload, retries), the mTLS identity rule for the node and the operator role, profiling parameters, request bounds and retention caps (`bounds`, with `list_nodes_max_items` for the `ListNodes` snapshot), device types and policies, ordered preflight checks with `evaluated_by`, caller role (`rpcs[].caller`), deadline and retry class per RPC, and the gRPC status and fixed message of each rejection |
 | `registry/collectives.json` | The collective transport (0.10.0, S2): limits and timing, bounded attempt timeouts, collective smoke parameters, tensor schema rules, TCPStore keys and first-message checks, the status/count table, the static NetworkPlan rules with address classes and the probe line protocol, the AttemptPlan rules, the failure -> reason code table, deadline and retry class per RPC, bounds of `collective.proto` |
 | `registry/operator.json` | The coordinator's operator service (0.11.0): caller role, deadline, retry class and idempotency per RPC of `OperatorService`, the answers of each RPC in check order, the cancel reason code, the coordinator CLI commands that wrap the RPCs, the retention cap of operator request_ids and the bounds of `operator.proto` |
@@ -39,6 +41,7 @@ them by conformance tests in its own CI.
 | `docs/wsl-resources.md` | Managed `.wslconfig` keys and the Sprut distribution disk size, rules CR01–CR07 (CR05 warning WSL_RESOURCES_MISMATCH) |
 | `docs/node-registry.md` | The coordinator's node registry (0.8.0): roles (agent, host client, operator, coordinator), mTLS identity and pinning, certificate assumptions (0.9.0), errors, deadlines and retries, request bounds and retention caps, registry states and lease, the node RPCs, `ListNodes` with its operator role and paging (keyset `page_token`, 0.9.0), commands with request_id and digest, TaskProfile statistics, freshness and invalidation, device selection; 0.11.0: poll pacing, coordinator restart, report rules, the operator service and the coordinator CLI |
 | `docs/collectives.md` | The collective transport (0.10.0, S2): roles, NetworkPlan (address kinds, WSL2 networking mode without a default, private-network boundary), network preflight between containers, AttemptPlan, tensor schema and first message, the collective sequence with the status/count check, the failure path and the attempt lifecycle, the latency report |
+| `docs/client-runtime.md` | The client at run time (0.12.0): tasks and their admission, the TC08 image check and the stop budget, the task record and its CLI views, the device policy auto/cpu/cuda and the CUDA status, execution modes single/node with the drain, ClientProfile, the CF81 diagnostics report, the reading of TC13 (owner decision) and the drain gate before the NVIDIA toolkit |
 | `docs/diagnostic-protocol.md` | The diagnostic image protocol of the smoke test (CF16, CR-57): container start, nonce and state volume, image behaviour, result line, verdict of a run, transitions from SMOKE_TEST |
 | `test-vectors/canonical-json/` | Canonicalization and `object_hash` vectors |
 | `test-vectors/canonical-json-invalid/` | Inputs that must be rejected before hashing |
@@ -54,6 +57,8 @@ them by conformance tests in its own CI.
 | `test-vectors/download-redirects/` | Requested URL + redirect targets + response size → download allowed or refused |
 | `test-vectors/run-profiles/` | `docker run` options and arguments after the image → conforming to the run profile or not |
 | `test-vectors/diagnostic-runs/` | One diagnostic run (stdout, stderr, stop, OOM) → pass, or SMOKE_TEST_FAILED with a detail code (0.7.0: or ENGINE_COMMAND_FAILED for an unreadable engine time) |
+| `test-vectors/cuda-smoke-runs/` | One CUDA smoke run → pass, or CUDA_UNAVAILABLE with a detail code (0.12.0) |
+| `test-vectors/tasks/` | Task admission facts → admitted or refused with a reason code and exit code; the image check of a running task (TC08) → continue, or FAILED with what is cleaned up (0.12.0) |
 | `test-vectors/diagnostic-cleanup/` | Journal-recorded diagnostic resources → what the cleanup may look up and remove (0.7.0); a recorded container + its inspect after the lookup → not found, FOREIGN_RESOURCE or removed (0.9.0) |
 | `test-vectors/journal-read/` | What is at the BootstrapJournal path (type, size) → no journal, read, or unreadable (0.9.0) |
 | `test-vectors/privilege-round-flags/` | Requests, re-asks and round ends of one operation → round started or ignored (0.7.0) |
@@ -63,7 +68,7 @@ them by conformance tests in its own CI.
 | `test-vectors/node-registry/` | Registry scenarios on a fake monotonic clock (register, preflight, heartbeat, lease, commands, reports, drain, leave, list) and the agent's command deduplication (0.8.0); the agent's heartbeat interval, poll pacing of the coordinator and the agent, the `versions` check against the accepted workers, operator enqueue and coordinator restart scenarios (0.11.0) |
 | `test-vectors/operator/` | Operator request_id idempotency (stored first response, conflict, role and bounds before the lookup, retention) and the PlanAttempt answer order (0.11.0) |
 | `test-vectors/collectives/` | NetworkPlans, preflight rounds, AttemptPlans, tensor schemas and first messages, status tables, operation sequence and smoke results, latency series, the coordinator's attempt scenarios on a fake monotonic clock, the agent's attempt actions and NetworkProbe checks with its probe responder lifetime, request bounds (0.10.0); the coordinator's preflight rounds on a fake monotonic clock (0.10.1); peer secret, probe protocol version 2 answers and replies; operator start and cancel, `ineligible` rounds, coordinator restart (0.11.0) |
-| `test-vectors/task-profiles/` | TaskProfile statistics (median, p95, unstable), freshness and invalidation, device selection per policy (0.8.0); status, restart, the current values and the excluded devices of `ListNodes` (0.11.0) |
+| `test-vectors/task-profiles/` | TaskProfile statistics (median, p95, unstable), freshness and invalidation, device selection per policy (0.8.0); status, restart, the current values and the excluded devices of `ListNodes` (0.11.0); the client CUDA status and device choice of `device show` (0.12.0, TC19, TC21, TC22) |
 | `test-vectors/operation-events/` | `OperationEvent` instances with the expected producer and consumer verdicts |
 | `test-vectors/exit-codes/` | Inputs (final state, reason code, interactivity) and the expected CLI exit code |
 | `test-vectors/installation-plans/` | Valid plans with the derived guard inputs, and invalid plans with the expected error category |
@@ -645,11 +650,13 @@ has no such profile.
 
 ## Planned
 
-- **First diagnostic image.** Build and release the diagnostic image that
-  implements `docs/diagnostic-protocol.md` protocol version 1 through the
-  trusted release process, then add its digest to the allowlist (with
-  CODEOWNERS, branch protection and signed tags, `SECURITY.md`). Until then
-  READY cannot be reached with a real image.
+- **First diagnostic image: done in 0.12.0** (sprut-worker v0.1.0, provenance
+  in CHANGELOG.md; CODEOWNERS in `.github/CODEOWNERS`). Branch protection on
+  `master` and a signed release tag remain owner actions before the tag
+  (`SECURITY.md`).
+- **First CUDA smoke image.** Build and release an image that implements
+  `docs/diagnostic-protocol.md` section 7, then add an entry of purpose
+  `cuda_smoke`; until then no GPU is qualified (fail closed).
 - **S−1 measurements for 0.5.0 values:** the diagnostic limits (256 MiB,
   1 CPU, 64 processes, 60 s result timeout) and the 85% memory bound of the
   CR05 comparison.

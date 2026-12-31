@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/cuda-smoke-result.schema.json",
+  "title": "CUDA smoke run result",
+  "description": "0.12.0 (sprut-contracts#16). The single line the cuda_smoke image prints on stdout in its run (docs/diagnostic-protocol.md section 7.3, CUDA smoke protocol version 1). UTF-8 JSON under the parsing restrictions of docs/canonical-json.md, followed by one LF; nothing else on stdout. The format is closed: an unknown member anywhere makes the result invalid (result_schema_invalid); any change is a new protocol_version. Checks: cuda_device (exactly one CUDA device is visible and opens), train_step (forward, backward and an optimizer step on the GPU), compute (the check matrix product of section 7.4, with its value) and logs (the stderr marker). A passed check has detail `ok`, a failed one another detail code. `device` is present exactly when cuda_device passed: what the image read from the device; the client checks uuid against the chosen GPU (device_mismatch) and may record the other members as inventory (they passed this schema, SR-4).",
+  "type": "object",
+  "required": ["kind", "protocol_version", "mode", "checks"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "sprut_cuda_smoke_result"},
+    "protocol_version": {"type": "integer", "const": 1},
+    "mode": {"const": "cuda"},
+    "checks": {
+      "type": "object",
+      "required": ["cuda_device", "train_step", "compute", "logs"],
+      "additionalProperties": false,
+      "properties": {
+        "cuda_device": {"$ref": "diagnostic-result.schema.json#/$defs/check"},
+        "train_step": {"$ref": "diagnostic-result.schema.json#/$defs/check"},
+        "compute": {"$ref": "diagnostic-result.schema.json#/$defs/valued_check"},
+        "logs": {"$ref": "diagnostic-result.schema.json#/$defs/check"}
+      }
+    },
+    "device": {
+      "type": "object",
+      "required": ["uuid", "name", "capability", "memory_mib", "cuda_runtime", "torch"],
+      "additionalProperties": false,
+      "properties": {
+        "uuid": {"description": "GPU- and the device UUID in lowercase hex, as nvidia-smi prints it.", "type": "string", "pattern": "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+        "name": {"description": "Device name, e.g. NVIDIA GeForce RTX 4070.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,63}$"},
+        "capability": {"description": "Compute capability MAJOR.MINOR, e.g. 8.9.", "type": "string", "pattern": "^[1-9][0-9]?\\.[0-9]{1,2}$"},
+        "memory_mib": {"description": "Total device memory in MiB.", "type": "integer", "minimum": 1, "maximum": 16777216},
+        "cuda_runtime": {"description": "CUDA runtime version PyTorch was built with (torch.version.cuda), e.g. 12.4.", "type": "string", "pattern": "^[1-9][0-9]?\\.[0-9]{1,2}$"},
+        "torch": {"description": "PyTorch version, e.g. 2.5.1+cu124.", "type": "string", "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}(\\+[a-z0-9]{1,16})?$"}
+      }
+    }
+  },
+  "if": {"properties": {"checks": {"properties": {"cuda_device": {"properties": {"status": {"const": "pass"}}, "required": ["status"]}}, "required": ["cuda_device"]}}, "required": ["checks"]},
+  "then": {"required": ["device"]},
+  "else": {"not": {"required": ["device"]}}
+}

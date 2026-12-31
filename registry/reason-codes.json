@@ -429,19 +429,19 @@
     {
       "code": "CUDA_UNAVAILABLE",
       "description": {
-        "ru": "CUDA непригодна: реальный шаг вычислений на GPU внутри контейнера не прошёл.",
-        "en": "CUDA is not usable: a real compute step on the GPU inside the container failed.",
-        "uk": "CUDA непридатна: реальний крок обчислень на GPU всередині контейнера не пройшов."
+        "ru": "CUDA непригодна: нет NVIDIA GPU, её состояние неизвестно, не установлен NVIDIA Container Toolkit, нет разрешённого или загруженного образа cuda_smoke, CUDA smoke-тест не выполнялся или устарел, либо реальный шаг вычислений на GPU внутри контейнера не прошёл.",
+        "en": "CUDA is not usable: there is no NVIDIA GPU, its state is unknown, the NVIDIA Container Toolkit is not installed, there is no allowlisted or pulled cuda_smoke image, the CUDA smoke test has not run or is out of date, or a real compute step on the GPU inside the container failed.",
+        "uk": "CUDA непридатна: немає NVIDIA GPU, її стан невідомий, не встановлено NVIDIA Container Toolkit, немає дозволеного або завантаженого образу cuda_smoke, CUDA smoke-тест не виконувався або застарів, або реальний крок обчислень на GPU всередині контейнера не пройшов."
       },
       "next_action": {
-        "ru": "Проверьте драйвер NVIDIA и NVIDIA Container Toolkit. Политика auto может использовать CPU.",
-        "en": "Check the NVIDIA driver and the NVIDIA Container Toolkit. The auto policy can use the CPU.",
-        "uk": "Перевірте драйвер NVIDIA та NVIDIA Container Toolkit. Політика auto може використати CPU."
+        "ru": "Проверьте драйвер NVIDIA (device show), установите NVIDIA Container Toolkit через setup и запустите task run cuda_smoke. Политика auto может использовать CPU.",
+        "en": "Check the NVIDIA driver (device show), install the NVIDIA Container Toolkit with setup and run task run cuda_smoke. The auto policy can use the CPU.",
+        "uk": "Перевірте драйвер NVIDIA (device show), встановіть NVIDIA Container Toolkit через setup і запустіть task run cuda_smoke. Політика auto може використати CPU."
       },
       "retryable": false,
       "cli_exit_code": 1,
       "platforms": ["windows", "linux"],
-      "spec_refs": ["SPRUT-CLIENT-SPECIFICATION 8.3", "CF31", "CF32"]
+      "spec_refs": ["SPRUT-CLIENT-SPECIFICATION 8.3", "CF31", "CF32", "TC19", "TC21", "sprut-contracts#16"]
     },
     {
       "code": "DEVICE_UNAVAILABLE",
@@ -1395,6 +1395,74 @@
       "cli_exit_code": 1,
       "platforms": ["windows", "linux"],
       "spec_refs": ["09-STAGE-2-COLLECTIVES", "sprut-contracts#24 item 10", "sprut-contracts docs/collectives.md", "sprut-contracts docs/node-registry.md"]
+    },
+    {
+      "code": "PROFILE_NOT_READY",
+      "description": {
+        "ru": "Профиль не готов: bootstrap не завершён в состоянии READY (диагностический smoke-тест профиля не пройден или не выполнялся), поэтому задачи и устройство CPU недоступны.",
+        "en": "The profile is not ready: bootstrap has not ended in READY (the diagnostic smoke test of the profile has not passed or has not run), so tasks and the CPU device are not available.",
+        "uk": "Профіль не готовий: bootstrap не завершився в стані READY (діагностичний smoke-тест профілю не пройдено або не виконувався), тому задачі та пристрій CPU недоступні."
+      },
+      "next_action": {
+        "ru": "Запустите или продолжите подготовку (setup) и дождитесь состояния READY.",
+        "en": "Run or resume the setup and wait for the READY state.",
+        "uk": "Запустіть або продовжте підготовку (setup) і дочекайтеся стану READY."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["CF10", "CF26", "CF34", "sprut-contracts#16", "sprut-client-linux#33", "sprut-contracts docs/client-runtime.md"]
+    },
+    {
+      "code": "TASK_NOT_FOUND",
+      "description": {
+        "ru": "Задача с указанным идентификатором не найдена: клиент хранит только последнюю задачу профиля.",
+        "en": "No task with the given id: the client keeps only the last task of the profile.",
+        "uk": "Задачу з указаним ідентифікатором не знайдено: клієнт зберігає лише останню задачу профілю."
+      },
+      "next_action": {
+        "ru": "Проверьте идентификатор командой task list.",
+        "en": "Check the id with task list.",
+        "uk": "Перевірте ідентифікатор командою task list."
+      },
+      "retryable": false,
+      "cli_exit_code": 2,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["CF26", "sprut-client-linux#33", "sprut-contracts docs/client-runtime.md"]
+    },
+    {
+      "code": "NODE_MODE_REQUIRED",
+      "description": {
+        "ru": "Действие доступно только в режиме node (узел сети), а выбран режим single или режим не выбран. Регистрации в сети не было.",
+        "en": "The action is available only in node mode (a network node), and the chosen mode is single or no mode is chosen. Nothing was registered with the network.",
+        "uk": "Дія доступна лише в режимі node (вузол мережі), а вибрано режим single або режим не вибрано. Реєстрації в мережі не було."
+      },
+      "next_action": {
+        "ru": "Выберите режим node (mode set node) и повторите.",
+        "en": "Choose node mode (mode set node) and try again.",
+        "uk": "Виберіть режим node (mode set node) і повторіть."
+      },
+      "retryable": false,
+      "cli_exit_code": 1,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["TC23", "TC24", "sprut-contracts docs/client-runtime.md"]
+    },
+    {
+      "code": "MODE_SWITCH_PENDING",
+      "description": {
+        "ru": "Идёт переключение режима (DRAINING): новые задачи не принимаются, пока не подтверждено освобождение ресурсов.",
+        "en": "A mode switch is in progress (DRAINING): no new task is accepted until the release of the resources is confirmed.",
+        "uk": "Триває перемикання режиму (DRAINING): нові задачі не приймаються, доки не підтверджено звільнення ресурсів."
+      },
+      "next_action": {
+        "ru": "Дождитесь завершения переключения (mode show) или верните прежний режим.",
+        "en": "Wait for the switch to finish (mode show) or switch back to the previous mode.",
+        "uk": "Дочекайтеся завершення перемикання (mode show) або поверніть попередній режим."
+      },
+      "retryable": true,
+      "cli_exit_code": 8,
+      "platforms": ["windows", "linux"],
+      "spec_refs": ["TC24", "CF43", "sprut-contracts docs/client-runtime.md"]
     }
   ]
 }

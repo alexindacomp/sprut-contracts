@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alexindacomp/sprut-contracts/schemas/client-profile.schema.json",
+  "title": "ClientProfile (client-profile.json)",
+  "description": "0.12.0 (TC19, TC21-TC25, CF34, CF43; docs/client-runtime.md section 6). The persisted choices of one client profile, kept beside the BootstrapJournal in the profile's state directory and written atomically (temp file, fsync, rename). Absent file: execution_mode UNSET, device_policy auto, gpu_device null, cuda_check null. It holds choices and check results only: no history, prompts, sessions, model data, tokens or keys (TC25), and nothing of it is sent to the network except what registration and capabilities define (registry.proto). The format is closed; an unreadable or invalid file is LOCAL_STORAGE_FAILED (never replaced silently by defaults).",
+  "type": "object",
+  "required": [
+    "kind",
+    "schema_version",
+    "profile",
+    "execution_mode",
+    "mode_switch",
+    "device_policy",
+    "gpu_device",
+    "cuda_check",
+    "updated"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "sprut_client_profile"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "profile": {
+      "$ref": "cli-host-probe.schema.json#/$defs/profile"
+    },
+    "execution_mode": {
+      "description": "A state of the execution_mode machine.",
+      "enum": [
+        "UNSET",
+        "SINGLE",
+        "NODE",
+        "DRAINING"
+      ]
+    },
+    "mode_switch": {
+      "description": "The pending switch while execution_mode is DRAINING (the journal of TC24: survives restarts), else null.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "from",
+            "to",
+            "operation_id",
+            "started",
+            "deadline_seconds",
+            "reason_code",
+            "owner"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "enum": [
+                "SINGLE",
+                "NODE"
+              ]
+            },
+            "to": {
+              "enum": [
+                "SINGLE",
+                "NODE"
+              ]
+            },
+            "operation_id": {
+              "$ref": "operation-event.schema.json#/properties/operation_id"
+            },
+            "started": {
+              "$ref": "operation-event.schema.json#/properties/ts"
+            },
+            "deadline_seconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400
+            },
+            "reason_code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$",
+              "description": "null while the mode_switch operation is open (driven by its owner, or orphaned); DRAIN_TIMEOUT after the deadline (or a task not stopped within the stop budget) or LOCAL_STORAGE_FAILED when an undecodable task record could not be moved aside (0.12.0 rework, round 3): the operation ended FAILED, the mode stays DRAINING (docs/client-runtime.md section 5)."
+            },
+            "owner": {
+              "description": "0.12.0 rework (CR-2): the process that drives the drain and holds the profile lock for it (pid, pid_start and boot_id as in the task record; Windows: pid_start is the process creation time in milliseconds since 1601-01-01 UTC, GetProcessTimes). Set while reason_code is null (a take-over writes its own), null after the operation ended. A drain whose owner is not live by the identity rules of docs/client-runtime.md section 2.5 is orphaned. started is informational: the deadline is armed on the owner's monotonic clock when it takes the drain.",
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "pid",
+                    "pid_start",
+                    "boot_id"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "pid": {
+                      "$ref": "task-record.schema.json#/properties/pid"
+                    },
+                    "pid_start": {
+                      "$ref": "task-record.schema.json#/properties/pid_start"
+                    },
+                    "boot_id": {
+                      "$ref": "elevation-grant.schema.json#/properties/boot_id"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "device_policy": {
+      "description": "auto (default), cpu or cuda (docs/client-runtime.md section 4).",
+      "enum": [
+        "auto",
+        "cpu",
+        "cuda"
+      ]
+    },
+    "gpu_device": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      ],
+      "description": "UUID of the GPU the CUDA smoke and the cuda device use; null: the first GPU nvidia-smi lists (lowest index, provisional) is used and recorded at the first CUDA smoke."
+    },
+    "cuda_check": {
+      "description": "The last CUDA smoke of this profile (task cuda_smoke). It qualifies the GPU only while gpu_device and image_id equal the current choice and the recorded id of the cuda_smoke image and driver_version and toolkit_version equal the current versions (CF34, SEC-6), and the GPU is still listed (CR-3): otherwise the status is not_qualified.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "gpu_device",
+            "image_id",
+            "driver_version",
+            "toolkit_version",
+            "outcome",
+            "reason_code",
+            "detail",
+            "operation_id",
+            "at"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "gpu_device": {
+              "type": "string",
+              "pattern": "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "image_id": {
+              "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
+            },
+            "driver_version": {
+              "description": "0.12.0 rework (SEC-6): the NVIDIA driver version nvidia-smi reported for the GPU at the check (--query-gpu=driver_version; on WSL2 the Windows driver's version). A check holds only while the current driver version is equal (CF34).",
+              "type": "string",
+              "pattern": "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$"
+            },
+            "toolkit_version": {
+              "description": "0.12.0 rework (SEC-6): the NVIDIA Container Toolkit version at the check (the version number `nvidia-ctk --version` prints), null when it reported none. A check holds only while the current value is equal.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$"
+            },
+            "outcome": {
+              "enum": [
+                "passed",
+                "failed"
+              ]
+            },
+            "reason_code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            },
+            "detail": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^cuda/[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+            },
+            "operation_id": {
+              "$ref": "operation-event.schema.json#/properties/operation_id"
+            },
+            "at": {
+              "$ref": "operation-event.schema.json#/properties/ts"
+            }
+          },
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "passed"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason_code": {
+                "type": "null"
+              },
+              "detail": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reason_code": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "updated": {
+      "$ref": "operation-event.schema.json#/properties/ts"
+    }
+  },
+  "if": {
+    "properties": {
+      "execution_mode": {
+        "const": "DRAINING"
+      }
+    },
+    "required": [
+      "execution_mode"
+    ]
+  },
+  "then": {
+    "properties": {
+      "mode_switch": {
+        "type": "object"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "mode_switch": {
+        "type": "null"
+      }
+    }
+  },
+  "$defs": {
+    "cuda_check": {
+      "description": "The last CUDA smoke of this profile (task cuda_smoke). It qualifies the GPU only while gpu_device and image_id equal the current choice and the recorded id of the cuda_smoke image and driver_version and toolkit_version equal the current versions (CF34, SEC-6), and the GPU is still listed (CR-3): otherwise the status is not_qualified.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "gpu_device",
+            "image_id",
+            "driver_version",
+            "toolkit_version",
+            "outcome",
+            "reason_code",
+            "detail",
+            "operation_id",
+            "at"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "gpu_device": {
+              "type": "string",
+              "pattern": "^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "image_id": {
+              "$ref": "bootstrap-journal.schema.json#/$defs/image_id"
+            },
+            "driver_version": {
+              "description": "0.12.0 rework (SEC-6): the NVIDIA driver version nvidia-smi reported for the GPU at the check (--query-gpu=driver_version; on WSL2 the Windows driver's version). A check holds only while the current driver version is equal (CF34).",
+              "type": "string",
+              "pattern": "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$"
+            },
+            "toolkit_version": {
+              "description": "0.12.0 rework (SEC-6): the NVIDIA Container Toolkit version at the check (the version number `nvidia-ctk --version` prints), null when it reported none. A check holds only while the current value is equal.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{1,4}(\\.[0-9]{1,4}){1,3}$"
+            },
+            "outcome": {
+              "enum": [
+                "passed",
+                "failed"
+              ]
+            },
+            "reason_code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            },
+            "detail": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^cuda/[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+            },
+            "operation_id": {
+              "$ref": "operation-event.schema.json#/properties/operation_id"
+            },
+            "at": {
+              "$ref": "operation-event.schema.json#/properties/ts"
+            }
+          },
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "passed"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason_code": {
+                "type": "null"
+              },
+              "detail": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reason_code": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

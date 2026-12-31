@@ -386,7 +386,7 @@ UNSUPPORTED_PROFILE.
 | `target_user_current` | `process_user` | PLAN_STALE → PROBING |
 | `distro_owned` | `registered_distro` | PLAN_STALE → PROBING (not registered), FOREIGN_RESOURCE → ACTION_REQUIRED |
 | `wslconfig_unchanged` | `wslconfig_sha256` | PLAN_STALE → PROBING |
-| `wsl_restart_confirmed` | `sprut_drained`, `wsl_restart_confirmed`, `running_distributions` (`restart_wsl`), `registered_distributions` (`install_wsl`, `update_wsl`) | WSL_RESTART_REQUIRED → ACTION_REQUIRED |
+| `wsl_restart_confirmed` | `sprut_drained`, `wsl_restart_confirmed`, `running_distributions` (`restart_wsl`), `registered_distributions` (`install_wsl`, `update_wsl`) | WSL_RESTART_REQUIRED → ACTION_REQUIRED; a failed drain (the list read, the restart confirmed, `sprut_drained` not true): DRAIN_TIMEOUT → ACTION_REQUIRED, error event (0.12.0) |
 | `sprut_drained` | `sprut_drained` | DRAIN_TIMEOUT → ACTION_REQUIRED |
 | `replacement_source_verified` | `replacement_downloaded_sha256`, and `source.sha256` of the next step | SOURCE_UNAVAILABLE → FAILED (no verified copy), INTEGRITY_MISMATCH → FAILED |
 
@@ -398,8 +398,11 @@ facts fail.
 
 - `restart_wsl` (CR04). `wsl --shutdown` stops every distribution of the
   user; it is a separate confirmed action. Right before the step the client
-  drains Sprut tasks, reads the running distributions and asks in a dialog
-  that lists them. `running_distributions` is that list. If it cannot be
+  reads the running distributions and asks in a dialog that lists them (and
+  says that a running Sprut task will be cancelled); only after the user
+  confirmed does it drain Sprut tasks (0.12.0 round 4, CR-21; before, the
+  drain came first). A declined dialog cancels no task.
+  `running_distributions` is that list. If it cannot be
   read, the fact is absent, no dialog is shown and the step is not run (fail
   closed). The confirmation is needed also when the list is empty.
 - `install_wsl`, `update_wsl` (SEC-5). Installing the WSL package and
@@ -416,8 +419,8 @@ facts fail.
     user, so the client cannot see distributions of other users of the same
     computer; whether installing or updating WSL stops them is part of the
     S−1 check below.
-  - At least one is registered: the drain and the confirmation are required,
-    in a dialog that lists the registered distributions.
+  - At least one is registered: the confirmation, in a dialog that lists the
+    registered distributions, and then the drain are required, in this order.
   - The list cannot be read: fail closed, WSL_RESTART_REQUIRED →
     ACTION_REQUIRED.
 
@@ -427,16 +430,33 @@ facts fail.
   rule applies.
 - `configure_distro`, `resize_distro_disk` (`wsl --terminate`) and
   `unregister_distro` stop only the Sprut distribution and need
-  `sprut_drained` (CR-49): the client stopped accepting tasks, the tasks
-  finished or were stopped per policy, and the release of resources was
-  verified. The fact is true in particular when the Sprut distribution is
-  not registered or not running. When it is not true the step is not run:
-  DRAIN_TIMEOUT → ACTION_REQUIRED.
-  For the WSL-wide kinds above the drain is part of `wsl_restart_confirmed`
-  and a missing drain is WSL_RESTART_REQUIRED, as in 0.2.0.
+  `sprut_drained` (CR-49): the client stopped accepting tasks, a running
+  task was cancelled through the CF26 stop path within the one stop budget
+  (`stop_budget_seconds`, 90), and the release of resources was verified
+  (`docs/client-runtime.md` section 9, 0.12.0). The fact is true in
+  particular when the Sprut distribution is not registered or not running.
+  When it is not true the step is not run: DRAIN_TIMEOUT → ACTION_REQUIRED.
+  For the WSL-wide kinds above the drain is part of `wsl_restart_confirmed`;
+  from 0.12.0 a failed drain there is DRAIN_TIMEOUT → ACTION_REQUIRED (error
+  event) too, as for every drain-gated step (sprut-client-windows#35;
+  before: WSL_RESTART_REQUIRED, as in 0.2.0), while a missing confirmation
+  or an unreadable list stays WSL_RESTART_REQUIRED.
 - `install_nvidia_toolkit` restarts Docker Engine and needs `sprut_drained`
   on both platforms (CR-72); on Linux also the `engine_restart`
-  acknowledgement (rule 13).
+  acknowledgement (rule 13). The drain cancels a running task within the
+  one stop budget (`docs/client-runtime.md` section 9; 0.12.0 round 3
+  replaces the earlier `drain_gate_timeout_seconds` of 600 s).
+- **The profile lock (0.12.0 round 4, SEC-15).** For every step above
+  (`install_nvidia_toolkit`, `restart_wsl`, `install_wsl`, `update_wsl`,
+  `configure_distro`, `resize_distro_disk`, `unregister_distro`) the client
+  holds the profile lock without a gap from the drain check that sets
+  `sprut_drained` until the step has finished or failed (a setup that already
+  holds it keeps it), so `sprut_drained` stays true while the commands run: a
+  `task run` from another terminal gets PROFILE_LOCKED. The fact is never
+  read before the lock is held. The user's confirmation (the dialog, or the
+  acknowledgement given with the plan consent) comes before the drain, which
+  cancels a running task (`docs/client-runtime.md` section 9). When the setup
+  itself takes the lock, also while a task runs: the same section (CR-26).
 
 `tools/validate.py` checks that every kind whose template stops the Sprut
 distribution (`wsl.exe --terminate`, `--unregister`, `--shutdown`,
