@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.13.1 — corrected unpacked size of the diagnostic image (sprut-contracts#30)
+
+PATCH, S−1 only: one wrong figure in the data. No rule, schema, reason code,
+state machine or Protobuf change; every other registry is byte-identical to
+v0.13.0. **Pin v0.13.1, not v0.13.0** (no client had adopted v0.13.0).
+
+- **`registry/image-allowlist.json`:** `unpacked_bytes` of the diagnostic image
+  sha256:5cd39cfc… is **128647168**, not 118236095. The old figure is the
+  size of the files inside a container of the image, from its release record; the rule
+  (docs/images-and-ownership.md section 2 rule 9) is the sum of the uncompressed
+  layer tars. Measured on the published image: all 7 layers streamed from the
+  registry, every blob digest and every `diff_id` of the config verified.
+  `download_bytes` 46305697 is measured again and right.
+- **The estimate of the diagnostic pull is 174952865 bytes** (was 164541792).
+  It is hashed into `plan_id`. `test-vectors/plan-images/` has the new figures.
+- `SECURITY.md` release checklist item 3 says how to measure both sizes and
+  which figures not to take.
+- **`min_client_version` of the future `cuda_smoke` entry is 0.1.0** (replaces
+  "the first client release that implements the 0.13.0 rules" below). The list
+  is bundled, so a client meets the entry only through its own pin: a build with
+  an older pin has no such entry and refuses the CUDA smoke, whatever its
+  version. A higher minimum would add no protection, because no client version
+  is released yet and a client sets its own version. What protects is this
+  condition: **no client is released with a pin that has the entry before it
+  implements the 0.13.0 rules and passes the vectors of that pin.** The minimum
+  does not replace it: Linux development builds (0.0.0) are refused, Windows
+  development builds are 0.1.0 already and are not.
+- Still **no `cuda_smoke` entry**: it waits for the GPU run of the published
+  digest. Its data is in sprut-contracts#30.
+
+### Mirror
+
+**Linux (Go).** As in 0.13.0 below, with one difference: the estimate of the
+diagnostic pull changes from the client's constant 164541792 to 174952865, so
+the `plan_id` of a plan with that pull changes once. **Windows (Java).** The
+same as in 0.13.0; the constant 200000000 becomes 174952865.
+**sprut-worker.** A release record that carries `unpacked_bytes` for the
+allowlist gives the sum of the uncompressed layer tars, not
+`unpacked_size_bytes`. **sprut-coordinator.** No change.
+
 ## 0.13.0 — answers to sprut-contracts#29: when the CUDA image is pulled, an optional CUDA pull, image sizes in the allowlist, one entry per purpose, client-runtime clarifications
 
 MINOR, S−1 only; replaces the planned 0.12.1, which was never released. No Protobuf change (`buf breaking` against v0.12.0 is
@@ -50,8 +90,8 @@ The item numbers are those of the sprut-contracts#29 comment.
   `download_bytes` and `unpacked_bytes`; `estimated_bytes` of an `image_pull`
   step is their sum and has no other source (docs/images-and-ownership.md
   section 2 rule 9, docs/installation-plan.md section 3 rule 20).
-  `schema_version` stays 1. The diagnostic entry has 46305697 and 118236095, the
-  sizes of its 0.12.0 provenance below (each size is at most 2^52-1, so that the
+  `schema_version` stays 1. The diagnostic entry has 46305697 and 118236095
+  (**wrong, corrected to 128647168 in 0.13.1**), the sizes of its 0.12.0 provenance below (each size is at most 2^52-1, so that the
   sum always fits); the first is 7898 (config) + 46297799
   (layers) of the published manifest.
 - **Item 4: one entry per purpose.** Two entries of one purpose and platform
@@ -106,8 +146,9 @@ The item numbers are those of the sprut-contracts#29 comment.
 **Linux (Go), against its code at 74178fb:**
 - The allowlist reader requires both sizes and refuses `DUPLICATE_PURPOSE`.
 - The planner takes `estimated_bytes` of an `image_pull` from the entry; its
-  constants for the two images go. The diagnostic pull keeps its value
-  (164541792), so today's plans keep their `plan_id`.
+  constants for the two images go. The diagnostic pull gets 174952865
+  (corrected in 0.13.1; 0.13.0 had the client's 164541792), so the `plan_id` of
+  a plan with that pull changes once.
 - The plan with GPU support also pulls the CUDA image when the toolkit is
   already installed, and is offered for that pull alone.
 - A failed or timed out CUDA pull no longer ends the setup, nor does that image
@@ -129,8 +170,8 @@ The item numbers are those of the sprut-contracts#29 comment.
 **Windows (Java), against v0.12.0:**
 - The same allowlist reader and `estimated_bytes` rule. `estimated_bytes` is
   hashed: the client's own constant for the diagnostic image is 200000000
-  today, the entry gives 164541792, so the `plan_id` of a plan with that pull
-  changes once.
+  today, the entry gives 174952865 (corrected in 0.13.1), so the
+  `plan_id` of a plan with that pull changes once.
 - GPU support with its optional pull, admission, device policy and execution
   modes are implemented directly in the 0.13.0 form, with the new vectors (the
   `attempts-node-drain-*` cases only from S2, when the client has a node). As
@@ -147,8 +188,8 @@ release of sprut-worker:
 
 - The entry with exactly these members: `repository`; `digest` (the manifest
   digest of the published image); `purpose` `cuda_smoke`; `platform`
-  `linux/amd64`; `min_client_version` (the first client release that implements
-  the 0.13.0 rules); `download_bytes` and `unpacked_bytes`, measured on the
+  `linux/amd64`; `min_client_version` (0.1.0, decided in 0.13.1 above);
+  `download_bytes` and `unpacked_bytes`, measured on the
   **published** image (docs/images-and-ownership.md section 2 rule 9). Today's
   figures, 2.85 GB and 4.76 GB, come from an unpublished build and are only an
   indication of the size. `max_client_version` only to end the entry later.
@@ -307,7 +348,8 @@ release https://github.com/alexindacomp/sprut-worker/releases/tag/v0.1.0
 https://github.com/alexindacomp/sprut-worker/actions/runs/50164378295, base
 `python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016`,
 manifest `application/vnd.docker.distribution.manifest.v2+json`, download
-46305697 bytes, unpacked 118236095 bytes, built against contracts 0.10.1 and
+46305697 bytes, unpacked 118236095 bytes (the files inside a container; the
+layer tars are 128647168 bytes, 0.13.1), built against contracts 0.10.1 and
 diagnostic protocol 1 (unchanged through 0.12.0). Release assets SHA-256:
 `release-record-diagnostic.json`
 e3b885182cdfe007b61181ea563af98c8173c182083954f739af9bdd5ba4486d,

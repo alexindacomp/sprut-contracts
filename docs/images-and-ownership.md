@@ -88,14 +88,17 @@ inclusive), and from 0.13.0 the sizes `download_bytes` and `unpacked_bytes`
    stays empty until such an image is released (no digest is named here).
    `tools/validate.py` fails on an entry whose purpose has no such profile.
    The same holds for a `cuda_smoke` image and the CUDA smoke protocol
-   (`docs/diagnostic-protocol.md` section 7, 0.12.0); 0.12.0 and 0.13.0 have
+   (`docs/diagnostic-protocol.md` section 7, 0.12.0); 0.12.0 to 0.13.1 have
    no such entry, so every CUDA smoke is refused with IMAGE_NOT_ALLOWED.
 9. **Sizes (0.13.0, sprut-contracts#29 item 3).** Every entry has two required
    integers from 1 to 2^52-1 (so that their sum always fits `estimated_bytes`,
    at most 2^53-1):
    - `download_bytes`: the size of the config blob plus the sum of the layer
      `size` values of the manifest that `digest` names;
-   - `unpacked_bytes`: the sum of the sizes of the uncompressed layer tars.
+   - `unpacked_bytes`: the sum of the sizes of the uncompressed layer tars:
+     the tar streams themselves with their headers and padding, not the
+     size of the files in the image. How to measure it: `SECURITY.md`, release
+     checklist item 3.
 
    Their sum is the disk estimate of the pull (`docs/installation-plan.md`
    section 3 rule 20). The entry is the only source: a client has no constant

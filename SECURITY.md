@@ -61,7 +61,22 @@ code-owner review in the ruleset and sign the tags (`git tag -s`).
    or changed entry `download_bytes` and `unpacked_bytes` (0.13.0) are measured on the
    published image, by the manifest that `digest` names, never on a local
    build; `SPEC_BUNDLED_ALLOWLIST` in `tools/validate.py` changes in the same
-   commit.
+   commit. How to measure them (0.13.1, sprut-contracts#30):
+   - fetch the manifest by `digest`; its SHA-256 must equal `digest` and it must
+     be a single image manifest, not an index. Fetch the config blob and every
+     layer blob; `size` and SHA-256 must equal their descriptors in the
+     manifest. `download_bytes` = config `size` + the `size` of every layer;
+   - decompress every layer as a stream and only count the bytes of the tar,
+     never extract it. `rootfs.diff_ids` of the config must have as many entries
+     as there are layers, and the SHA-256 of each tar must equal the entry at
+     the same position: that proves the right bytes were counted.
+     `unpacked_bytes` = the sum over all layers. Any mismatch discards the whole
+     measurement;
+   - do not use the size of the files in the image (`unpacked_size_bytes` of a
+     sprut-worker release record, `du`) or the size `docker image` shows: they
+     leave out tar headers, padding and files a later layer replaces, or depend
+     on the engine's storage. The first one went into 0.13.0 by mistake;
+   - the reviewer measures again and does not copy the figure of the author.
 4. New or changed step kinds, command templates, preconditions, source
    prefixes, redirect hosts, download limits, acknowledgements, titles (they
    are what the user consents to), failure classes, run profiles or pinned

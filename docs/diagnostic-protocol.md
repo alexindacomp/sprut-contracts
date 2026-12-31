@@ -604,7 +604,7 @@ The CUDA smoke qualifies **one** NVIDIA GPU for the `cuda` device: a real
 forward, backward and optimizer step and a check matrix product on the GPU
 inside a container of the allowlisted `cuda_smoke` image. It is not part of
 bootstrap: READY needs only the diagnostic smoke of sections 1-6 (CF16), and
-a computer without NVIDIA is READY with the CPU (TC21). **0.12.0 and 0.13.0
+a computer without NVIDIA is READY with the CPU (TC21). **0.12.0 to 0.13.1
 have no `cuda_smoke` allowlist entry**: every CUDA smoke is refused with
 IMAGE_NOT_ALLOWED and no GPU is qualified (fail closed) until an image that
 implements this section is released through the trusted process
@@ -832,5 +832,5 @@ only a consented installation plan does (SEC-M1).
    one is enough (`setup resume`, also when it has no steps), and with the
    toolkit there too it is the only one offered.
 
-In 0.12.0 and 0.13.0 there is no `cuda_smoke` entry, so no plan names or pulls
+In 0.12.0 to 0.13.1 there is no `cuda_smoke` entry, so no plan names or pulls
 such an image.

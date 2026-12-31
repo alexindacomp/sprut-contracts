@@ -3434,12 +3434,12 @@ def codeowners_owners(text: str, path: str) -> list:
 
 # 0.12.0 round 3 (QA-1): the bundled allowlist of this release, entry by entry (the provenance is in the CHANGELOG).
 # A release that adds, drops or edits an entry changes this constant in the same reviewed change. 0.13.0 (#29 item 3):
-# the sizes are measured on the published image (CHANGELOG 0.12.0 provenance).
+# the sizes are measured on the published image. 0.13.1 (#30): unpacked_bytes is the sum of the uncompressed layer tars.
 SPEC_BUNDLED_ALLOWLIST = [
     {"repository": "ghcr.io/alexindacomp/sprut-worker",
      "digest": "sha256:5cd39cfca1b2ab81ad50afb125fcecae068680b80afb08e233fdf7f00ab64bbc",
      "purpose": "diagnostic", "platform": "linux/amd64", "min_client_version": "0.1.0",
-     "download_bytes": 46305697, "unpacked_bytes": 118236095},
+     "download_bytes": 46305697, "unpacked_bytes": 128647168},
 ]
 
 
@@ -14883,8 +14883,8 @@ SELF_TEST_MUTATIONS += [
     ("0.13.0 #29-1: no vector for the failed CUDA pull on Windows",
      _edit_file(P_STEP_FAILURE_VECTORS, lambda v: v["cases"].remove(next(
          c for c in v["cases"] if c["name"] == "windows-image-pull-cuda-smoke-source-unavailable"))), "all"),
-    ("0.13.0 #29-3: the bundled entry has another size than the released one",
-     _edit_file(P_ALLOWLIST, lambda a: a["entries"][0].update(unpacked_bytes=118236096)), "all"),
+    ("0.13.1 #30: the bundled entry has the size of the files as unpacked_bytes (the 0.13.0 figure)",
+     _edit_file(P_ALLOWLIST, lambda a: a["entries"][0].update(unpacked_bytes=118236095)), "all"),
 ]
 
 

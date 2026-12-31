@@ -22,7 +22,7 @@ them by conformance tests in its own CI.
 | `registry/diagnostic-protocol.json` | The diagnostic image protocol (0.5.0): two runs on a Sprut-owned state volume, compute rule, stderr marker, time and size limits, detail codes of SMOKE_TEST_FAILED; the compared container inspect fields and the recorded container id pattern (0.7.0) |
 | `registry/cuda-smoke-protocol.json` | The CUDA smoke protocol (0.12.0, sprut-contracts#16): one run on one GPU by UUID, the check product, the stderr marker, limits and the detail codes of CUDA_UNAVAILABLE |
 | `registry/tasks.json` | Client tasks run on demand (0.12.0): `diagnostic` and `cuda_smoke` with their operation kind, purpose, protocol and failure code; the admission checks in order, the image check of TC08, the stop budget of CF26, the drain deadlines and the file names |
-| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); from 0.12.0 one entry, the diagnostic image sprut-worker v0.1.0 (provenance in CHANGELOG.md; its download and unpacked sizes from 0.13.0); no `cuda_smoke` entry, so a CUDA smoke is refused (fail closed) |
+| `registry/image-allowlist.json` | The bundled image allowlist (`kind: image_allowlist`); from 0.12.0 one entry, the diagnostic image sprut-worker v0.1.0 (provenance in CHANGELOG.md; its download and unpacked sizes from 0.13.0, the unpacked size corrected in 0.13.1); no `cuda_smoke` entry, so a CUDA smoke is refused (fail closed) |
 | `registry/node-registry.json` | The coordinator's node registry (0.8.0): limits and timing (heartbeat, lease, deadlines, long-poll, payload, retries), the mTLS identity rule for the node and the operator role, profiling parameters, request bounds and retention caps (`bounds`, with `list_nodes_max_items` for the `ListNodes` snapshot), device types and policies, ordered preflight checks with `evaluated_by`, caller role (`rpcs[].caller`), deadline and retry class per RPC, and the gRPC status and fixed message of each rejection |
 | `registry/collectives.json` | The collective transport (0.10.0, S2): limits and timing, bounded attempt timeouts, collective smoke parameters, tensor schema rules, TCPStore keys and first-message checks, the status/count table, the static NetworkPlan rules with address classes and the probe line protocol, the AttemptPlan rules, the failure -> reason code table, deadline and retry class per RPC, bounds of `collective.proto` |
 | `registry/operator.json` | The coordinator's operator service (0.11.0): caller role, deadline, retry class and idempotency per RPC of `OperatorService`, the answers of each RPC in check order, the cancel reason code, the coordinator CLI commands that wrap the RPCs, the retention cap of operator request_ids and the bounds of `operator.proto` |
@@ -476,7 +476,8 @@ exit code stays 130 because the final state decides first.
   it is never shipped as a minor addition that older readers would ignore.
 - **Releases** are git tags `vMAJOR.MINOR.PATCH` matching `VERSION`:
   - PATCH: wording, descriptions, documentation, new test vectors for existing
-    rules;
+    rules, a corrected registry value that broke an existing rule (the
+    release checklist of `SECURITY.md` applies to it as to any other change);
   - MINOR: backward-compatible additions (new reason code, state machine,
     optional field, Protobuf message);
   - MAJOR: anything incompatible, including any `schema_version` bump and any
@@ -497,6 +498,12 @@ release train so that the same operation yields the same states, reason codes
 and result shape on both platforms.
 
 ## Status
+
+`0.13.1` — PATCH of `0.13.0` (sprut-contracts#30): `unpacked_bytes` of the
+diagnostic image is 128647168 (it was the size of the files in a container,
+not of the layer tars), so its pull is estimated at 174952865 bytes; how to measure the
+sizes of an entry. No rule, schema, code or Protobuf change. Clients pin
+0.13.1, not 0.13.0: CHANGELOG 0.13.1.
 
 `0.13.0` — answers to sprut-contracts#29 on top of `0.12.0` (S−1: GPU smoke,
 device policy, execution modes, client tasks, the first diagnostic image): when

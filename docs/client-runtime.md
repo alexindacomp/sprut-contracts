@@ -354,7 +354,7 @@ or GPU is needed for it (TC21).
 |---|---|
 | `absent` | no NVIDIA driver or GPU (`nvidia-smi` missing, or lists no GPU) |
 | `unknown` | the GPU state could not be read (`nvidia-smi` failed, timed out or printed something unparsable); #16 addition 3 |
-| `image_not_allowed` | the allowlist has no `cuda_smoke` entry for this client version (always in 0.12.0 and 0.13.0) |
+| `image_not_allowed` | the allowlist has no `cuda_smoke` entry for this client version (always in 0.12.0 to 0.13.1) |
 | `toolkit_missing` | the NVIDIA Container Toolkit is not installed (`toolkit_installed`, below) |
 | `image_missing` | no id of the `cuda_smoke` image is recorded: no setup pulled it, or the last setup did not find it present by digest (0.13.0, section 2.3); setup repairs it: the default plan (`setup resume`) records the id of an image that is there, when the engine runs; the plan with GPU support pulls one that is not (`docs/diagnostic-protocol.md` section 7.7) |
 | `not_qualified` | GPU present but not qualified: the effective GPU is no longer listed (`gpu_listed` false), the platform cannot select it (`gpu_selectable` false), no CUDA smoke yet, or the last one was for another GPU than the effective one (`cuda_check.gpu_device` != the effective GPU's UUID; with `gpu_device` null the default GPU, fact `default_gpu_device`, QA-2), another image id, another driver version or another toolkit version (CF34); #16 addition 2 |
